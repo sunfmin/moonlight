@@ -16,3 +16,7 @@ import {
   "moonlight/core",
   "moonlight/db",
 }
+
+import {
+  "moonbitlang/core/env",
+} for "wbtest"

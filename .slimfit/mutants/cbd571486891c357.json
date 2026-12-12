@@ -1,0 +1,40 @@
+{
+  "tree": "69fb6e85bbc3fd4f37a38150a7280361c2be197a+1f0bf504af683e68",
+  "picker": "agy:65fd56f9-a3c2-4b67-bcd4-cd7b71823d3b:default",
+  "author": "codex:0a13024f-b24c-5898-9d92-b53be1f6c0a6:default",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/main/main.mbt:277:18: replace command is Bind with true in main [m-95cdafe8839d3f16]",
+        "why": "Tests never invoke the unbind command, so forcing Bind passes Some(\"\") instead of None and breaks unbinding.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/queue.mbt:56:6: replace checkout is Some(name) && ( name == \"\" || name.has_prefix(\"-\") || !name .iter() .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_' | '.')) ) with false in bind [m-51ba57c848f16e8e]",
+        "why": "Tests only bind valid checkout names, leaving the validation guard against empty, dash-prefixed, or malformed names untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/delivery.mbt:21:24: replace j.target > 0 with true in Job::deliver [m-5993789166bcd649]",
+        "why": "Crash recovery of a lost filing receipt (target < 0) is not covered by MoonBit tests and the browser test never asserts created versus appended.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/details.mbt:29:40: replace || with && in details [m-df1fef32f8245098]",
+        "why": "No test opens ticket details while another issue exists in the same checkout, so && silently lumps unrelated issues' annotations into one dialog.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/feedback.mbt:50:47: replace == with != in receipt [m-6d31653c3b03e9ec]",
+        "why": "Unit tests do not render closed receipts and the browser test only checks the first matching label on a mixed issue, letting handled closed notes display as awaiting reply.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 1049
+}

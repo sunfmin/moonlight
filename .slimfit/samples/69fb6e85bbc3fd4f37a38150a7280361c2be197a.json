@@ -1,0 +1,29 @@
+{
+  "tip": "69fb6e85bbc3fd4f37a38150a7280361c2be197a",
+  "from": "1aae4a40b62653922fb894ea850f4dd7e2b96ce6",
+  "pool": 207,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/details.mbt:45:14: replace e.state is (\"pending\" | \"created\" | \"appended\" | \"failed\" | \"handled\") with true in details [m-d39092150df17e1c]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/delivery.mbt:152:25: replace false with true in track [m-6ce5c93a7fb6bf55]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/delivery.mbt:135:26: replace && with || in track [m-6711b8ffc962e769]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/details.mbt:21:20: replace s.details > 0 && find_note(s, s.details) is Some(note) && note.issue > 0 with true in details [m-515d164548d1b1ce]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/main.mbt:164:21: replace pin == s.draft with false in update [m-ed6df65c9784bde9]",
+        "outcome": "survived"
+      }
+    ]
+  }
+}

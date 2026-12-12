@@ -101,3 +101,77 @@ test "feedback follows favourites and zero unanswered notes have no badge" {
   assert_true(masthead.contains("反馈"))
   assert_false(masthead.contains("badge"))
 }
+
+///|
+let closed_note : @review.Annotation = {
+  id: 1,
+  x: 0.3,
+  y: 0.5,
+  text: "Raise the title",
+  response: "",
+  saved: current.submitted,
+  status: "delivered",
+  checkout: "atlas",
+  attempt: 1,
+  issue: 7,
+  action: "created",
+  failure: "",
+  progress: "closed",
+  events: [],
+}
+
+///|
+test "issue details group notes by both checkout and issue number" {
+  let working : @review.Event = {
+    state: "working",
+    detail: "worker-7",
+    at: current.submitted,
+  }
+  let first = { ..closed_note, events: [working], }
+  let annotations = [
+    first,
+    { ..first, id: 2, text: "Same review", action: "appended", },
+    { ..closed_note, id: 3, text: "Other review", issue: 8, },
+    { ..closed_note, id: 4, text: "Other checkout", checkout: "trail", },
+  ]
+  let page = html({
+    ..gallery,
+    details: 1,
+    versions: [{ ..current, annotations, }],
+  })
+  assert_true(page.contains(closed_note.text) && page.contains("Same review"))
+  // An issue-wide update appears once even when both notes received it.
+  assert_eq(page.split("worker-7").count(), 2)
+  assert_false(page.contains("Other review") || page.contains("Other checkout"))
+}
+
+///|
+test "a closed review awaits a reply only until this annotation is handled" {
+  let note = { ..closed_note, response: "Moved up", status: "handled", }
+  for
+    (annotation, expected) in [
+      (closed_note, "已关闭，待回复"),
+      (note, "已回复"),
+    ] {
+    let version = { ..current, annotations: [annotation], }
+    let page = html({ ..gallery, page: Feedback, versions: [version], })
+    assert_true(page.contains(expected))
+  }
+}
+
+///|
+test "a successful save clears its own draft but keeps later edits" {
+  let draft : Draft = { x: 0.5, y: 0.5, text: "move", token: "one", }
+  let saving = {
+    ..gallery,
+    draft: Some(draft),
+    saving: true,
+    focus: Some(current.id),
+  }
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (saved, _) = update(saving, Saved(1, Some(draft)), send)
+  assert_false(html(saved).contains("class=\"editor\""))
+  let (edited, _) = update(saving, Text("new edit"), send)
+  let (late, _) = update(edited, Saved(1, Some(draft)), send)
+  assert_true(html(late).contains("new edit"))
+}

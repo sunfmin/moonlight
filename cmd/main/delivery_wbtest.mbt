@@ -94,3 +94,19 @@ async test "closing the review leaves each original annotation unanswered until 
     assert_eq((first.issue, second.issue), (3, 3))
   })
 }
+
+///|
+async test "invalid checkout names leave a binding intact until unbind" {
+  with_store(db => {
+    let exe = binary()
+    let bind = ["bind", "Sky", "atlas.v2", "--db", db]
+    assert_eq(@json.parse(run(bind, exe~).1), { "changed": true })
+    for name in ["", "-option", "bad/name"] {
+      assert_true(@service.bind(db, "Sky", Some(name)) is Refused(..))
+    }
+    assert_eq(@json.parse(run(bind, exe~).1), { "changed": false })
+    let unbind = ["unbind", "Sky", "--db", db]
+    assert_eq(@json.parse(run(unbind, exe~).1), { "changed": true })
+    assert_eq(@json.parse(run(unbind, exe~).1), { "changed": false })
+  })
+}
