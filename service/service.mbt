@@ -8,6 +8,7 @@ pub async fn handle(
   request : @core.Request,
   db~ : String,
   expected~ : String = "",
+  repo~ : String = "",
 ) -> @core.Answer {
   with_store(db, store => {
     if expected != "" && store.read(identity) != expected {
@@ -15,7 +16,7 @@ pub async fn handle(
     }
     match request {
       Ingest(project~, shots~, dry_run~) =>
-        ingest(store, project, shots, dry_run)
+        ingest(store, db, project, shots, dry_run, repo)
       Feedback => Receipt(body=library(store).stringify())
       Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
       Doctor => Doctor(findings=[])
@@ -28,7 +29,22 @@ pub async fn handle(
           cursor~,
         )
       }
-      Db(Export) => Exported(store=store.dump().stringify())
+      Db(Export) => {
+        let dump = store.dump()
+        if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
+          for table in ["sources", "deliveries"] {
+            if tables.get(table) is Some(Array(rows)) {
+              for row in rows {
+                if row is Object(fields) {
+                  fields.remove("root")
+                  fields.remove("origin")
+                }
+              }
+            }
+          }
+        }
+        Exported(store=dump.stringify())
+      }
     }
   })
 }

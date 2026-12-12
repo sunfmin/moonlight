@@ -158,6 +158,7 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .pin.active {box-shadow:0 0 0 5px #cc481d66}
 .receipt,.filters,.original,.toast {display:flex;align-items:center}
 .receipt {gap:0 10px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:5px}
+.destination {overflow-wrap:anywhere;line-height:1.5}
 .receipt time {float:none;font-size:12px}
 .ticket,.retry,.response {color:var(--positive)}
 .ticket,.retry {padding:5px 0;text-decoration:underline;text-underline-offset:4px}

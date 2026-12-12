@@ -43,7 +43,11 @@ fn link(n : @review.Annotation) -> String {
 }
 
 ///|
-fn receipt(n : @review.Annotation, send : @cmd.Emit[Msg]) -> @h.Html {
+fn receipt(
+  n : @review.Annotation,
+  reason : String,
+  send : @cmd.Emit[Msg],
+) -> @h.Html {
   let items = [
     @h.span(
       class="state",
@@ -74,6 +78,8 @@ fn receipt(n : @review.Annotation, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.div(class="receipt", items),
     if n.response != "" {
       @h.p(class="response", n.response)
+    } else if n.status == "local" && n.checkout == "" {
+      @h.p(class="receipt", reason)
     } else if n.failure != "" {
       @h.p(class="failure", n.failure)
     } else {
@@ -118,7 +124,7 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
                 @h.span(n.text),
               ]),
             ]),
-            receipt(n, send),
+            receipt(n, v.reason, send),
           ]),
         ),
       )

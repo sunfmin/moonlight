@@ -87,7 +87,10 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
         id="note-\{n.id}",
         class="note" + active(s.selected == n.id),
         attrs=@h.Attrs::build().tabindex(-1),
-        [@h.b((i + 1).to_string()), @h.div([@h.span(n.text), receipt(n, send)])],
+        [
+          @h.b((i + 1).to_string()),
+          @h.div([@h.span(n.text), receipt(n, v.reason, send)]),
+        ],
       ),
     )
   }
@@ -128,6 +131,14 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.button(class="refresh", on_click=send(Refresh), "刷新"),
       ]),
       ..notes,
+      @h.p(
+        class="receipt destination",
+        if v.checkout == "" {
+          "保存到本地 · \{v.reason}"
+        } else {
+          "Factorium · \{v.checkout}"
+        },
+      ),
       editor,
     ],
   )

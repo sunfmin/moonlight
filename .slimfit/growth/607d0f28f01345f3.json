@@ -1,0 +1,9 @@
+{
+  "tree": "10a1844df34afce56b59df98f21a6df16819f2d1+1ce567ce105d669b",
+  "lines": 582,
+  "serves": "Identify local Git sources and verify automatic Factorium bindings before submitting annotations",
+  "considered": "Reused the existing tracker adapter, receipt queue, binding table and store lock pattern. Kept repository matching and reconciliation out of the browser and delivery protocol.",
+  "reviewer": "agy:92cf1428-3e08-41ea-88f0-b8ec11661045:default",
+  "author": "codex:5448ae0f-2f34-5333-9350-c9d4997ebbd3:default",
+  "as_is": "Each added module covers a distinct required responsibility—Git worktree/origin normalization and base/role detection (service/repository.mbt), Factorium checkout verification, registration, and legacy matching (service/registration.mbt), and cross-process locking, source-mode routing, and reconciliation (service/sources.mbt)—while shared helpers (store_lock, route, valid_name, factorium, and hoisting Pin validation out of apply_edit) already consolidate and reuse existing code across call sites."
+}

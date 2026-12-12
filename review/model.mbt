@@ -3,6 +3,8 @@
 pub(all) struct Version {
   id : Int32
   project : String
+  checkout : String
+  reason : String
   screen : String
   digest : String
   revision : Int32

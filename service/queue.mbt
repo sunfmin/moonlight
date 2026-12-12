@@ -24,9 +24,10 @@ fn enqueue(tx : @db.Tx, id : Int32, attempt : Int32) -> EditResult raise {
   let rows = if attempt == 0 {
     tx.query(
       (
-        #|INSERT OR IGNORE INTO deliveries(annotation,checkout)
-        #|SELECT a.id,b.checkout FROM annotations a JOIN history h ON a.version=h.id
-        #|JOIN bindings b USING(project) WHERE a.id=? AND a.response='' RETURNING annotation
+        #|INSERT OR IGNORE INTO deliveries(annotation,checkout,origin)
+        #|SELECT a.id,b.checkout,CASE WHEN s.mode='auto' THEN s.origin ELSE '' END
+        #|FROM annotations a JOIN history h ON a.version=h.id JOIN bindings b USING(project)
+        #|LEFT JOIN sources s USING(project) WHERE a.id=? AND a.response='' RETURNING annotation
       ),
       [Int(id)],
     )
@@ -53,39 +54,33 @@ pub async fn bind(
   project : String,
   checkout : String?,
 ) -> @core.Answer {
-  if checkout is Some(name) &&
-    (
-      name == "" ||
-      name.has_prefix("-") ||
-      !name
-      .iter()
-      .all(c => c is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '-' | '_' | '.'))
-    ) {
+  if checkout is Some(name) && !valid_name(name) {
     return @core.Answer::usage("expected a checkout name")
   }
   with_store(db, store => {
+    let lock = store_lock(db)
+    defer lock.close()
     let (_, changed) = store.write(dry_run=false, tx => {
+      let mode = if checkout is None { "off" } else { "manual" }
       let old = tx
-        .query("SELECT checkout FROM bindings WHERE project=?", [Text(project)])
+        .query("SELECT mode FROM sources WHERE project=?", [Text(project)])
         .last()
-        .map(r => r.text(0))
-      if old != checkout {
-        match checkout {
-          Some(name) =>
-            tx.execute("INSERT OR REPLACE INTO bindings VALUES(?,?)", [
-              Text(project),
-              Text(name),
-            ])
-          None =>
-            tx.execute("DELETE FROM bindings WHERE project=?", [Text(project)])
-        }
-        tx.change(
-          kind="binding",
-          id=project,
-          from=old.map(Json::string),
-          to=checkout.map(Json::string),
-        )
-      }
+        .map(r => Json::string(r.text(0)))
+      tx.execute(
+        "INSERT INTO sources(project,mode) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET mode=excluded.mode",
+        [Text(project), Text(mode)],
+      )
+      tx.change(kind="mode", id=project, from=old, to=Some(Json::string(mode)))
+      route(
+        tx,
+        project,
+        checkout.unwrap_or(""),
+        if checkout is None {
+          "已关闭自动投递，请用 moonlight bind 恢复"
+        } else {
+          ""
+        },
+      )
     })
     receipt(changed)
   })

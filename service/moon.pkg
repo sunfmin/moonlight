@@ -15,8 +15,5 @@ import {
   "moonbitlang/x/crypto",
   "moonlight/core",
   "moonlight/db",
-}
-
-import {
   "moonbitlang/core/env",
-} for "wbtest"
+}

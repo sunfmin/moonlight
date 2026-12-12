@@ -81,6 +81,7 @@ async fn serve_command(db : String, number : String) -> Unit {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
   }
   serve(db, warren_assets(), app => {
+    @service.reconcile_all(db)
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))

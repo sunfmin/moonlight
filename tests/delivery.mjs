@@ -51,6 +51,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
     assert.deepEqual(await r.json(),{changed:false})
   }
   await page.locator('.leaf').first().click()
+  assert.equal(await page.innerText('.destination'),'Factorium · atlas')
   const data=await pin(page,'Raise the title')
   await page.waitForSelector('.failure')
   assert.match(notes()[0].failure,/Factorium/)
@@ -165,6 +166,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   cli('ingest','Ridge','--shot','Trail=lake.png')
   const other=await open(1280)
   await other.locator('.leaf').first().click()
+  assert.match(await other.innerText('.destination'),/保存到本地.*--repo/)
   await pin(other,'Local')
   await other.getByText('仅本地').waitFor()
   cli('bind','Ridge','atlas')

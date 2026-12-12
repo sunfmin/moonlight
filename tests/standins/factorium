@@ -6,7 +6,26 @@ const file=process.env.FACTORIUM_DB
 assert.equal(fs.realpathSync(file),fs.realpathSync('tracker.json'))
 const tickets=JSON.parse(fs.readFileSync(file))
 const [group,verb,checkout,arg,...options]=process.argv.slice(2)
+if(group==='checkout') {
+  const path='checkouts.json'
+  const rows=fs.existsSync(path)?JSON.parse(fs.readFileSync(path)):[]
+  if(verb==='list') {
+    if(fs.existsSync('list-failure'))refuse('unavailable')
+    answer(rows)
+  } else {
+    assert.equal(verb,'add')
+    fs.appendFileSync('adds',checkout+'\n')
+    if(rows.some(r=>r.name===checkout)||fs.existsSync('refuse-add'))refuse('conflict')
+    const flags=Object.fromEntries(options.flatMap((v,i)=>i%2?[]:[[v,options[i+1]]]))
+    const row={name:checkout,path:arg,base:flags['--base']||'main',proving:flags['--proving']||'proving',role:flags['--role']||null}
+    fs.writeFileSync(path,JSON.stringify([...rows,row]))
+    if(fs.existsSync('interrupt-add'))process.exit(1)
+    answer(row)
+  }
+  process.exit(0)
+}
 assert.equal(group,'issue')
+if(fs.existsSync('fail-issues'))refuse('unavailable')
 const list=tickets.filter(t=>t.checkout===checkout)
 const ticket=list.find(t=>t.number===Number(arg))
 function answer(value) {console.log(JSON.stringify(value))}

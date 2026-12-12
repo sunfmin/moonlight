@@ -42,4 +42,15 @@ pub let migrations : Array[String] = [
     #|  INSERT INTO events(annotation,state,detail) VALUES(new.id,'handled',new.response);
     #|END;
   ),
+  (
+    #|ALTER TABLE deliveries ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+    #|CREATE TABLE sources(project TEXT PRIMARY KEY, root TEXT NOT NULL DEFAULT '',
+    #|  origin TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+    #|  mode TEXT NOT NULL DEFAULT 'auto');
+    #|INSERT INTO sources(project,mode) SELECT project,'manual' FROM bindings;
+    #|INSERT OR IGNORE INTO sources(project,mode,reason)
+    #|  SELECT id,'off','已关闭自动投递，请用 moonlight bind 恢复' FROM changes
+    #|  WHERE kind='binding' AND "to" IS NULL;
+    #|INSERT OR IGNORE INTO sources(project,mode) SELECT DISTINCT project,'legacy' FROM submissions;
+  ),
 ]
