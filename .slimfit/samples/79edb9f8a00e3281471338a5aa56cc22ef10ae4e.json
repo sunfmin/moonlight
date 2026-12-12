@@ -1,0 +1,29 @@
+{
+  "tip": "79edb9f8a00e3281471338a5aa56cc22ef10ae4e",
+  "from": "80979a211cba5eca94927855514e770264e22d5f",
+  "pool": 36,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/main.mbt:173:10: replace s.loading with false in update [m-5c6e9b442e1fc516]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:79:41: replace && with || in navigate [m-ef6831ab65328506]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:74:6: replace m is Follow with true in navigate [m-98071d6711bda1bd]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:79:56: replace == with != in navigate [m-b622e22b710ae97f]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:89:6: replace s.focus is None && !s.loading with true in navigate [m-4620d86c1442a448]",
+        "outcome": "survived"
+      }
+    ]
+  }
+}

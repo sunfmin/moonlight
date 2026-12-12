@@ -1,0 +1,116 @@
+///|
+/// Give Node a URL and the browser APIs used by navigation. Restore the
+/// globals after each test, including Node's real fetch.
+extern "js" fn browser(hash : String) -> () -> Unit =
+  #| hash => {
+  #|   const location = new URL('http://localhost/' + hash)
+  #|   const globals = {
+  #|     location,
+  #|     history: {pushState(_, title, url) { location.href = new URL(url, location) }},
+  #|     scrollY: 320,
+  #|     window: {
+  #|       location, scrollTo(x, y) { globalThis.scrollY = y },
+  #|       queueMicrotask: f => f(), requestAnimationFrame: f => f(0)
+  #|     },
+  #|     document: {
+  #|       getElementById: () => ({insertBefore() {}}),
+  #|       createTextNode: text => ({textContent: text})
+  #|     },
+  #|     fetch: async url => {
+  #|       window.requested = url
+  #|       return {ok: true, text: async () => '{"versions":[]}'}
+  #|     }
+  #|   }
+  #|   const saved = Object.getOwnPropertyDescriptors(globalThis)
+  #|   Object.assign(globalThis, globals)
+  #|   return () => {
+  #|     for (const key in globals) {
+  #|       if (saved[key]) Object.defineProperty(globalThis, key, saved[key])
+  #|       else delete globalThis[key]
+  #|     }
+  #|   }
+  #| }
+
+///|
+extern "js" fn fragment() -> String =
+  #| () => location.hash
+
+///|
+fn step(model : Model, message : Msg) -> (Model, @cmd.Cmd) {
+  update(model, message, @cmd.Emit(_ => @cmd.none))
+}
+
+///|
+test "initial load follows a shared wall without rewriting its history entry" {
+  let link = "#page=project/Sky"
+  let cleanup = browser(link)
+  defer cleanup()
+  let (wall, _) = step(
+    { ..gallery, loading: true, page: Today, },
+    Loaded("{\"versions\":[]}"),
+  )
+  assert_true(wall.page == Wall("Sky"))
+  assert_eq(fragment(), link)
+  let (journal, _) = step(wall, Back)
+  assert_true(journal.page == Today)
+  assert_eq(fragment(), "")
+}
+
+///|
+test "only a project wall reached via Projects carries that origin" {
+  let cleanup = browser("#page=projects")
+  defer cleanup()
+  let (wall, _) = step({ ..gallery, page: Projects, }, Navigate(Wall("Sky")))
+  assert_eq(fragment(), "#page=project%2FSky&from=projects")
+  let (journal, _) = step(wall, Navigate(Today))
+  let _ = step(journal, Navigate(Wall("Sky")))
+  assert_eq(fragment(), "#page=project%2FSky")
+}
+
+///|
+/// Run the returned effects on Rabbita's scheduler with just a text node.
+/// The test window runs frames immediately. The fetch still uses promises.
+fn run_effects(effects : @cmd.Cmd) -> Unit {
+  @rabbita.new(() => {
+    let (state, _) = @rabbita.create_state_with_init(
+      init=_ => (gallery, effects),
+      update~,
+    )
+    state.view(_ => @h.text(""))
+  }).mount("app")
+}
+
+///|
+extern "js" fn requested_after_microtasks() -> @js.Promise[String] =
+  #| () => new Promise(resolve => setImmediate(() => resolve(window.requested || '')))
+
+///|
+async test "opening feedback refreshes the library and omits the default filter" {
+  let cleanup = browser("")
+  defer cleanup()
+  let (feedback, effects) = step(gallery, Navigate(Feedback))
+  run_effects(effects)
+  assert_eq(requested_after_microtasks().wait(), "/library")
+  assert_eq(fragment(), "#page=feedback")
+  let (filtered, _) = step(feedback, Filter("已完成"))
+  assert_eq(param("filter"), "已完成")
+  let _ = step(filtered, Navigate(Today))
+  assert_eq(fragment(), "")
+}
+
+///|
+extern "js" fn scroll_y() -> Int32 =
+  #| () => scrollY
+
+///|
+test "the studio opens at the top and Back restores the gallery position" {
+  let cleanup = browser("#page=project%2FSky&from=projects")
+  defer cleanup()
+  let before = scroll_y()
+  let (studio, open) = step(gallery, Open(current.id))
+  run_effects(open)
+  assert_eq(scroll_y(), 0)
+  let (_, back) = step(studio, Back)
+  run_effects(back)
+  assert_eq(scroll_y(), before)
+}
