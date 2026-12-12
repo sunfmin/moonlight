@@ -5,3 +5,34 @@
 sources = ["CLAUDE.md", "docs/adr/*.md"]
 # moon test -v prints `[module] test <file>:<line> ("<name>") ok` for each test.
 tests = ". scripts/moon-path && moon test --target native -v 2>&1 | sed -n 's/.*(\"\\(.*\\)\") ok$/\\1/p'"
+
+[[standin]]
+name = "factorium"
+run = ["tests/contract.mjs", "tests/standins/factorium"]
+real = ["tests/contract.mjs", "factorium"]
+version = ["factorium", "--version"]
+faults = ["no_issue", "closed"]
+
+[[standin.case]]
+name = "unknown issue"
+args = ["empty"]
+fault = "no_issue"
+
+[[standin.case]]
+name = "file, append, read back, close and refuse another comment"
+args = ["review"]
+fault = "closed"
+ready = ["sh", "-c", 'test -z "$FACTORIUM_WORKER"']
+needs = "Run outside a Factorium worker so the CLI permits a disposable checkout and issues."
+
+[[promise]]
+name = "review-rollover"
+says = "Only a definitive refusal for landing, closure or a human wait permits trying another issue."
+source = "docs/adr/0002-annotation-delivery.md:7"
+check = ["contract factorium"]
+
+[[promise]]
+name = "annotation-outcome"
+says = "Only a response to that annotation changes its handling, even after closure or a new version."
+source = "docs/adr/0002-annotation-delivery.md:11"
+check = ["test closing the review leaves each original annotation unanswered until its own response"]

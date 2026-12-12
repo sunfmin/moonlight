@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // Disposable Factorium CLI contract for the packaged browser tests.
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
@@ -10,7 +11,7 @@ const list=tickets.filter(t=>t.checkout===checkout)
 const ticket=list.find(t=>t.number===Number(arg))
 function answer(value) {console.log(JSON.stringify(value))}
 function refuse(code) {
-  console.error(JSON.stringify({error:{code,message:'/private/tracker/secret'}}))
+  console.log(JSON.stringify({error:{code,message:'/private/tracker/secret'}}))
   process.exit(1)
 }
 function save() {
@@ -26,7 +27,8 @@ case 'list':
   answer(list.filter(t=>arg==='--closed'||t.status!=='closed'))
   break
 case 'show':
-  assert(ticket && ticket.number!==1,'unrelated issue queried')
+  if(!ticket)refuse('no_issue')
+  assert(!ticket.unrelated,'unrelated issue queried')
   answer(ticket)
   break
 case 'add': {
@@ -39,6 +41,7 @@ case 'add': {
   break
 }
 case 'comment':
+  if(!ticket)refuse('no_issue')
   assert.equal(options[1],'--unless-landing')
   if(['closed','landing','waiting_for_human'].includes(ticket.status))refuse(ticket.status)
   ticket.comments.push({text:options[0],by:'owner',at:Date.now()})

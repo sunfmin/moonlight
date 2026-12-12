@@ -38,7 +38,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
     Object.assign(tickets[index],{status,worker:status==='working'?'worker-7':null})
     write(tickets)
   }
-  const unrelated={number:1,checkout:'atlas',status:'working',title:'处理画面反馈',worker:null,comments:[]}
+  const unrelated={unrelated:true,number:1,checkout:'atlas',status:'working',title:'处理画面反馈',worker:null,comments:[]}
   write([unrelated])
   writeFileSync(join(cwd,'lake.png'),images[0])
   cli('ingest','Field Notes','--shot','Lake=lake.png')
@@ -59,7 +59,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   await page.click('.feedback')
   await filter(page,'投递失败',1)
   assert.equal(await page.innerText('.badge'),'1')
-  writeFileSync(join(cwd,'factorium'),'#!'+process.execPath+'\n'+readFileSync('tests/tracker.cjs'),{mode:0o700})
+  writeFileSync(join(cwd,'factorium'),'#!'+process.execPath+'\n'+readFileSync('tests/standins/factorium','utf8').split('\n').slice(1).join('\n'),{mode:0o700})
   const retry=page.waitForRequest(r=>r.url().endsWith('/review'))
   await page.click('.retry')
   await repeat((await retry).postDataJSON())

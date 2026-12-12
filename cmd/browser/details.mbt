@@ -61,11 +61,7 @@ fn details(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ]),
     )
     content.push(@h.h2(project + " · " + @review.review_title))
-    content.push(
-      @h.p(
-        "查看每条标注所在版本的原图和位置，对照当前画面核实问题。按需调整并验证，逐条回复处理结果。",
-      ),
-    )
+    content.push(@h.p(@review.review_description))
     content.push(@h.h3("相关标注"))
     content.push(@h.fragment(notes))
     content.push(@h.h3("处理记录"))

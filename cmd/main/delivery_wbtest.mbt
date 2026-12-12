@@ -46,3 +46,51 @@ async test "only new bound pins queue automatically and explicit send is idempot
     assert_false(run(args, exe~).1.contains("\"status\":\"local\""))
   })
 }
+
+///|
+async test "closing the review leaves each original annotation unanswered until its own response" {
+  with_store(db => {
+    let file = db + ".png"
+    @fs.write_binary(file, lake_png())
+    let ingest : @core.Request = Ingest(
+      project="Atlas",
+      shots=["Lake=" + file],
+      dry_run=false,
+    )
+    ignore(@service.handle(ingest, db~))
+    ignore(@service.bind(db, "Atlas", Some("trail")))
+    for text in ["First", "Second"] {
+      let pin : @review.Edit = Pin(1, 0.3, 0.5, text, text)
+      ignore(@service.review(db, ToJson::to_json(pin)))
+    }
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("UPDATE deliveries SET issue=3,progress='closed'", [])
+    })
+    |> ignore
+    store.close()
+    @fs.write_binary(
+      file,
+      @base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
+      ),
+    )
+    ignore(@service.handle(ingest, db~))
+    ignore(
+      @service.handle(Handle(id="2", response="Fixed", dry_run=false), db~),
+    )
+    guard ToJson::to_json(@service.handle(Feedback, db~)) is Object(o) &&
+      o.get("versions") is Some(raw) else {
+      fail("missing feedback")
+    }
+    let versions : Array[@review.Version] = @json.from_json(raw)
+    guard versions is [latest, original] &&
+      original.annotations is [first, second] else {
+      fail("wrong history")
+    }
+    assert_true(latest.annotations.is_empty())
+    assert_eq((first.status, first.response), ("delivered", ""))
+    assert_eq((second.status, second.response), ("handled", "Fixed"))
+    assert_eq((first.issue, second.issue), (3, 3))
+  })
+}

@@ -14,22 +14,20 @@ async fn issue(args : Array[String]) -> Json {
       ["issue", ..args],
       stdin=Empty,
       stdout=Collect,
-      stderr=Collect,
+      stderr=Discard,
       accepted_exit_code=_ => true,
     )
   }) catch {
     _ => raise Unavailable
   }
+  let parsed = @json.parse(result.stdout_text())
   if result.exit_code == 0 {
-    return @json.parse(result.stdout_text())
+    return parsed
   }
-  for output in [result.stderr_text(), result.stdout_text()] {
-    let parsed = @json.parse(output) catch { _ => continue }
-    if parsed is Object(o) &&
-      o.get("error") is Some(Object(e)) &&
-      e.get("code") is Some(String(code)) {
-      raise Refusal(code)
-    }
+  if parsed is Object(o) &&
+    o.get("error") is Some(Object(e)) &&
+    e.get("code") is Some(String(code)) {
+    raise Refusal(code)
   }
   raise Refusal("unknown")
 }
@@ -70,6 +68,7 @@ fn Job::message(j : Job, path : String) -> String {
   let quoted = "'" + path.replace_all(old="'", new="'\\''") + "'"
   let flags = "--db \{quoted} --store \{j.uuid}"
   (
+    $|\{@review.review_description}
     $|Handle this Moonlight annotation as part of this review. \{j.marker()}
     $|Read the original and note in a private scratch directory with:
     $|moonlight annotation \{j.id} \{flags} --png original-\{j.id}.png

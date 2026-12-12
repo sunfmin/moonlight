@@ -52,3 +52,6 @@ pub(all) enum Edit {
 
 ///|
 pub let review_title : String = "处理画面反馈"
+
+///|
+pub let review_description : String = "查看每条标注所在版本的原图和位置，对照当前画面核实问题。按需调整并验证，逐条回复处理结果。"
