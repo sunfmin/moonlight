@@ -45,12 +45,21 @@ extern "js" fn request() -> @js.Promise[String] =
   #| () => fetch('/library').then(r => r.ok ? r.text() : '')
 
 ///|
-extern "js" fn switch_scroll(from : String, to : String) -> Unit =
-  #| (from,to) => {
-  #|   const positions = window.moonScroll ??= new Map()
-  #|   if (from) positions.set(from,scrollY)
-  #|   requestAnimationFrame(()=>scrollTo(0,positions.get(to) || 0))
-  #| }
+extern "js" fn remember(from : String) -> Unit =
+  #| from => (window.moonScroll ??= new Map()).set(from,scrollY)
+
+///|
+extern "js" fn restore(to : String) -> Unit =
+  #| to => window.scrollTo(0,window.moonScroll?.get(to) || 0)
+
+///|
+/// Save while the old list is mounted. Its height can be lost on navigation.
+fn switch_scroll(from : String, to : String) -> @cmd.Cmd {
+  if from != "" {
+    remember(from)
+  }
+  @cmd.custom_cmd(_ => restore(to), kind=AfterRender)
+}
 
 ///|
 extern "js" fn today(iso : String) -> Bool =
@@ -142,24 +151,38 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       { ..s, versions: rows, loading: false, error: "", }
     }
     Navigate(page) => {
-      switch_scroll(key(s.page), key(page))
+      let scroll = switch_scroll(key(s.page), key(page))
       let origin = match (s.page, page) {
         (Wall(_), Wall(_)) => s.origin
         _ => s.page
       }
-      return ({ ..s, page, origin, focus: None, }, fetch_library(send))
+      return (
+        { ..s, page, origin, focus: None, },
+        @cmd.batch([scroll, fetch_library(send)]),
+      )
     }
     Open(id) => {
-      switch_scroll(if s.focus is None { key(s.page) } else { "" }, "")
-      { ..s, draft: None, focus: Some(id), zoom: false, compare: false, }
+      let scroll = switch_scroll(
+        if s.focus is None {
+          key(s.page)
+        } else {
+          ""
+        },
+        "",
+      )
+      return (
+        { ..s, draft: None, focus: Some(id), zoom: false, compare: false, },
+        scroll,
+      )
     }
     Back =>
       if s.focus is Some(_) {
-        switch_scroll("", key(s.page))
-        { ..s, focus: None, }
+        return ({ ..s, focus: None, }, switch_scroll("", key(s.page)))
       } else {
-        switch_scroll(key(s.page), key(s.origin))
-        { ..s, page: s.origin, }
+        return (
+          { ..s, page: s.origin, },
+          switch_scroll(key(s.page), key(s.origin)),
+        )
       }
     Mode => { ..s, theme: (s.theme + 1) % 3, }
     Zoom => { ..s, zoom: !s.zoom, }

@@ -145,6 +145,9 @@ binary() {
     mkdir -p "$2"
     sh scripts/version.sh moon.mod "$2/version.mbt"
     cmp -s "$2/version.mbt" "$STAMP" || rm -f "$STAMP"
+    # Stamp before Warren temporarily writes the embedded assets.
+    RELEASE_VERSION=$(sed -n 's/^let version : String = "\(.*\)"$/\1/p' "$2/version.mbt")
+    export RELEASE_VERSION
     rm -f "$2/version.mbt"
     warren_version=0.5.0
     tools="$PWD/_build/tools/$warren_version"
