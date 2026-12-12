@@ -20,6 +20,14 @@
       "end": 159,
       "hash": "8bcae477be0c0b71",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 283,
+      "end": 352,
+      "hash": "8accb13a6d5e30dc",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (version, help, refusals, doctor, changes and export), ingest_wbtest.mbt (batch retries and handling), delivery_wbtest.mbt (only new bound pins queue automatically), and tests/sources.mjs (--repo)"
     }
   ],
   "measured": {
