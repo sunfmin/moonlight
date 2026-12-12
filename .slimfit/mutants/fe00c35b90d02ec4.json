@@ -1,0 +1,40 @@
+{
+  "tree": "5ac765ee26ba9c61f46c3b7453a063529f479f6f+5fde36f874d7dbf0",
+  "picker": "agy:d7c11d8b-20ce-4feb-998d-a6b9d36b6e62:default",
+  "author": "codex:8791a7a7-fc76-51cb-8e9d-4b386c91b551:default",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "db/db.mbt:314:11: replace * with / in cursor_of [m-a72bfeb050fda9f8]",
+        "why": "Tests only parse single-digit cursors where n is 0, so n / 10L returns the same value as n * 10L.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/ingest.mbt:76:8: replace submission == 0 with true in save [m-c797d9a8f8ed86c2]",
+        "why": "MoonBit ingest tests only commit single-shot batches, leaving multi-shot submission grouping unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/review.mbt:75:29: replace edit is Favourite(_, _) with true in apply_edit [m-ec90f227d9400fa2]",
+        "why": "MoonBit tests never apply Favourite or Approve to an existing version, so routing Approve to favourite likely survives.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/server.mbt:23:17: replace && with || in serve [m-aa51eebc0c7db5b9]",
+        "why": "No test sends a non-loopback Host or cross-site Sec-Fetch-Site header to verify 403 rejection.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/annotations.mbt:119:31: replace || with && in panel [m-260cbf8bfe278f2e]",
+        "why": "No test verifies that the annotation submit button stays disabled for blank draft text when not saving.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 1651
+}

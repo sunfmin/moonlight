@@ -1,15 +1,17 @@
 ///|
+fn lake_png() -> Bytes raise {
+  @base64.decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
+  )
+}
+
+///|
 async test "ingest validates the whole batch and keeps distinct revisions across retries" {
   with_store(db => {
     let exe = binary()
     let path = db + ".png"
     let args = ["ingest", "Sky", "--db", db, "--shot", "Home=" + path]
-    @fs.write_binary(
-      path,
-      @base64.decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
-      ),
-    )
+    @fs.write_binary(path, lake_png())
     let (code, out, _) = run([..args, "--shot", "Other=missing.png"], exe~)
     assert_true(code != 0 && out.contains("invalid_shot"), msg=out)
     assert_true(run([..args, "--dry-run"], exe~).1.contains("\"changed\":true"))
@@ -36,12 +38,7 @@ async test "ingest validates the whole batch and keeps distinct revisions across
 async test "a pin belongs to one version and retrying its token is idempotent" {
   with_store(db => {
     let path = db + ".png"
-    @fs.write_binary(
-      path,
-      @base64.decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
-      ),
-    )
+    @fs.write_binary(path, lake_png())
     let args = ["ingest", "Atlas", "--db", db, "--shot", "Lake=" + path]
     let exe = binary()
     assert_eq(run(args, exe~).0, 0)
@@ -67,5 +64,37 @@ async test "a pin belongs to one version and retrying its token is idempotent" {
     let out = run(["feedback", "--db", db], exe~).1
     assert_true(out.contains("\"response\":\"moved\""), msg=out)
     assert_true(run(["handle", "404", "missing", "--db", db], exe~).0 != 0)
+  })
+}
+
+///|
+async test "screens share one submission but keep independent approval and favourite state" {
+  with_store(db => {
+    let path = db + ".png"
+    @fs.write_binary(path, lake_png())
+    let ingest = @core.Request::Ingest(
+      project="Sky",
+      shots=["Lake=" + path, "Hill=" + path],
+      dry_run=false,
+    )
+    guard @service.handle(ingest, db~) is Receipt(..) else {
+      fail("ingest failed")
+    }
+    let edits : Array[@review.Edit] = [Approve(1, true), Favourite(2, true)]
+    for edit in edits {
+      assert_eq(ToJson::to_json(@service.review(db, ToJson::to_json(edit))), {
+        "changed": true,
+      })
+    }
+    guard ToJson::to_json(@service.handle(Feedback, db~)) is Object(body) &&
+      body.get("versions") is Some(rows) else {
+      fail("missing versions")
+    }
+    let versions : Array[@review.Version] = @json.from_json(rows)
+    guard versions is [lake, hill] else { fail("expected two screens") }
+    assert_eq((lake.screen, hill.screen), ("Lake", "Hill"))
+    assert_eq(lake.submission, hill.submission)
+    assert_eq((lake.approved, lake.favourite), (true, false))
+    assert_eq((hill.approved, hill.favourite), (false, true))
   })
 }

@@ -1,0 +1,29 @@
+{
+  "tip": "5ac765ee26ba9c61f46c3b7453a063529f479f6f",
+  "from": "efd12ce6689e5878b03991d22d1f32b53fb12b5d",
+  "pool": 281,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/annotations.mbt:29:8: replace v.favourite with true in favourite [m-47ee16c9c0a75492]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/review.mbt:95:11: replace >= with < in apply_edit [m-63cf0da544e0ec0f]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/list.mbt:145:12: replace s.origin == Today with true in wall [m-e84afa8b699596ce]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/studio.mbt:38:66: replace - with + in studio [m-b53bece26d367539]",
+        "outcome": "survived"
+      },
+      {
+        "name": "core/json.mbt:128:13: replace object.get(\"changes\") is Some(Array(changes)) && object.get(\"cursor\") is Some(String(cursor)) with true in from_json [m-ea8c470088403e0f]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
