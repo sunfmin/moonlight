@@ -166,6 +166,7 @@ try {
   await review.click('.print')
   assert.match(await review.innerText('.response'),/Adjusted/)
   await review.close()
+  await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
   console.log('Draft, retry, resize, comparison, feedback, acknowledgement and restart passed')
   assert.deepEqual(errors,[])
   console.log('Packaged library, history, comparison, navigation and scroll passed')
