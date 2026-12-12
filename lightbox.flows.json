@@ -1,0 +1,27 @@
+{
+  "kind": "lightbox.flows",
+  "version": 1,
+  "language": "en",
+  "flows": [
+    {
+      "name": "Review a submission",
+      "description": "Inspect today's changes and leave feedback at a precise point.",
+      "steps": [
+        {"name":"Find a submission","description":"Browse the journal by time and project.","screen":"journal","state":"today"},
+        {"name":"Open the project","description":"See its latest screenshots together.","screen":"gallery","state":"latest"},
+        {"name":"Inspect a screen","description":"Focus on the first version of an image.","screen":"studio","state":"first"},
+        {"name":"Compare revisions","description":"Check a changed screen beside its previous version.","screen":"studio","state":"comparison"},
+        {"name":"Place a note","description":"Tap the image and enter a comment.","screen":"studio","state":"draft"}
+      ]
+    },
+    {
+      "name": "Revisit a favourite",
+      "description": "Find a saved review after a reply arrives.",
+      "steps": [
+        {"name":"Browse the library","description":"Open the project list across dates.","screen":"journal","state":"projects"},
+        {"name":"Find a saved version","description":"Choose a screenshot from favourites.","screen":"gallery","state":"favourites"},
+        {"name":"Read the reply","description":"Read the response beside the original pin.","screen":"studio","state":"handled"}
+      ]
+    }
+  ]
+}

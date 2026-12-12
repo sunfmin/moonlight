@@ -1,0 +1,14 @@
+import {
+  "moonlight/review",
+  "moonbitlang/core/json",
+  "moonbit-community/rabbita",
+  "moonbit-community/rabbita/html" @h,
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/js",
+  "moonbit-community/rabbita/dom",
+  "moonbit-community/rabbita/svg",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

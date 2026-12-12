@@ -145,18 +145,21 @@ binary() {
     mkdir -p "$2"
     sh scripts/version.sh moon.mod "$2/version.mbt"
     cmp -s "$2/version.mbt" "$STAMP" || rm -f "$STAMP"
+    # Stamp before Warren temporarily writes the embedded assets.
+    RELEASE_VERSION=$(sed -n 's/^let version : String = "\(.*\)"$/\1/p' "$2/version.mbt")
+    export RELEASE_VERSION
     rm -f "$2/version.mbt"
-    built=$(moon build --target native --release cmd/main) || {
+    warren_version=0.5.0
+    tools="$PWD/_build/tools/$warren_version"
+    if [ ! -x "$tools/warren" ] && [ ! -x "$tools/warren.exe" ]; then
+        moon install "moonbit-community/warren@$warren_version" --bin "$tools"
+    fi
+    "$tools/warren" build --bundle --server-entry cmd/main || {
         rm -f "$STAMP"
         exit 1
     }
     [ -z "$1" ] || rm -f "$STAMP"
-    # On Windows moon names it `D:\...\main.exe`, its lines ending CRLF.
-    exe=$(printf '%s\n' "$built" | tr -d '\r' | sed -En 's/^.* native +((\/|[A-Za-z]:).*main\.exe)$/\1/p')
-    [ -f "$exe" ] || {
-        echo "release: moon build named no main.exe: $built" >&2
-        exit 1
-    }
+    exe=dist/main.exe
     bin=$2/$NAME
     case $(uname -s) in MINGW* | MSYS*) bin=$bin.exe ;; esac
     cp "$exe" "$bin"

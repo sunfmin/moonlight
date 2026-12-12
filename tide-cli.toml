@@ -2,3 +2,4 @@
 # read it, and rewrite `skeleton` when they bring the tool to theirs.
 name = "moonlight"
 skeleton = 20
+capabilities = ["db"]
