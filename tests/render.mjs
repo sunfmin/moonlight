@@ -108,6 +108,10 @@ export async function render(browser,url,file,settle) {
     await page.locator('.feedback-row').filter({hasText:'Grove'}).locator('.original').click()
     await page.click('.retry')
     await page.waitForSelector('.toast')
+    if(touch)assert(await page.evaluate(()=>
+      document.querySelector('.add').getBoundingClientRect().bottom <=
+      document.querySelector('.toast').getBoundingClientRect().top
+    ),'The receipt leaves the next annotation control visible')
     await capture('studio','confirmation')
     await page.close()
     const reset=new DatabaseSync(file)
