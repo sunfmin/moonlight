@@ -50,8 +50,19 @@ pub async fn review(db : String, json : Json) -> @core.Answer {
     _ => return @core.Answer::usage("invalid review")
   }
   with_store(db, store => {
-    let (ok, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
-    if ok {
+    let mut queued = 0
+    let (ok, changed) = store.write(dry_run=false, tx => {
+      let queue = (id, attempt) => if enqueue(tx, id, attempt) { queued = id }
+      if edit is Send(id, attempt) {
+        queue(id, attempt)
+        return true
+      }
+      apply_edit(tx, edit, id => queue(id, 0))
+    })
+    if queued != 0 {
+      let result : Json = { "changed": true, "annotation": queued }
+      Receipt(body=result.stringify())
+    } else if ok {
       receipt(changed)
     } else {
       @core.Answer::usage("invalid version, point or annotation")
@@ -60,8 +71,13 @@ pub async fn review(db : String, json : Json) -> @core.Answer {
 }
 
 ///|
-fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
+fn apply_edit(
+  tx : @db.Tx,
+  edit : @review.Edit,
+  queue : (Int32) -> Unit raise,
+) -> Bool raise {
   let version = match edit {
+    Send(_, _) => return false
     Favourite(id, _) | Approve(id, _) | Pin(id, _, _, _, _) => id
   }
   guard tx.query("SELECT favourite,approved FROM versions WHERE id=?", [
@@ -71,6 +87,7 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
     return false
   }
   match edit {
+    Send(_, _) => return false
     Favourite(_, value) | Approve(_, value) => {
       let (field, old) = if edit is Favourite(_, _) {
         ("favourite", row.int(0))
@@ -109,16 +126,18 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
       ]
       match
         tx.query(
-          "INSERT INTO annotations(version,x,y,body,token) VALUES (?,?,?,?,?) ON CONFLICT(token) DO NOTHING RETURNING id",
+          "INSERT INTO annotations(version,x,y,body,token,saved) VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(token) DO NOTHING RETURNING id",
           fields,
         ) {
-        [added] =>
+        [added] => {
           tx.change(
             kind="annotation",
             id=added.int(0).to_string(),
             from=None,
             to=Some({ "version": version, "x": x, "y": y, "text": text }),
           )
+          queue(added.int(0))
+        }
         _ =>
           return !tx
             .query(

@@ -23,4 +23,23 @@ pub let migrations : Array[String] = [
     #|  x REAL NOT NULL CHECK (x BETWEEN 0 AND 1), y REAL NOT NULL CHECK (y BETWEEN 0 AND 1),
     #|  body TEXT NOT NULL, response TEXT NOT NULL DEFAULT '', token TEXT UNIQUE NOT NULL);
   ),
+  (
+    #|CREATE TABLE identity (uuid TEXT PRIMARY KEY);
+    #|INSERT INTO identity VALUES(lower(hex(randomblob(16))));
+    #|CREATE TABLE bindings(project TEXT PRIMARY KEY, checkout TEXT NOT NULL);
+    #|ALTER TABLE annotations ADD COLUMN saved TEXT NOT NULL DEFAULT '';
+    #|UPDATE annotations SET saved=coalesce((SELECT at FROM changes WHERE kind='annotation'
+    #|  AND id=cast(annotations.id AS TEXT) LIMIT 1),'');
+    #|CREATE TABLE deliveries(
+    #|  annotation INTEGER PRIMARY KEY REFERENCES annotations, checkout TEXT NOT NULL,
+    #|  attempt INTEGER NOT NULL DEFAULT 1, target INTEGER NOT NULL DEFAULT 0,
+    #|  issue INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL DEFAULT '',
+    #|  failure TEXT NOT NULL DEFAULT '', progress TEXT NOT NULL DEFAULT '',
+    #|  worker TEXT NOT NULL DEFAULT '');
+    #|CREATE TABLE events(annotation INTEGER NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL,
+    #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|CREATE TRIGGER outcome AFTER UPDATE OF response ON annotations BEGIN
+    #|  INSERT INTO events(annotation,state,detail) VALUES(new.id,'handled',new.response);
+    #|END;
+  ),
 ]
