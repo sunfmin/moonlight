@@ -147,3 +147,6 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
  .editor {margin-top:10px}
 }
 @media(max-width:370px){nav {gap:11px}.tool {width:28px}.brand {font-size:19px}}
+.history {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;color:var(--muted)}
+.history button {padding:3px 8px;font-size:13px;border-radius:4px}
+.history .active {background:var(--soft)}

@@ -161,6 +161,8 @@ try {
   await review.click('.compare')
   await review.waitForSelector('.pair .pin')
   assert.equal(await review.locator('.paper.active .pin').count(),0)
+  await review.locator('.history').getByText('v2',{exact:true}).click()
+  assert.match(await review.innerText('.response'),/Adjusted/)
   await review.click('.back')
   await review.getByRole('button',{name:'收藏',exact:true}).click()
   await review.click('.print')

@@ -32,11 +32,10 @@ fn studio(
 ) -> @h.Html {
   let v = rows[i]
   let n = rows.length()
-  let previous = s.versions.search_by(p => {
-    p.project == v.project &&
-    p.screen == v.screen &&
-    p.revision == v.revision - 1
+  let history = s.versions.filter(p => {
+    p.project == v.project && p.screen == v.screen
   })
+  let previous = history.search_by(p => p.revision == v.revision - 1)
   let pair = s.compare && previous is Some(_)
   @h.div(class="studio", [
     @h.div(class="bar", [
@@ -111,7 +110,7 @@ fn studio(
           (if s.zoom { " zoomed" } else { "" }),
         [
           if s.compare && previous is Some(index) {
-            plate(s.versions[index], None, send, false)
+            plate(history[index], None, send, false)
           } else {
             @h.fragment([])
           },
@@ -122,13 +121,20 @@ fn studio(
         @h.small(v.project),
         @h.h2(v.screen),
         @h.time(stamp(v.submitted)),
-        @h.p(
-          if previous is None {
-            "第一个版本"
-          } else {
-            "第 \{v.revision} 版"
-          },
-        ),
+        if history.length() == 1 {
+          @h.p("第一个版本")
+        } else {
+          @h.div(
+            class="history",
+            history.map(p => {
+              @h.button(
+                class=active(p.id == v.id),
+                on_click=send(Open(p.id)),
+                "v" + p.revision.to_string(),
+              )
+            }),
+          )
+        },
         panel(s, v, send),
       ]),
     ]),

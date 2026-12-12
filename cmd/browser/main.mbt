@@ -172,7 +172,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
 fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today => s.versions.filter(v => today(v.submitted))
-    Stars => s.versions.filter(v => v.favourite || s.focus == Some(v.id))
+    Stars => s.versions.filter(v => v.favourite)
     Projects => s.versions
     Wall(name) => {
       let seen : Map[String, Bool] = Map([])
@@ -190,6 +190,12 @@ fn visible(s : Model) -> Array[@review.Version] {
 ///|
 fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let rows = visible(s)
+  // A historical revision can sit outside today's entries or the gallery.
+  if s.focus is Some(id) &&
+    !rows.iter().any(v => v.id == id) &&
+    s.versions.search_by(v => v.id == id) is Some(index) {
+    rows.push(s.versions[index])
+  }
   let body = if s.loading {
     @h.div(class="empty", "载入中…")
   } else if s.focus is Some(id) && rows.search_by(v => v.id == id) is Some(i) {
