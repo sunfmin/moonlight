@@ -34,7 +34,11 @@ async fn serve(
       ctx.get("/library", (_, res) => {
         let answer = @service.handle(Feedback, db~)
         res.send_json(
-          ToJson::to_json(answer),
+          if answer is Refused(..) {
+            Json::null()
+          } else {
+            ToJson::to_json(answer)
+          },
           status=if answer is Refused(..) { 500 } else { 200 },
           headers={ "Cache-Control": "no-store" },
         )
@@ -48,7 +52,11 @@ async fn serve(
         }
         let answer = @service.review(db, body)
         res.send_json(
-          ToJson::to_json(answer),
+          if answer is Refused(..) {
+            Json::null()
+          } else {
+            ToJson::to_json(answer)
+          },
           status=if answer is Refused(..) { 400 } else { 200 },
         )
       })
@@ -80,6 +88,11 @@ async fn serve_command(db : String, number : String) -> Unit {
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))
-    app.serve(listener)
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => {
+        @async.retry(FixedDelay(2000), () => @service.pump(db))
+      })
+      app.serve(listener)
+    })
   })
 }

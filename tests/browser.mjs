@@ -185,6 +185,8 @@ try {
   await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
   console.log('Draft, retry, resize, comparison, feedback, acknowledgement and restart passed')
   assert.deepEqual(errors,[])
+  await stop()
+  await (await import("./delivery.mjs")).delivery({cwd,cli,env,start,stop,open,images})
   console.log('Packaged library, history, comparison, navigation and scroll passed')
 } finally {
   await stop()

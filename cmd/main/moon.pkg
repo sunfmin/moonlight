@@ -4,6 +4,7 @@ supported_targets = "+native"
 
 import {
   "moonbitlang/moonback",
+  "moonbitlang/core/async",
   "moonbitlang/moonback/middlewares/unstable_static" @static,
   "moonbitlang/core/json",
   "moonlight/core",
@@ -18,7 +19,6 @@ import {
 }
 
 import {
-  "moonbitlang/core/async",
   "moonbitlang/core/async/http",
   "moonbitlang/core/encoding/base64",
   "moonlight/review",

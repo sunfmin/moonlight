@@ -49,3 +49,6 @@ pub(all) enum Edit {
   Approve(Int32, Bool)
   Pin(Int32, Double, Double, String, String)
 }
+
+///|
+pub let review_title : String = "处理画面反馈"
