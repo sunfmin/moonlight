@@ -1,21 +1,31 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 3750,
-      "test_lines": 931,
+      "prod_lines": 4373,
+      "test_lines": 949,
       "tests": 32,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 585,
+      "covered_lines": 661,
       "uncovered_lines": 195
     }
   },
   "loosened": [],
   "kept": [],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "help/parse.mbt",
+      "start": 13,
+      "end": 159,
+      "hash": "8bcae477be0c0b71",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
+    }
+  ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 365,
-      "test_seconds": 2.485
+      "uncovered_lines": 525,
+      "test_seconds": 17.256
     }
   }
 }
