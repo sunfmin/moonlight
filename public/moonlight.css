@@ -150,3 +150,60 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .history {display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;color:var(--muted)}
 .history button {padding:3px 8px;font-size:13px;border-radius:4px}
 .history .active {background:var(--soft)}
+
+/* Receipts stay with the numbered note and repeat in the feedback list. */
+.badge {display:inline-block;min-width:19px;margin-left:5px;padding:0 5px;border-radius:12px;background:var(--positive);color:var(--bg);font:600 12px/19px sans-serif}
+.note>div {min-width:0}
+.note.active {font-weight:400;outline:2px solid var(--positive);outline-offset:5px}
+.pin.active {box-shadow:0 0 0 5px #cc481d66}
+.receipt,.filters,.original,.toast {display:flex;align-items:center}
+.receipt {gap:0 10px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:5px}
+.receipt time {float:none;font-size:12px}
+.ticket,.retry,.response {color:var(--positive)}
+.ticket,.retry {padding:5px 0;text-decoration:underline;text-underline-offset:4px}
+.failure,.response {margin:4px 0;font-size:14px;white-space:pre-wrap}
+.toast {position:fixed;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;gap:16px;padding:2px 16px;border-radius:9px;color:var(--bg);background:var(--fg);box-shadow:0 4px 22px #0002;font-size:14px}
+.toast button {border-bottom:1px solid;margin:10px 0;flex:none}
+.app:has(.editor) .toast {display:none}
+.inbox {max-width:960px;padding:0 var(--margin) 70px;margin:auto}
+.inbox h1 {font:normal 32px var(--book);margin:32px 0 20px}
+.filters {gap:clamp(10px,3vw,32px);font-size:14px;color:var(--muted);flex-wrap:wrap}
+.filters button {padding:10px 0;border-bottom:2px solid transparent}
+.filters .active {border-color:var(--positive);color:var(--positive)}
+.feedback-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:center;gap:24px;padding:22px 0;border-top:1px solid var(--rule)}
+.original {gap:18px;text-align:left}
+.original div {min-width:0}
+.original img {height:86px;width:60px;object-fit:contain;background:var(--soft)}
+.original strong {font:21px var(--book)}
+.original small,.original span,.event small {display:block}
+.original small {margin:3px 0 6px}
+.original span {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.details {color:var(--fg);background:var(--bg);border:0;padding:0 30px 30px;width:min(560px,90vw);max-height:80dvh;border-radius:14px;overscroll-behavior:contain}
+.details::backdrop {background:#101b185e}
+html:has(.details[open]) {overflow:hidden}
+.details .line {position:sticky;top:0;background:var(--bg);padding:10px 0}
+.close {color:var(--positive);padding:10px}
+.details h2 {font:24px var(--book)}
+.details h3 {margin:24px 0 6px;font-size:15px}
+.details article,.event {border-top:1px solid var(--rule);padding:12px 0}
+.details article div {white-space:pre-wrap;margin:5px 0}
+.event {display:grid;grid-template-columns:106px 1fr;font-size:13px;gap:8px}
+.event small {margin-top:3px}
+@media(max-width:800px){nav {position:static;transform:none;gap:20px}}
+@media(max-width:720px),(pointer:coarse){
+ .details {width:100%;max-width:100%;max-height:86dvh;margin:auto 0 0;padding:0 20px calc(24px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+}
+@media(max-width:620px){
+ .feedback-row {display:block;padding:17px 0}
+ .feedback-row>div {margin-left:66px}
+ .original {width:100%;gap:14px}
+ .original img {width:52px;height:74px}
+ .filters {font-size:13px;justify-content:space-between;gap:4px}
+ .inbox h1 {font-size:26px;margin:22px 0 10px}
+}
+@media(max-width:470px){
+ .brand span:last-child {display:none}
+ .brand,.mode {min-height:44px}
+ nav {gap:clamp(12px,5vw,23px);white-space:nowrap}
+ .toast {font-size:13px;gap:12px;padding:2px 12px}
+}

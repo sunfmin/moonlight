@@ -4,6 +4,7 @@ priv enum Page {
   Today
   Projects
   Stars
+  Feedback
   Wall(String)
 }
 
@@ -21,6 +22,12 @@ priv struct Model {
   draft : Draft?
   saving : Bool
   loading : Bool
+  filter : String
+  selected : Int32
+  details : Int32
+  waiting : Array[Int32]
+  toast : Int32
+  minute : Int32
 }
 
 ///|
@@ -29,7 +36,12 @@ priv enum Msg {
   Cancel
   Text(String)
   Save(@review.Edit)
-  Saved(Bool, Bool)
+  Saved(Int32, Draft?)
+  Filter(String)
+  Locate(Int32, Int32)
+  Details(Int32)
+  Dismiss(Int32)
+  Tick
   Refresh
   Loaded(String)
   Navigate(Page)
@@ -42,7 +54,8 @@ priv enum Msg {
 
 ///|
 extern "js" fn request() -> @js.Promise[String] =
-  #| () => fetch('/library').then(r => r.ok ? r.text() : '')
+  #| () => window.moonRead = (window.moonRead || Promise.resolve()).catch(()=>{}).then(() =>
+  #|   fetch('/library',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():''))
 
 ///|
 extern "js" fn remember(from : String) -> Unit =
@@ -76,6 +89,7 @@ extern "js" fn stamp(iso : String) -> String =
 ///|
 fn key(page : Page) -> String {
   match page {
+    Feedback => "feedback"
     Today => "today"
     Stars => "stars"
     Projects => "projects"
@@ -91,6 +105,37 @@ fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
 ///|
 fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
   let next = match m {
+    Tick =>
+      return (
+        s,
+        @cmd.batch([fetch_library(send), @cmd.delay(send(Tick), 1200)]),
+      )
+    Filter(filter) => { ..s, filter, }
+    Details(id) =>
+      return (
+        { ..s, details: id, },
+        @cmd.custom_cmd(_ => dialog(id), kind=AfterRender),
+      )
+    Dismiss(id) =>
+      if id == s.toast {
+        return notify({ ..s, toast: 0, }, send)
+      } else {
+        s
+      }
+    Locate(version, id) => {
+      remember(key(s.page))
+      return (
+        {
+          ..s,
+          focus: Some(version),
+          selected: id,
+          draft: None,
+          zoom: false,
+          compare: false,
+        },
+        @cmd.custom_cmd(_ => locate(id), kind=AfterRender),
+      )
+    }
     Refresh => return (s, fetch_library(send))
     Mark(x, y) =>
       {
@@ -108,25 +153,38 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       if s.saving {
         return (s, @cmd.none)
       }
-      let pin = edit is Pin(_, _, _, _, _)
+      let pin = if edit is Pin(_, _, _, _, _) { s.draft } else { None }
       return (
         { ..s, saving: true, },
         @cmd.perform(ok => send(Saved(ok, pin)), () => {
           post(ToJson::to_json(edit).stringify()).wait() catch {
-            _ => false
+            _ => -1
           }
         }),
       )
     }
     Saved(ok, pin) => {
-      guard ok else {
+      guard ok >= 0 else {
         return (
           { ..s, saving: false, error: "保存失败，请重试", },
           @cmd.none,
         )
       }
       return (
-        { ..s, saving: false, draft: if pin { None } else { s.draft }, },
+        {
+          ..s,
+          saving: false,
+          draft: if pin == s.draft {
+            None
+          } else {
+            s.draft
+          },
+          waiting: if ok > 0 && !s.waiting.contains(ok) {
+            [..s.waiting, ok]
+          } else {
+            s.waiting
+          },
+        },
         fetch_library(send),
       )
     }
@@ -148,7 +206,10 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
             @cmd.none,
           )
       }
-      { ..s, versions: rows, loading: false, error: "", }
+      return notify(
+        { ..s, versions: rows, minute: minute(), loading: false, error: "", },
+        send,
+      )
     }
     Navigate(page) => {
       let scroll = switch_scroll(key(s.page), key(page))
@@ -171,7 +232,14 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         "",
       )
       return (
-        { ..s, draft: None, focus: Some(id), zoom: false, compare: false, },
+        {
+          ..s,
+          draft: None,
+          selected: 0,
+          focus: Some(id),
+          zoom: false,
+          compare: false,
+        },
         scroll,
       )
     }
@@ -196,7 +264,7 @@ fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today => s.versions.filter(v => today(v.submitted))
     Stars => s.versions.filter(v => v.favourite)
-    Projects => s.versions
+    Feedback | Projects => s.versions
     Wall(name) => {
       let seen : Map[String, Bool] = Map([])
       s.versions.filter(v => {
@@ -227,6 +295,7 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.div([
       mast(s, send),
       match s.page {
+        Feedback => inbox(s, send)
         Wall(name) => wall(s, rows, name, send)
         _ => journal(s, rows, send)
       },
@@ -234,6 +303,8 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   }
   @h.div(class="app theme\{s.theme}", [
     body,
+    details(s, send),
+    toast(s, send),
     if s.error == "" {
       @h.fragment([])
     } else {
@@ -258,9 +329,15 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           draft: None,
           saving: false,
           loading: true,
+          filter: "全部",
+          selected: 0,
+          details: 0,
+          waiting: [],
+          toast: 0,
+          minute: 0,
           error: "",
         },
-        fetch_library(send),
+        send(Tick),
       )
     },
     update~,

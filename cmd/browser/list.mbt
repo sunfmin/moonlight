@@ -9,6 +9,9 @@ fn active(on : Bool) -> String {
 
 ///|
 fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+  let count = s.versions.fold(init=0, fn(total, v) {
+    total + v.annotations.filter(n => n.response == "").length()
+  })
   let label = ["跟随系统", "浅色", "深色"][s.theme]
   @h.header(class="mast", [
     @h.button(class="brand", on_click=send(Navigate(Today)), [
@@ -22,7 +25,7 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         "今日",
       ),
       @h.button(
-        class=active(s.page != Today && s.page != Stars),
+        class=active(s.page is (Projects | Wall(_))),
         on_click=send(Navigate(Projects)),
         "项目",
       ),
@@ -30,6 +33,18 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         class=active(s.page == Stars),
         on_click=send(Navigate(Stars)),
         "收藏",
+      ),
+      @h.button(
+        class="feedback" + active(s.page == Feedback),
+        on_click=send(Navigate(Feedback)),
+        [
+          @h.span("反馈"),
+          if count == 0 {
+            @h.fragment([])
+          } else {
+            @h.span(class="badge", count.to_string())
+          },
+        ],
       ),
     ]),
     @h.button(class="mode", title="切换外观", on_click=send(Mode), [

@@ -2,7 +2,7 @@
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const file=process.env.FACTORIUM_DB
-assert.equal(file,require('node:path').join(process.cwd(),'tracker.json'))
+assert.equal(fs.realpathSync(file),fs.realpathSync('tracker.json'))
 const tickets=JSON.parse(fs.readFileSync(file))
 const [group,verb,checkout,arg,...options]=process.argv.slice(2)
 assert.equal(group,'issue')

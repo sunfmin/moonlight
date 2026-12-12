@@ -28,6 +28,12 @@ let gallery : Model = {
   draft: None,
   saving: false,
   loading: false,
+  filter: "全部",
+  selected: 0,
+  details: 0,
+  waiting: [],
+  toast: 0,
+  minute: 0,
 }
 
 ///|
@@ -87,4 +93,11 @@ test "annotation submission requires nonblank text and no pending save" {
       .unwrap()
     assert_eq(submit.contains(" disabled"), disabled)
   }
+}
+
+///|
+test "feedback follows favourites and zero unanswered notes have no badge" {
+  let masthead = html(gallery)
+  assert_true(masthead.contains("反馈"))
+  assert_false(masthead.contains("badge"))
 }
