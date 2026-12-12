@@ -1,0 +1,40 @@
+{
+  "tree": "79edb9f8a00e3281471338a5aa56cc22ef10ae4e+3df34e2be2f93c6b",
+  "picker": "agy:a7362a3f-7023-4ceb-952e-d928326d14a8:default",
+  "author": "codex:d84ee190-20d2-5426-b548-e274df138c85:default",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/navigation.mbt:55:19: replace param(\"from\") == \"projects\" with true in read_location [m-75faf81fc9a503da]",
+        "why": "Tests only reload a project wall opened from Projects where from=projects is present, never a wall opened from Today, so defaulting origin to Projects goes untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:74:6: replace m is Follow with false in navigate [m-80263ae6c45e1e3a]",
+        "why": "All tested URLs are canonical so push_location is a no-op via hash !== location.hash on Follow, and no test triggers browser history navigation while a details dialog is open.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:80:43: replace && with || in navigate [m-93b8a56294a9ad08]",
+        "why": "navigation.mjs never visits Feedback or changes filter, and render.mjs never asserts exact URLs when filter is default on Feedback or non-default after navigating back to Today.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:97:20: replace next.focus is None with true in navigate [m-0ddca525e36d41d0]",
+        "why": "Tests check scroll restoration on returning to a list rather than asserting that opening a studio view resets scrollY to zero instead of restoring the list scroll position.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:104:8: replace m is Navigate(_) with false in navigate [m-d32ae8c023416258]",
+        "why": "Tick already polls fetch_library every 1200ms while Playwright waits up to 5000ms, so dropping the immediate library refresh on page navigation is likely to survive.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 121
+}
