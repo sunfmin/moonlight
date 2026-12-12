@@ -107,6 +107,24 @@ async test "invalid checkout names leave a binding intact until unbind" {
     assert_eq(@json.parse(run(bind, exe~).1), { "changed": false })
     let unbind = ["unbind", "Sky", "--db", db]
     assert_eq(@json.parse(run(unbind, exe~).1), { "changed": true })
+    guard @json.parse(run(["changes", "--db", db], exe~).1)
+      is { "changes": Array(changes), .. } else {
+      fail("missing binding history")
+    }
+    assert_true(
+      changes
+      .iter()
+      .any(change => {
+        change
+        is {
+          "kind": "binding",
+          "id": "Sky",
+          "from": "atlas.v2",
+          "to": Null,
+          ..
+        }
+      }),
+    )
     assert_eq(@json.parse(run(unbind, exe~).1), { "changed": false })
   })
 }

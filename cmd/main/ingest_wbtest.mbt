@@ -12,6 +12,9 @@ async test "ingest validates the whole batch and keeps distinct revisions across
     let path = db + ".png"
     let args = ["ingest", "Sky", "--db", db, "--shot", "Home=" + path]
     @fs.write_binary(path, lake_png())
+    let (usage, message, _) = run([..args, "--repo", ""], exe~)
+    assert_eq(usage, 2, msg=message)
+    assert_true(message.contains("expected a repository path"), msg=message)
     let (code, out, _) = run([..args, "--shot", "Other=missing.png"], exe~)
     assert_true(code != 0 && out.contains("invalid_shot"), msg=out)
     assert_true(run([..args, "--dry-run"], exe~).1.contains("\"changed\":true"))
@@ -97,4 +100,78 @@ async test "screens share one submission but keep independent approval and favou
     assert_eq((lake.approved, lake.favourite), (true, false))
     assert_eq((hill.approved, hill.favourite), (false, true))
   })
+}
+
+///|
+/// Each fixture directory has itself as its absolute local origin. The
+/// tracker already knows coast and returns the wrong base on the first add.
+async test "ingest verifies new checkouts and requires confirmation to switch origins" {
+  let tmp = @fs.tmpdir(prefix="moonlight-sources-")
+  defer @fs.remove(tmp, recursive=true)
+  let dir = @fs.realpath(tmp)
+  let db = dir + "/review.db"
+  for name in ["atlas", "coast"] {
+    @fs.mkdir(dir + "/" + name)
+    @fs.mkdir(dir + "/" + name + "/.git")
+    @fs.write_binary(dir + "/" + name + "/lake.png", lake_png())
+  }
+  @fs.write_text(
+    dir + "/git",
+    (
+      #|#!/bin/sh
+      #|case "$3" in
+      #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
+      #|  remote) echo "$2" ;;
+      #|  for-each-ref) echo 'refs/heads/main ' ;;
+      #|  *) exit 1 ;;
+      #|esac
+    ),
+    permission=0o700,
+  )
+  @fs.write_text(
+    dir + "/factorium",
+    (
+      $|#!/bin/sh
+      $|coast='{"name":"coast","path":"\{dir}/coast","base":"main","proving":"proving"}'
+      $|atlas='{"name":"atlas","path":"\{dir}/atlas","base":"master","proving":"proving"}'
+      $|case "$*" in
+      $|  "checkout add atlas "*) : > "\{dir}/added"; echo '{}' ;;
+      $|  "checkout list")
+      $|    if [ -f "\{dir}/added" ]; then echo "[$coast,$atlas]"; else echo "[$coast]"; fi ;;
+      $|  *) exit 1 ;;
+      $|esac
+    ),
+    permission=0o700,
+  )
+  let exe = binary()
+  async fn ingest(name : String, options : Array[String]) -> (String, String) {
+    let result = @process.run(
+      exe,
+      [
+        "ingest",
+        "Sky",
+        "--db",
+        db,
+        "--shot",
+        "Lake=\{dir}/\{name}/lake.png",
+        ..options,
+      ],
+      extra_env={ "PATH": dir },
+      stdout=Collect,
+    )
+    let answer = @json.parse(result.stdout_text())
+    guard answer is Object(o) &&
+      o.get("checkout") is Some(String(checkout)) &&
+      o.get("reason") is Some(String(reason)) else {
+      fail(answer.stringify())
+    }
+    (checkout, reason)
+  }
+  let (wrong, reason) = ingest("atlas", [])
+  assert_eq(wrong, "")
+  assert_true(reason.contains("注册信息不符"), msg=reason)
+  assert_eq(ingest("coast", ["--repo", dir + "/coast"]), ("coast", ""))
+  let (conflict, why) = ingest("atlas", [])
+  assert_eq(conflict, "")
+  assert_true(why.contains("--repo"), msg=why)
 }
