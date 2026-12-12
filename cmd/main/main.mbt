@@ -90,7 +90,41 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "serve",
         group=by_the_agent,
-        text="Recheck local sources, then serve on IPv4 loopback until stopped. New annotations go to the displayed checkout. Older local notes need 发送. Open the returned URL. From another Rex client run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label. Keep both listeners on loopback.",
+        text=(
+          #|Recheck local sources, then serve in the foreground on IPv4 loopback until stopped.
+          #|
+          #|Without Rex, run `moonlight serve` and open the `url` from stdout JSON. New annotations go to the displayed checkout. Older local notes need 发送.
+          #|
+          #|## Start or open Moonlight with local Rex
+          #|
+          #|Agents use one session and one tab per service. Set `db` to the exact `--db` path (or resolve the default below) and `project` to the original project name. Keep spaces quoted and run from the ingest directory for relative paths.
+          #|
+          #|1. **Find the session.** Run `rex ls --json`. Match `sessions[].label` exactly to lowercase `moonlight`. If several match, report their IDs and stop. For one match set `sid` to its full `session_id`. Use explicit IDs regardless of `REX_BLOCK`.
+          #|2. **Check for reuse.** Run `rex window ls -s "$sid" --json` in the matching session. For each candidate set `wid` to its `window_id` and read `url` from `rex capture -s "$sid" -w "$wid" --trim`. Allow startup to finish.
+          #|3. **Match the file.** Check which Moonlight PID has the database open, including servers outside Rex. On macOS compare `lsof "$db"` with `lsof -nP -iTCP:"$port" -sTCP:LISTEN` for the URL's port. Never infer the database from a port or stop an unrelated listener. If the matching server is healthy, go straight to **Open** with its existing URL.
+          #|
+          #|**Launch only a missing service.** Choose one command. Port 0 requests a free port.
+          #|
+          #|First service, no matching session
+          #|
+          #|```sh
+          #|rex new moonlight --window "$project" -c "$PWD" -- moonlight serve --db "$db" --port 0
+          #|```
+          #|
+          #|Distinct service, existing session
+          #|
+          #|```sh
+          #|rex window new -s "$sid" "$project" -c "$PWD" -- moonlight serve --db "$db" --port 0
+          #|```
+          #|
+          #|Use the returned ID and window listing to capture the new tab's JSON as in step 2. Set `port` from `url` and run `rex window rename -s "$sid" "$wid" "$project · $port"` (for example `Atlas · 47127`). On restart reuse the session and tab name. Pass the previous port if free.
+          #|
+          #|**Open.** Verify the returned loopback URL responds and `curl -fsS "$url/library"` shows the intended library. Open `"$url"` in the browser and select the requested project.
+          #|
+          #|## Forward from another Rex client
+          #|
+          #|Run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label and the last port with the server's actual port. Keep both listeners on loopback.
+        ),
         args=[
           @help.Arg::option(
             "port",
@@ -174,7 +208,7 @@ fn manual() -> @help.Help[Command] {
       #|Run `moonlight doctor` first on a new host. For a local review:
       #|
       #|1. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png` with local PNG files. Retry the same command after a build. New bytes make a new version. Previous reviews stay on the original.
-      #|2. Run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite and the check mark to approve this version.
+      #|2. Agents starting or opening Moonlight with local Rex follow `moonlight serve --help` for session and tab reuse. Otherwise run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite and the check mark to approve this version.
       #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. The studio shows the response automatically.
       #|
       #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
