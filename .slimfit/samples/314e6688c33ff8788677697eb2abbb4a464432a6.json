@@ -1,0 +1,29 @@
+{
+  "tip": "314e6688c33ff8788677697eb2abbb4a464432a6",
+  "from": "10a1844df34afce56b59df98f21a6df16819f2d1",
+  "pool": 187,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/delivery.mbt:24:38: replace == with != in Job::deliver [m-cecb0c6c6a452c0a]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/registration.mbt:56:15: replace c.name == repo.name || c.path == repo.root with true in Repository::registered [m-c1bd200cd2a0c1ff]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/sources.mbt:118:8: replace checkout == \"\" with true in route [m-85f1ea62fb78cc1f]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/sources.mbt:129:15: replace old == \"\" with true in route [m-1317ca1ed7711a99]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/delivery.mbt:24:64: replace && with || in Job::deliver [m-14862c0e52dcb098]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}

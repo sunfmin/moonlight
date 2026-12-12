@@ -18,11 +18,18 @@ async test "recovered receipts retain their action and only track the matching i
       [],
     )
     tx.execute(
-      "INSERT INTO deliveries(annotation,checkout,target) VALUES (1,'atlas',-1),(2,'atlas',8)",
+      "INSERT INTO deliveries(annotation,checkout,target,origin) VALUES (1,'atlas',-1,'example.invalid/atlas'),(2,'atlas',8,'')",
       [],
     )
     identity(tx)
   })
+  // The automatic delivery must find its original checkout on restart.
+  @fs.mkdir(dir + "/.git")
+  @fs.write_text(
+    dir + "/git",
+    "#!/bin/sh\necho https://example.invalid/atlas.git",
+    permission=0o700,
+  )
   // Both brief reads return #7. Its progress must never leak to #8.
   @fs.write_text(
     dir + "/factorium",
@@ -30,6 +37,7 @@ async test "recovered receipts retain their action and only track the matching i
       $|#!/bin/sh
       $|ticket='{"number":7,"checkout":"atlas","title":"Review [Moonlight \{uuid}/1]","status":"working","worker":"sam"}'
       $|case "$*" in
+      $|  "checkout list") echo '[{"name":"atlas","path":"\{dir}","base":"main","proving":"proving"}]' ;;
       $|  "issue list atlas --closed") echo "[$ticket]" ;;
       $|  "issue show atlas 7") echo '{"body":"[Moonlight \{uuid}/1]","comments":[]}' ;;
       $|  "issue show atlas 8") echo '{"body":"","comments":[{"text":"[Moonlight \{uuid}/2]"}]}' ;;

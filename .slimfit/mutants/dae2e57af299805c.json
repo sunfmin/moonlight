@@ -1,0 +1,40 @@
+{
+  "tree": "314e6688c33ff8788677697eb2abbb4a464432a6+070b4a1c98b62b96",
+  "picker": "agy:7b453e67-7763-4639-ba4e-e69f0dd983d9:default",
+  "author": "codex:46df02f5-abb5-5eea-a90a-be8a180b35fb:default",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/feedback.mbt:81:15: replace n.status == \"local\" && n.checkout == \"\" with false in receipt [m-892ab943df4d6233]",
+        "why": "Suppresses rendering the local-only reason under saved local annotations; browser unit and delivery tests only assert the draft destination banner and status badge.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/main.mbt:303:10: replace args.values.contains(\"repo\") && value(args, \"repo\") == \"\" with false in main [m-95615177ebb264a7]",
+        "why": "Drops the usage error for an explicit empty --repo value so ingest silently falls back to implicit discovery; tests only pass a missing path, never an empty string.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/repository.mbt:40:23: replace path.has_prefix(\"/\") with false in origin [m-1a73c22c689994e0]",
+        "why": "Breaks normalization of absolute local and file:// Git origins by prepending root; all local-origin fixtures use relative '.'.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/registration.mbt:121:29: replace && with || in Repository::register [m-1956499d4c6cce6d]",
+        "why": "Lets a matching checkout name bypass post-add verification of base and proving; the stand-in always echoes the requested fields back.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/sources.mbt:82:36: replace && with || in remember [m-b2f28fcf0410bf3c]",
+        "why": "Allows a later implicit ingest from a different repository to overwrite an existing auto project's origin instead of marking it ambiguous; ambiguity is only tested within one mixed batch.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 691
+}
