@@ -12,6 +12,16 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "prod_lines": 332,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Command.help supplies both the parser and manual. The single dispatch match translates arguments for store operations and the loopback server, and finish owns JSON output and exit codes. Binary tests check these outcomes. Splitting the match would move option lookups away from their declarations without removing any."
+    }
+  ],
   "kept_spans": [
     {
       "suite": "moonbit",
