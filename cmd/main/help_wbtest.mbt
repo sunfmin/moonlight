@@ -1,0 +1,53 @@
+///|
+test "help selects a single page or nests commands and topics in the whole manual" {
+  let book = manual().topic(@help.Topic::new("reviews", "Review a version."))
+  let serve = book.command_help("serve")
+  assert_true(serve.has_prefix("# `moonlight serve`\n"))
+  assert_true(serve.contains("--port"))
+  assert_false(serve.contains("--shot"))
+  assert_eq(
+    book.topic_help("reviews"),
+    "# `moonlight help reviews`\n\nReview a version.\n",
+  )
+  let all = book.topic_help("all")
+  assert_true(all.contains("#### `moonlight serve`\n"))
+  assert_true(all.contains("#### `moonlight ingest`\n"))
+  assert_true(all.contains("### `moonlight help reviews`\n\nReview a version."))
+  try {
+    ignore(book.topic_help("missing"))
+    fail("accepted an unknown topic")
+  } catch {
+    @help.Faults(messages) =>
+      assert_eq(messages, ["no topic `missing`; topics are `reviews`"])
+    e => raise e
+  }
+}
+
+///|
+test "served paths select commands and expand the export verb" {
+  let paths = manual().paths(served=command => {
+    command is Changes || command is Db
+  })
+  guard paths is [(Changes, "/changes", summary), (Db, "/db/export", _)] else {
+    fail("expected only changes and db export")
+  }
+  assert_eq(summary, "Read local changes since a cursor.")
+}
+
+///|
+test "unknown command help names the available commands" {
+  let book = @help.Help::new("moonlight", text="Review.", commands=[
+    Serve,
+    Ingest,
+  ])
+  try {
+    ignore(book.command_help("missing"))
+    fail("accepted an unknown command")
+  } catch {
+    @help.Faults(messages) =>
+      assert_eq(messages, [
+        "no command `missing`; commands are `serve`, `ingest`",
+      ])
+    e => raise e
+  }
+}
