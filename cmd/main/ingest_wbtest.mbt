@@ -31,3 +31,41 @@ async test "ingest validates the whole batch and keeps distinct revisions across
     )
   })
 }
+
+///|
+async test "a pin belongs to one version and retrying its token is idempotent" {
+  with_store(db => {
+    let path = db + ".png"
+    @fs.write_binary(
+      path,
+      @base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
+      ),
+    )
+    let args = ["ingest", "Atlas", "--db", db, "--shot", "Lake=" + path]
+    let exe = binary()
+    assert_eq(run(args, exe~).0, 0)
+    @fs.remove(path)
+    let edit : @review.Edit = Pin(1, 0.3, 0.6, "move", "one")
+    let request = ToJson::to_json(edit)
+    assert_eq(ToJson::to_json(@service.review(db, request)), { "changed": true })
+    assert_eq(ToJson::to_json(@service.review(db, request)), {
+      "changed": false,
+    })
+    let invalid : Array[@review.Edit] = [
+      Pin(1, 2.0, 0.6, "move", "two"),
+      Pin(1, 0.3, 0.6, " ", "three"),
+      Pin(1, 0.3, 0.6, "changed", "one"),
+      Approve(99, true),
+    ]
+    for edit in invalid {
+      assert_true(@service.review(db, ToJson::to_json(edit)) is Refused(..))
+    }
+    let handle = ["handle", "1", "moved", "--db", db]
+    assert_eq(@json.parse(run(handle, exe~).1), { "changed": true })
+    assert_eq(@json.parse(run(handle, exe~).1), { "changed": false })
+    let out = run(["feedback", "--db", db], exe~).1
+    assert_true(out.contains("\"response\":\"moved\""), msg=out)
+    assert_true(run(["handle", "404", "missing", "--db", db], exe~).0 != 0)
+  })
+}

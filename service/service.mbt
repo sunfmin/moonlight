@@ -11,6 +11,8 @@ pub async fn handle(request : @core.Request, db~ : String) -> @core.Answer {
     match request {
       Ingest(project~, shots~, dry_run~) =>
         ingest(store, project, shots, dry_run)
+      Feedback => Library(body=library(store).stringify())
+      Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
       Doctor => Doctor(findings=[])
       Changes(since~) => {
         let (changes, cursor) = store.changes(since)

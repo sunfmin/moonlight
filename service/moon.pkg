@@ -5,6 +5,7 @@
 supported_targets = "+native"
 
 import {
+  "moonbitlang/core/json",
   "moonlight/review",
   "moonbitlang/core/async/fs",
   "moonbitstack/moondb",

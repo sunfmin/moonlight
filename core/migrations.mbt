@@ -16,4 +16,11 @@ pub let migrations : Array[String] = [
     #|CREATE VIEW history AS SELECT v.*, s.project, s.submitted FROM versions v
     #|  JOIN submissions s ON v.submission=s.id;
   ),
+  (
+    #|ALTER TABLE versions ADD COLUMN favourite INTEGER NOT NULL DEFAULT 0;
+    #|ALTER TABLE versions ADD COLUMN approved INTEGER NOT NULL DEFAULT 0;
+    #|CREATE TABLE annotations (id INTEGER PRIMARY KEY, version INTEGER NOT NULL REFERENCES versions,
+    #|  x REAL NOT NULL CHECK (x BETWEEN 0 AND 1), y REAL NOT NULL CHECK (y BETWEEN 0 AND 1),
+    #|  body TEXT NOT NULL, response TEXT NOT NULL DEFAULT '', token TEXT UNIQUE NOT NULL);
+  ),
 ]

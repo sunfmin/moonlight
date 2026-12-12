@@ -22,9 +22,14 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         "今日",
       ),
       @h.button(
-        class=active(s.page != Today),
+        class=active(s.page != Today && s.page != Stars),
         on_click=send(Navigate(Projects)),
         "项目",
+      ),
+      @h.button(
+        class=active(s.page == Stars),
+        on_click=send(Navigate(Stars)),
+        "收藏",
       ),
     ]),
     @h.button(class="mode", title="切换外观", on_click=send(Mode), [
@@ -45,6 +50,16 @@ fn journal(
   rows : Array[@review.Version],
   send : @cmd.Emit[Msg],
 ) -> @h.Html {
+  if s.page == Stars {
+    return @h.div(class="gallery", [
+      @h.h1("收藏"),
+      if rows.is_empty() {
+        @h.p("还没有收藏的版本")
+      } else {
+        prints(rows, send)
+      },
+    ])
+  }
   let groups : Map[String, Array[@review.Version]] = Map([])
   for v in rows {
     let id = if s.page == Today { v.submission.to_string() } else { v.project }
@@ -139,19 +154,33 @@ fn wall(
       @h.div(class="tabs", tabs),
     ]),
     @h.div(class="line", [@h.h1(name), @h.small("\{rows.length()} 幅画面")]),
-    @h.div(
-      class="prints",
-      rows.map(v => {
-        @h.article([
-          @h.button(class="print", title=v.screen, on_click=send(Open(v.id)), [
-            image(v),
-          ]),
-          @h.div(class="line caption", [
-            @h.button(on_click=send(Open(v.id)), v.screen),
-            @h.small("v\{v.revision}　\{stamp(v.submitted)}"),
-          ]),
-        ])
-      }),
-    ),
+    prints(rows, send),
   ])
+}
+
+///|
+fn prints(rows : Array[@review.Version], send : @cmd.Emit[Msg]) -> @h.Html {
+  @h.div(
+    class="prints",
+    rows.map(v => {
+      @h.article([
+        @h.button(class="print", title=v.screen, on_click=send(Open(v.id)), [
+          image(v),
+        ]),
+        @h.div(class="line caption", [
+          @h.button(on_click=send(Open(v.id)), v.screen),
+          @h.small("v\{v.revision}　\{stamp(v.submitted)}"),
+          favourite(v, send),
+        ]),
+        @h.small(
+          (if v.approved { "已认可　" } else { "" }) +
+          (if v.annotations.is_empty() {
+            ""
+          } else {
+            v.annotations.length().to_string() + " 条标注"
+          }),
+        ),
+      ])
+    }),
+  )
 }

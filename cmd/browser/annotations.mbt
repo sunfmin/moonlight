@@ -1,0 +1,138 @@
+///|
+#derive(Eq)
+priv struct Draft {
+  x : Double
+  y : Double
+  text : String
+  token : String
+}
+
+///|
+extern "js" fn uuid() -> String =
+  #| () => crypto.randomUUID()
+
+///|
+extern "js" fn post(body : String) -> @js.Promise[Bool] =
+  #| body => fetch('/review',{method:'POST',body,headers:{'Content-Type':'application/json','X-Moonlight':'review'}}).then(r=>r.ok)
+
+///|
+extern "js" fn fraction(e : @dom.MouseEvent, horizontal : Bool) -> Double =
+  #| (e,horizontal) => {
+  #|   const rect=e.currentTarget.getBoundingClientRect()
+  #|   return horizontal ? (e.clientX-rect.left)/rect.width : (e.clientY-rect.top)/rect.height
+  #| }
+
+///|
+fn favourite(v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
+  tool(
+    "heart" + active(v.favourite),
+    if v.favourite {
+      "取消收藏"
+    } else {
+      "收藏此版"
+    },
+    "M12 20L4 12C-2 5 7 0 12 7C17 0 26 5 20 12Z",
+    send(Save(Favourite(v.id, !v.favourite))),
+  )
+}
+
+///|
+fn position(x : Double, y : Double) -> Array[String] {
+  ["left:\{x*100.0}%", "top:\{y*100.0}%"]
+}
+
+///|
+fn plate(
+  v : @review.Version,
+  draft : Draft?,
+  send : @cmd.Emit[Msg],
+  current : Bool,
+) -> @h.Html {
+  let pins = []
+  for i, note in v.annotations {
+    pins.push(
+      @h.span(
+        class="pin",
+        style=position(note.x, note.y),
+        title=note.text,
+        (i + 1).to_string(),
+      ),
+    )
+  }
+  if draft is Some(d) {
+    pins.push(
+      @h.span(class="pin draft", style=position(d.x, d.y), [
+        icon("M5 12H19 M12 5V19"),
+      ]),
+    )
+  }
+  let attrs = @h.Attrs::build()
+  if current {
+    attrs.on_click(e => send(Mark(fraction(e, true), fraction(e, false))))
+    |> ignore
+  }
+  @h.div(class="plate", [
+    @h.div(class="paper" + active(current), attrs~, [image(v), ..pins]),
+    @h.small("v\{v.revision}"),
+  ])
+}
+
+///|
+fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
+  let notes = []
+  for i, n in v.annotations {
+    notes.push(
+      @h.div(class="note", [
+        @h.b((i + 1).to_string()),
+        @h.div([
+          @h.span(n.text),
+          if n.response == "" {
+            @h.fragment([])
+          } else {
+            @h.p(class="response", "已处理 · " + n.response)
+          },
+        ]),
+      ]),
+    )
+  }
+  let editor = if s.draft is Some(d) {
+    @h.form(
+      class="editor",
+      on_submit=send(Save(Pin(v.id, d.x, d.y, d.text, d.token))),
+      [
+        @h.input(
+          value=d.text,
+          maxlength=500,
+          placeholder="在此处添加标注",
+          on_input=send.map(t => Text(t)),
+        ),
+        @h.div(class="line", [
+          @h.button(
+            type_="button",
+            class="cancel",
+            on_click=send(Cancel),
+            "取消",
+          ),
+          @h.button(
+            type_="submit",
+            class="submit",
+            disabled=s.saving || d.text.trim() == "",
+            "保存标注",
+          ),
+        ]),
+      ],
+    )
+  } else {
+    @h.button(class="add", on_click=send(Mark(0.5, 0.5)), "＋ 添加标注")
+  }
+  @h.section(
+    [
+      @h.div(class="line", [
+        @h.strong("标注 · \{notes.length()}"),
+        @h.button(class="refresh", on_click=send(Refresh), "刷新"),
+      ]),
+      ..notes,
+      editor,
+    ],
+  )
+}

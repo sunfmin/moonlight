@@ -3,6 +3,14 @@
 /// `command`, its fields beside it.
 pub impl ToJson for Request with fn to_json(self) {
   match self {
+    Feedback => { "command": "feedback" }
+    Handle(id~, response~, dry_run~) =>
+      {
+        "command": "handle",
+        "id": id,
+        "response": response,
+        "dry_run": dry_run,
+      }
     Ingest(project~, shots~, dry_run~) =>
       {
         "command": "ingest",
@@ -22,6 +30,11 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     raise path.error("a request is an object naming its `command`")
   }
   match command {
+    "feedback" => Feedback
+    "handle" if object.get("id") is Some(String(id)) &&
+      object.get("response") is Some(String(response)) &&
+      object.get("dry_run") is Some(True | False) =>
+      Handle(id~, response~, dry_run=object.get("dry_run") == Some(true))
     "ingest" if object.get("project") is Some(String(project)) &&
       object.get("shots") is Some(shots) &&
       object.get("dry_run") is Some(True | False) =>
@@ -97,7 +110,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         "changes": ToJson::to_json(changes.map(parsed)),
         "cursor": ToJson::to_json(cursor),
       }
-    Receipt(body~) => parsed(body)
+    Library(body~) | Receipt(body~) => parsed(body)
     Exported(store~) => parsed(store)
     Refused(error~, faults~) =>
       { "error": ToJson::to_json(error), "faults": ToJson::to_json(faults) }
@@ -124,6 +137,9 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     object.get("faults") is Some(faults) {
     Refused(error~, faults=@json.from_json(faults, path~))
   } else {
+    if object.contains("versions") && object.contains("cursor") {
+      return Library(body=json.stringify())
+    }
     if object.contains("changed") {
       return Receipt(body=json.stringify())
     }

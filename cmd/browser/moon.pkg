@@ -5,6 +5,7 @@ import {
   "moonbit-community/rabbita/html" @h,
   "moonbit-community/rabbita/cmd",
   "moonbit-community/rabbita/js",
+  "moonbit-community/rabbita/dom",
   "moonbit-community/rabbita/svg",
 }
 

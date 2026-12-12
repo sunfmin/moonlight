@@ -24,14 +24,6 @@ fn tool(
 }
 
 ///|
-fn plate(v : @review.Version) -> @h.Html {
-  @h.div(class="plate", [
-    @h.div(class="paper", [image(v)]),
-    @h.small("v\{v.revision}"),
-  ])
-}
-
-///|
 fn studio(
   s : Model,
   rows : Array[@review.Version],
@@ -52,6 +44,7 @@ fn studio(
         class="back",
         on_click=send(Back),
         match s.page {
+          Stars => "← 收藏"
           Today => "← 手记"
           Projects => "← 项目"
           Wall(_) => "← 展览"
@@ -88,6 +81,17 @@ fn studio(
           "M15 15L21 21 M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M6 10H14 M10 6V14",
           send(Zoom),
         ),
+        favourite(v, send),
+        tool(
+          "approve" + active(v.approved),
+          if v.approved {
+            "取消认可"
+          } else {
+            "认可此版"
+          },
+          "M4 12L10 18L20 6",
+          send(Save(Approve(v.id, !v.approved))),
+        ),
       ]),
     ]),
     @h.div(class="desk", [
@@ -107,11 +111,11 @@ fn studio(
           (if s.zoom { " zoomed" } else { "" }),
         [
           if s.compare && previous is Some(index) {
-            plate(s.versions[index])
+            plate(s.versions[index], None, send, false)
           } else {
             @h.fragment([])
           },
-          plate(v),
+          plate(v, s.draft, send, true),
         ],
       ),
       @h.aside(class="notes", [
@@ -125,6 +129,7 @@ fn studio(
             "第 \{v.revision} 版"
           },
         ),
+        panel(s, v, send),
       ]),
     ]),
   ])

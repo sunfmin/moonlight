@@ -2,8 +2,6 @@
 body,h1,h2 {margin:0}
 body {font:15px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
 .app {
-  --bg:#fafaf8; --fg:#212521; --muted:#636964; --rule:#dcdfda; --soft:#edefea;
-  --positive:#27634b; --mount:#c4cec3; --blue:#bbc2d2; --sand:#decebf;
   --book:Georgia,"Songti SC",serif; --margin:clamp(20px,5.5vw,108px);
   min-height:100dvh; background:var(--bg); color:var(--fg); overflow-wrap:anywhere
 }
@@ -127,3 +125,28 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 }
 @media(max-width:370px){nav {gap:11px}.tool {width:28px}.brand {font-size:19px}}
 @media(prefers-reduced-motion:reduce){* {transition:none!important}}
+.paper.active {cursor:crosshair}
+.pin {
+ position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center;
+ width:28px; height:28px; background:#cc481d; color:white; border-radius:50%;
+ border:2px solid white; font:bold 13px/1 -apple-system,sans-serif;
+ box-shadow:0 1px 5px #0004; pointer-events:none
+}
+.pin svg {width:20px;height:20px;display:block;stroke-linecap:round}
+.heart.active {color:#b84645}
+.heart.active path {fill:currentColor}
+.approve.active {background:var(--positive);color:var(--bg)}
+.notes section {border-top:1px solid var(--rule);margin-top:22px;padding-top:20px}
+.note {display:flex;gap:10px;margin-top:16px;font-size:14px;white-space:pre-wrap}
+.note b {background:#cc481d;color:white;flex:none;border-radius:50%;width:22px;height:22px;text-align:center;font:600 12px/22px sans-serif}
+.note .response {color:var(--positive);margin-top:6px}
+.add,.editor {width:100%;margin-top:20px;border-radius:8px;padding:12px;background:var(--soft);font-size:14px}
+.editor input {width:100%;padding:6px 2px;font-size:16px}
+.editor .line {margin-top:12px}
+.submit {background:var(--positive);color:var(--bg);padding:7px 13px;border-radius:6px}
+@media(max-width:720px){
+ .bar {grid-template-columns:auto auto auto;justify-content:space-between}
+ .steps span {white-space:nowrap}
+ .notes section {margin-top:8px;padding-top:10px}
+ .notes p {margin:5px 0}
+}

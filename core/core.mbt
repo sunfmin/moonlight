@@ -8,6 +8,8 @@ pub let binary : String = "moonlight"
 pub(all) enum Request {
   /// `moonlight doctor`.
   Doctor
+  Feedback
+  Handle(id~ : String, response~ : String, dry_run~ : Bool)
   Ingest(project~ : String, shots~ : FixedArray[String], dry_run~ : Bool)
   /// `moonlight changes [--since <cursor>]`.
   Changes(since~ : String?)
@@ -101,6 +103,7 @@ pub(all) enum Answer {
   Changes(changes~ : FixedArray[String], cursor~ : String)
   /// `db export`'s answer: the whole store, its JSON as text.
   Exported(store~ : String)
+  Library(body~ : String)
   Receipt(body~ : String)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])

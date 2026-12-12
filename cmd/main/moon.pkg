@@ -13,11 +13,14 @@ import {
   "moonlight/service",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/encoding/base64",
+  "moonlight/review",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
 } for "wbtest"

@@ -7,6 +7,8 @@ let by_the_agent : String = "Run by the agent"
 enum Command {
   Doctor
   Ingest
+  Feedback
+  Handle
   Serve
   Changes
   Db
@@ -16,6 +18,26 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Feedback =>
+      @help.CommandHelp::new(
+        "feedback",
+        group=by_the_agent,
+        text="Read local versions with favourite and approval state, annotations and responses. Empty response means unhandled. Use the annotation id for handle.",
+      )
+    Handle =>
+      @help.CommandHelp::new(
+        "handle",
+        group=by_the_agent,
+        text="Record a response to a local annotation. Repeating the response leaves the review unchanged.",
+        args=[
+          @help.Arg::positional("id", help="Annotation ID from feedback."),
+          @help.Arg::positional(
+            "response",
+            help="Response to display in the browser.",
+          ),
+          dry_flag(),
+        ],
+      )
     Serve =>
       @help.CommandHelp::new(
         "serve",
@@ -110,7 +132,7 @@ fn manual() -> @help.Help[Command] {
         help="SQLite file, defaults to moonlight/moonlight.db under XDG_DATA_HOME or ~/.local/share.",
       ),
     ],
-    commands=[Serve, Ingest, Doctor, Changes, Db, Help],
+    commands=[Feedback, Handle, Serve, Ingest, Doctor, Changes, Db, Help],
   ).table("refusal", @core.Refusal::all())
 }
 
@@ -173,6 +195,13 @@ async fn main {
           Ingest(
             project=value(args, "project"),
             shots=FixedArray::from_array(args.values.get("shot").unwrap_or([])),
+            dry_run=args.flags.get("dry-run").unwrap_or(false),
+          )
+        Feedback => Feedback
+        Handle =>
+          Handle(
+            id=value(args, "id"),
+            response=value(args, "response"),
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
         Serve => return serve(db, value(args, "port"))

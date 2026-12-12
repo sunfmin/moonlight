@@ -3,6 +3,7 @@
 priv enum Page {
   Today
   Projects
+  Stars
   Wall(String)
 }
 
@@ -17,11 +18,19 @@ priv struct Model {
   compare : Bool
   zoom : Bool
   error : String
+  draft : Draft?
+  saving : Bool
   loading : Bool
 }
 
 ///|
 priv enum Msg {
+  Mark(Double, Double)
+  Cancel
+  Text(String)
+  Save(@review.Edit)
+  Saved(Bool, Bool)
+  Refresh
   Loaded(String)
   Navigate(Page)
   Back
@@ -59,6 +68,7 @@ extern "js" fn stamp(iso : String) -> String =
 fn key(page : Page) -> String {
   match page {
     Today => "today"
+    Stars => "stars"
     Projects => "projects"
     Wall(project) => "project/" + project
   }
@@ -72,6 +82,45 @@ fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
 ///|
 fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
   let next = match m {
+    Refresh => return (s, fetch_library(send))
+    Mark(x, y) =>
+      {
+        ..s,
+        draft: Some({
+          x,
+          y,
+          text: s.draft.map(d => d.text).unwrap_or(""),
+          token: uuid(),
+        }),
+      }
+    Cancel => { ..s, draft: None, }
+    Text(text) => { ..s, draft: s.draft.map(d => { ..d, text, }), }
+    Save(edit) => {
+      if s.saving {
+        return (s, @cmd.none)
+      }
+      let pin = edit is Pin(_, _, _, _, _)
+      return (
+        { ..s, saving: true, },
+        @cmd.perform(ok => send(Saved(ok, pin)), () => {
+          post(ToJson::to_json(edit).stringify()).wait() catch {
+            _ => false
+          }
+        }),
+      )
+    }
+    Saved(ok, pin) => {
+      guard ok else {
+        return (
+          { ..s, saving: false, error: "保存失败，请重试", },
+          @cmd.none,
+        )
+      }
+      return (
+        { ..s, saving: false, draft: if pin { None } else { s.draft }, },
+        fetch_library(send),
+      )
+    }
     Loaded(body) => {
       let rows : Array[@review.Version] = try {
         guard @json.parse(body) is Object(obj) &&
@@ -102,7 +151,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     }
     Open(id) => {
       switch_scroll(if s.focus is None { key(s.page) } else { "" }, "")
-      { ..s, focus: Some(id), zoom: false, compare: false, }
+      { ..s, draft: None, focus: Some(id), zoom: false, compare: false, }
     }
     Back =>
       if s.focus is Some(_) {
@@ -123,6 +172,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
 fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today => s.versions.filter(v => today(v.submitted))
+    Stars => s.versions.filter(v => v.favourite || s.focus == Some(v.id))
     Projects => s.versions
     Wall(name) => {
       let seen : Map[String, Bool] = Map([])
@@ -176,6 +226,8 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           theme: 0,
           compare: false,
           zoom: false,
+          draft: None,
+          saving: false,
           loading: true,
           error: "",
         },
