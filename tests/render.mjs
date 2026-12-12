@@ -60,6 +60,10 @@ export async function render(browser,url,file,settle) {
     await page.click('.print')
     await page.waitForSelector('.response')
     await capture('studio','handled')
+    await page.clock.setFixedTime(new Date('2026-01-16T10:00:00Z'))
+    await page.reload()
+    await page.waitForSelector('.empty h2')
+    await capture('journal','empty')
     await page.close()
   }
   writeFileSync(dir+'/lightbox.json',JSON.stringify({kind:'lightbox.manifest',version:1,images},null,2))

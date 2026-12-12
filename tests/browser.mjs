@@ -106,6 +106,16 @@ try {
   await page.close()
   for(const width of [320,390,820,1280]) {
     const check=await open(width)
+    if(width===390) {
+      await check.locator('.project').first().tap()
+      await check.waitForSelector('.prints')
+      await scroll(check,500)
+      await check.locator('.print').nth(1).tap()
+      await check.tap('.back')
+      await restored(check,500)
+      await check.tap('.return')
+      await restored(check,0)
+    }
     await check.locator('.leaf').first().click()
     await check.waitForSelector('.paper')
     await settle(check)
