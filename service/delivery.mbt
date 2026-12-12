@@ -17,6 +17,18 @@ async fn Job::deliver(
   store : @db.Store,
   path : String,
 ) -> (Int32, String) {
+  // A tracker can be replaced between enqueue and retry. Never follow a
+  // reused name into another repository, even after a manual rebind.
+  if j.origin != "" {
+    let entries = checkouts()
+    guard entries.filter(c => c.name == j.checkout) is [entry] &&
+      entry.repository() is Some(repo) &&
+      repo.key == j.origin else {
+      raise Local(
+        "原投递目标缺失或已更改，请恢复原 checkout 后重试",
+      )
+    }
+  }
   if j.target != 0 && j.recover() is Some(number) {
     return (number, if j.target > 0 { "appended" } else { "created" })
   }
@@ -68,7 +80,7 @@ async fn drain(store : @db.Store, path : String) -> Unit {
     tx
     .query(
       (
-        #|SELECT annotation,checkout,target,project FROM deliveries JOIN annotations a ON annotation=a.id
+        #|SELECT annotation,checkout,target,project,origin FROM deliveries JOIN annotations a ON annotation=a.id
         #|JOIN history h ON h.id=a.version WHERE issue=0 AND failure='' ORDER BY annotation
       ),
       [],
@@ -78,6 +90,7 @@ async fn drain(store : @db.Store, path : String) -> Unit {
       checkout: row.text(1),
       target: row.int(2),
       project: row.text(3),
+      origin: row.text(4),
       uuid,
     })
   })
@@ -85,6 +98,7 @@ async fn drain(store : @db.Store, path : String) -> Unit {
     let (number, action) = j.deliver(store, path) catch {
       error => {
         let why = match error {
+          Local(reason) => reason
           Unavailable => "Factorium 命令不可用或超时"
           Refusal("ambiguous") => "无法确认工单归属"
           Refusal("guarded") => "Factorium 权限不足"
@@ -179,16 +193,8 @@ pub async fn pump(db : String) -> Unit {
   let store = @db.open(db, migrations=@core.migrations)
   defer store.close()
   let path = @fs.realpath(db)
-  let lock = @fs.open(
-    path + ".delivery",
-    mode=ReadWrite,
-    create_mode=OpenOrCreate,
-    permission=0o600,
-  )
+  let lock = store_lock(path, suffix=".delivery")
   defer lock.close()
-  while !lock.try_lock(Exclusive) {
-    @async.sleep(1000)
-  }
   let mut ticks = 0
   while true {
     drain(store, path)

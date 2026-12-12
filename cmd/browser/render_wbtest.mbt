@@ -2,6 +2,8 @@
 let current : @review.Version = {
   id: 2,
   project: "Sky",
+  checkout: "",
+  reason: "",
   screen: "Lake",
   digest: "new",
   revision: 2,
@@ -174,4 +176,22 @@ test "a successful save clears its own draft but keeps later edits" {
   let (edited, _) = update(saving, Text("new edit"), send)
   let (late, _) = update(edited, Saved(1, Some(draft)), send)
   assert_true(html(late).contains("new edit"))
+}
+
+///|
+test "draft previews the checkout or explains local storage before submission" {
+  for
+    (checkout, reason, want) in [
+      ("atlas", "", "Factorium · atlas"),
+      ("", "请确认来源", "保存到本地 · 请确认来源"),
+    ] {
+    let version = { ..current, checkout, reason, }
+    let page = html({
+      ..gallery,
+      versions: [version],
+      focus: Some(current.id),
+      draft: Some({ x: 0.5, y: 0.5, text: "Note", token: "draft", }),
+    })
+    assert_true(page.contains(want))
+  }
 }

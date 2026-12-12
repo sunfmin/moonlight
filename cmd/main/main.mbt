@@ -44,9 +44,9 @@ impl @help.Command for Command with fn help(self) {
         },
         group=by_the_agent,
         text=if self is Bind {
-          "Deliver future text annotations via the local Factorium CLI while serving. Use 发送 for an older unanswered note. Retry failed deliveries in 反馈. Changing the binding leaves queued destinations intact."
+          "Override discovery for future annotations with a checkout on this host. Use 发送 for an older unanswered note. Retry failed deliveries in 反馈. Changing the binding leaves queued destinations intact."
         } else {
-          "Keep future reviews local. Existing deliveries retain their destination."
+          "Keep future reviews local across imports and restarts until bind. Existing deliveries retain their destination."
         },
         args~,
       )
@@ -69,7 +69,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read local versions with favourite and approval state, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle.",
+        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle.",
       )
     Handle =>
       @help.CommandHelp::new(
@@ -90,7 +90,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "serve",
         group=by_the_agent,
-        text="Serve the local library on IPv4 loopback until stopped. Open the returned URL. From another Rex client run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label. Keep both listeners on loopback.",
+        text="Recheck local sources, then serve on IPv4 loopback until stopped. New annotations go to the displayed checkout. Older local notes need 发送. Open the returned URL. From another Rex client run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label. Keep both listeners on loopback.",
         args=[
           @help.Arg::option(
             "port",
@@ -110,7 +110,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "db",
         group=by_the_agent,
-        text="Export the local store as JSON.",
+        text="Export the local store as JSON, omitting host-only repository paths and origins.",
         args=[
           @help.Arg::positional("verb", help="Use export.", values=[
             ("export", "Dump all tables."),
@@ -121,7 +121,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "ingest",
         group=by_the_agent,
-        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. The receipt lists version IDs, revisions and digests. New history is permanent.",
+        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. After validation, identify the Git origin from the PNGs and register a missing local Factorium checkout. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
         args=[
           @help.Arg::positional("project", help="Project name."),
           @help.Arg::option(
@@ -129,6 +129,10 @@ impl @help.Command for Command with fn help(self) {
             repeatable=true,
             value_name="SCREEN=PNG",
             help="One named local PNG. Repeat for each screen.",
+          ),
+          @help.Arg::option(
+            "repo",
+            help="Local Git working tree for PNGs rendered elsewhere. Re-ingest unchanged files once to supply a missing source.",
           ),
           dry_flag(),
         ],
@@ -173,7 +177,7 @@ fn manual() -> @help.Help[Command] {
       #|2. Run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite and the check mark to approve this version.
       #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. The studio shows the response automatically.
       #|
-      #|Use the same `--db` path for all commands. Optional delivery starts with `moonlight bind Atlas atlas`. Without a binding notes stay local. See `moonlight serve --help` for Rex forwarding.
+      #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
       #|
       #|Commands answer one JSON object on stdout. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
@@ -262,6 +266,9 @@ async fn main {
         name=@core.binary,
         env=@env.get_env_vars(),
       )
+      if args.values.contains("repo") && value(args, "repo") == "" {
+        return finish(@core.Answer::usage("expected a repository path"))
+      }
       let request : @core.Request = match command {
         Ingest =>
           Ingest(
@@ -303,7 +310,14 @@ async fn main {
         Db => Db(Export)
         Help => return help(manual, args)
       }
-      finish(@service.handle(request, db~, expected=value(args, "store")))
+      finish(
+        @service.handle(
+          request,
+          db~,
+          expected=value(args, "store"),
+          repo=value(args, "repo"),
+        ),
+      )
     }
   }
 }

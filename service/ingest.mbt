@@ -17,13 +17,16 @@ fn invalid(why : String) -> @core.Answer {
 ///|
 async fn ingest(
   store : @db.Store,
+  db : String,
   project : String,
   specs : FixedArray[String],
   dry_run : Bool,
+  repo : String,
 ) -> @core.Answer raise @db.StoreError {
   guard project.trim() != "" && specs.length() > 0 else {
     return invalid("missing project or shots")
   }
+  let paths = []
   let batch : Array[Shot] = []
   for spec in specs {
     guard spec.find("=") is Some(at) else {
@@ -33,7 +36,11 @@ async fn ingest(
     guard screen != "" && !batch.iter().any(s => s.screen == screen) else {
       return invalid("empty or repeated screen name")
     }
-    let bytes = @fs.read_binary(spec[at + 1:]) catch {
+    let path = @fs.realpath(spec[at + 1:]) catch {
+      _ => return invalid("cannot read PNG")
+    }
+    paths.push(path)
+    let bytes = @fs.read_binary(path) catch {
       _ => return invalid("cannot read \{screen}")
     }
     (@png.decode(bytes, max_output=134217728) |> ignore) catch {
@@ -42,10 +49,32 @@ async fn ingest(
     let digest = @crypto.sha256(bytes).iter().map(b => b.to_hex()).join("")
     batch.push({ screen, digest, bytes, })
   }
-  let (versions, changed) = store.write(dry_run~, tx => save(tx, project, batch))
+  let source = evidence(paths, repo) catch {
+    _ =>
+      return invalid("expected --repo to name a Git working tree with origin")
+  }
+  let lock = store_lock(db)
+  defer lock.close()
+  let (versions, changed) = store.write(dry_run~, tx => {
+    let versions = save(tx, project, batch)
+    if !dry_run {
+      remember(tx, project, source, repo != "")
+    }
+    versions
+  })
+  if !dry_run {
+    reconcile(store, project)
+  }
+  let (checkout, reason) = if dry_run {
+    ("", "dry run")
+  } else {
+    store.read(tx => destination(tx, project))
+  }
   let receipt : Json = {
     "project": project,
     "versions": versions,
+    "checkout": checkout,
+    "reason": reason,
     "changed": changed,
   }
   Receipt(body=receipt.stringify())

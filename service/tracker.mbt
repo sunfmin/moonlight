@@ -8,10 +8,27 @@ priv suberror TrackerError {
 
 ///|
 async fn issue(args : Array[String]) -> Json {
+  factorium(["issue", ..args])
+}
+
+///|
+/// Neither Git nor checkout add may inherit a caller's working tree override.
+fn host_env() -> Map[String, String] {
+  @env.get_env_vars().filter((key, _) => {
+    !key.has_prefix("GIT_") ||
+    key == "GIT_ALLOW_PROTOCOL" ||
+    key == "GIT_CONFIG_NOSYSTEM"
+  })
+}
+
+///|
+async fn factorium(args : Array[String]) -> Json {
   let result = @async.with_timeout(15000, () => {
     @process.run(
       "factorium",
-      ["issue", ..args],
+      args,
+      inherit_env=false,
+      extra_env=host_env(),
       stdin=Empty,
       stdout=Collect,
       stderr=Discard,
@@ -53,6 +70,7 @@ priv struct Report {
 priv struct Job {
   id : Int32
   checkout : String
+  origin : String
   target : Int32
   uuid : String
   project : String

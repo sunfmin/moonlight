@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare only fields Moonlight consumes. Both sides use disposable state.
 import {spawnSync,execFileSync} from 'node:child_process'
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import assert from 'node:assert/strict'
@@ -32,8 +32,10 @@ try {
       git('init','-q','-b','main')
       git('-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','--allow-empty','-qm','Fixture')
       git('remote','add','origin','.')
-      assert.equal(typeof call('checkout','add','atlas',cwd),'object')
     }
+    assert.deepEqual(call('checkout','list'),[])
+    assert.equal(typeof call('checkout','add','atlas',cwd,'--base','main','--proving','proving'),'object')
+    console.log(call('checkout','list').map(c=>[c.name,realpathSync(c.path)===realpathSync(cwd),c.base,c.proving,c.role]))
     writeFileSync(join(cwd,'body'),'Review marker')
     const ticket=call('issue','add','atlas','Review','--body-file','body')
     const comment=()=>call('issue','comment','atlas','1','Second marker','--unless-landing')

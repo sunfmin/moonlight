@@ -9,6 +9,8 @@ export async function render(browser,url,file,settle) {
   db.exec("UPDATE submissions SET submitted=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 08:00:00',id||' hours')")
   // Fixed receipt history in the disposable store, with an empty tracker PATH.
   db.exec(`
+    INSERT INTO bindings VALUES ('Atlas','atlas');
+    UPDATE sources SET mode='manual',reason='' WHERE project='Atlas';
     INSERT INTO annotations(version,x,y,body,token) SELECT version,.6,.25,'Increase contrast','second' FROM annotations WHERE id=1;
     INSERT INTO annotations(version,x,y,body,token) SELECT id,.25,.3,'Tighten spacing','third' FROM history WHERE project='Grove' LIMIT 1;
     UPDATE annotations SET saved=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 16:30:00',id||' minutes');
@@ -71,6 +73,7 @@ export async function render(browser,url,file,settle) {
     await page.waitForSelector('.pair',{state:'detached'})
     await settle(page)
     await mark(page)
+    assert.equal(await page.innerText('.destination'),'Factorium · atlas')
     await capture('studio','draft')
     await page.click('.cancel')
     await page.click('.back')

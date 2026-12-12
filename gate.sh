@@ -29,6 +29,11 @@ ruby tests/release.rb
 packaging/release.sh dry _build/packaged
 npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
 node tests/browser.mjs _build/packaged/moonlight
+node tests/sources.mjs _build/packaged/moonlight
+# The landing runs outside the worker guard, like the real tracker contract.
+if [ -z "${FACTORIUM_WORKER:-}" ]; then
+    node tests/sources.mjs _build/packaged/moonlight real
+fi
 if ! lightbox add --submitter "Moonlight browser tests" _build/renders >_build/handoff.json 2>_build/handoff.log; then
     echo "gate: Lightbox unavailable, renders remain in _build/renders" >&2
 fi
