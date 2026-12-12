@@ -1,6 +1,6 @@
 # Moonlight
 
-Review local screenshots with your team or agent. Submit named PNG files, open the journal in your browser, and pin notes to a specific version. The command line reads those notes and records replies. Everything stays in the local SQLite store.
+Review local screenshots with your team or agent. Submit named PNG files, open the journal in your browser, and pin notes to a specific version. The command line reads those notes and records replies. The SQLite store keeps the original images, notes and replies. Optionally bind a project to deliver review requests to local Factorium with `moonlight bind Atlas atlas`.
 
 ## Start a review
 
