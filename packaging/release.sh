@@ -151,12 +151,12 @@ binary() {
     if [ ! -x "$tools/warren" ] && [ ! -x "$tools/warren.exe" ]; then
         moon install "moonbit-community/warren@$warren_version" --bin "$tools"
     fi
-    "$tools/warren" build --bundle --server-entry cmd/main --dist _build/bundle || {
+    "$tools/warren" build --bundle --server-entry cmd/main || {
         rm -f "$STAMP"
         exit 1
     }
     [ -z "$1" ] || rm -f "$STAMP"
-    exe=_build/bundle/server.exe
+    exe=dist/server.exe
     bin=$2/$NAME
     case $(uname -s) in MINGW* | MSYS*) bin=$bin.exe ;; esac
     cp "$exe" "$bin"
