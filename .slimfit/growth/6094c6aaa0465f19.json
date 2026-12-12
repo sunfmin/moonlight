@@ -1,0 +1,10 @@
+{
+  "tree": "80979a211cba5eca94927855514e770264e22d5f+2c825b76c074a0b0",
+  "lines": 47,
+  "serves": "Share links to Moonlight pages, immutable image versions and selected feedback",
+  "considered": "Reuse the existing page keys, studio selection, feedback filters and scroll positions. Rabbita provides history subscriptions and URLSearchParams handles project names.",
+  "reviewer": "agy:f8acb4e2-e70e-4beb-aca6-8e240f389a62:default",
+  "author": "codex:275e9713-1914-5bfe-ac87-fa71573092f6:default",
+  "cut": "cmd/browser/main.mbt: return directly from Mode, Zoom and Compare in update to delete the trailing second match on m; cmd/browser/navigation.mbt: collapse push_location's five if/params.set lines into one filtered URLSearchParams entry array and move the Wall/Feedback page guards there to flatten its multi-line call in navigate, fold read_location's duplicate id > 0 checks into a single let (focus, selected) binding and lift filter above the record literal like origin, and drop the redundant block braces in navigate's scroll lambda.",
+  "answer": "Removed the second match by returning from navigation cases, keeping draft and toast edits local too. Used filtered entries, one version check and a separate filter binding. Kept page guards on the typed MoonBit variants to avoid duplicating their string encoding in JS. moon fmt restores the scroll lambda braces."
+}

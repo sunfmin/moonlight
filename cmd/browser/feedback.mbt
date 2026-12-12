@@ -93,11 +93,16 @@ fn category(n : @review.Annotation) -> String {
 }
 
 ///|
+let filters : Array[String] = [
+  "全部", "待处理", "处理中", "已完成", "投递失败",
+]
+
+///|
 fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let entries : Array[(Int32, @h.Html)] = []
   for v in s.versions {
     for i, n in v.annotations {
-      if s.filter != "全部" && category(n) != s.filter {
+      if s.filter != filters[0] && category(n) != s.filter {
         continue
       }
       let open = send(Locate(v.id, n.id))
@@ -124,7 +129,7 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.h1("反馈"),
     @h.div(
       class="filters",
-      ["全部", "待处理", "处理中", "已完成", "投递失败"].map(f => {
+      filters.map(f => {
         @h.button(
           class=active(s.filter == f),
           on_click=send(Filter(f)),

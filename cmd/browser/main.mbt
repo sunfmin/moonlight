@@ -44,6 +44,7 @@ priv enum Msg {
   Tick
   Refresh
   Loaded(String)
+  Follow
   Navigate(Page)
   Back
   Open(Int32)
@@ -58,23 +59,6 @@ extern "js" fn request() -> @js.Promise[String] =
   #|   fetch('/library',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():''))
 
 ///|
-extern "js" fn remember(from : String) -> Unit =
-  #| from => (window.moonScroll ??= new Map()).set(from,scrollY)
-
-///|
-extern "js" fn restore(to : String) -> Unit =
-  #| to => window.scrollTo(0,window.moonScroll?.get(to) || 0)
-
-///|
-/// Save while the old list is mounted. Its height can be lost on navigation.
-fn switch_scroll(from : String, to : String) -> @cmd.Cmd {
-  if from != "" {
-    remember(from)
-  }
-  @cmd.custom_cmd(_ => restore(to), kind=AfterRender)
-}
-
-///|
 extern "js" fn today(iso : String) -> Bool =
   #| iso => new Date(iso).toDateString() === new Date().toDateString()
 
@@ -87,30 +71,19 @@ extern "js" fn stamp(iso : String) -> String =
   #| iso => new Date(iso).toLocaleString("zh-CN",{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 
 ///|
-fn key(page : Page) -> String {
-  match page {
-    Feedback => "feedback"
-    Today => "today"
-    Stars => "stars"
-    Projects => "projects"
-    Wall(project) => "project/" + project
-  }
-}
-
-///|
 fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   @cmd.perform(t => send(Loaded(t)), () => request().wait() catch { _ => "" })
 }
 
 ///|
 fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
+  let go = next => navigate(s, next, m, send)
   let next = match m {
     Tick =>
       return (
         s,
         @cmd.batch([fetch_library(send), @cmd.delay(send(Tick), 1200)]),
       )
-    Filter(filter) => { ..s, filter, }
     Details(id) =>
       return (
         { ..s, details: id, },
@@ -185,71 +158,40 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       } catch {
         _ =>
           return (
-            {
-              ..s,
-              loading: false,
-              error: "读取失败，请检查本地服务",
-            },
+            { ..s, error: "读取失败，请检查本地服务", },
             @cmd.none,
           )
       }
-      return notify(
-        { ..s, versions: rows, minute: minute(), loading: false, error: "", },
-        send,
-      )
+      let loaded = {
+        ..s,
+        versions: rows,
+        minute: minute(),
+        loading: false,
+        error: "",
+      }
+      // The linked note can only receive focus once its version renders.
+      if s.loading {
+        return navigate(s, read_location(loaded), Follow, send)
+      }
+      return notify(loaded, send)
     }
     Navigate(page) => {
-      let scroll = switch_scroll(key(s.page), key(page))
       let origin = match (s.page, page) {
         (Wall(_), Wall(_)) => s.origin
         _ => s.page
       }
-      return (
-        { ..s, page, origin, focus: None, },
-        @cmd.batch([scroll, fetch_library(send)]),
-      )
+      return go({ ..s, page, origin, focus: None, selected: 0, })
     }
-    Open(id) | Locate(id, _) => {
-      let selected = match m {
-        Locate(_, pin) => pin
-        _ => 0
-      }
-      let scroll = switch_scroll(
-        if s.focus is None {
-          key(s.page)
-        } else {
-          ""
-        },
-        "",
-      )
-      return (
-        {
-          ..s,
-          draft: None,
-          selected,
-          focus: Some(id),
-          zoom: false,
-          compare: false,
-        },
-        if selected == 0 {
-          scroll
-        } else {
-          @cmd.custom_cmd(_ => locate(selected), kind=AfterRender)
-        },
-      )
-    }
+    Open(id) => return go({ ..s, focus: Some(id), selected: 0, })
+    Locate(id, selected) => return go({ ..s, focus: Some(id), selected, })
+    Filter(filter) => return go({ ..s, filter, })
     Back =>
       if s.focus is Some(_) {
-        return (
-          { ..s, focus: None, draft: None, },
-          switch_scroll("", key(s.page)),
-        )
+        return go({ ..s, focus: None, selected: 0, })
       } else {
-        return (
-          { ..s, page: s.origin, },
-          switch_scroll(key(s.page), key(s.origin)),
-        )
+        return go({ ..s, page: s.origin, })
       }
+    Follow => return go(read_location(s))
     Mode => { ..s, theme: (s.theme + 1) % 3, }
     Zoom => { ..s, zoom: !s.zoom, }
     Compare => { ..s, compare: !s.compare, }
@@ -327,7 +269,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           draft: None,
           saving: false,
           loading: true,
-          filter: "全部",
+          filter: filters[0],
           selected: 0,
           details: 0,
           waiting: [],
@@ -338,6 +280,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
         send(Tick),
       )
     },
+    subscriptions=(_, send) => @sub.on_url_changed(send.map(_ => Follow)),
     update~,
   )
   state.view(s => render(s, send))
