@@ -12,7 +12,7 @@ import {screenshot} from './fixture.mjs'
 const cwd = mkdtempSync(join(tmpdir(),'moonlight-'))
 const exe = join(cwd,'moonlight')
 copyFileSync(process.argv[2],exe)
-const env = {...process.env,MOONLIGHT_DB:join(cwd,'reviews.db')}
+const env = {...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,"tracker.json"),MOONLIGHT_DB:join(cwd,'reviews.db')}
 function cli(...args) {
   return JSON.parse(execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000}))
 }
@@ -184,9 +184,9 @@ try {
   await review.close()
   await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
   console.log('Draft, retry, resize, comparison, feedback, acknowledgement and restart passed')
-  assert.deepEqual(errors,[])
   await stop()
   await (await import("./delivery.mjs")).delivery({cwd,cli,env,start,stop,open,images})
+  assert.deepEqual(errors,[])
   console.log('Packaged library, history, comparison, navigation and scroll passed')
 } finally {
   await stop()

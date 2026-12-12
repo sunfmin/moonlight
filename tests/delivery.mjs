@@ -29,9 +29,7 @@ async function filter(page,label,count) {
 
 export async function delivery({cwd,cli,env,start,stop,open,images}) {
   // No path to a real tracker even if the stand-in is absent.
-  env.PATH=cwd
   env.MOONLIGHT_DB=join(cwd,"reviewer's store.db")
-  env.FACTORIUM_DB=join(cwd,"tracker.json")
   const read=()=>JSON.parse(readFileSync(env.FACTORIUM_DB))
   const write=tickets=>writeFileSync(env.FACTORIUM_DB,JSON.stringify(tickets))
   const notes=()=>cli('feedback').versions.flatMap(v=>v.annotations)
@@ -138,6 +136,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   await pin(page,'After close')
   for(let i=0;i<100 && read().length<4;i++)await wait(100)
   assert.equal(read().length,4)
+  await Promise.all([page.close(),mobile.close()])
   await stop()
   assert.equal(notes().at(-1).status,'pending')
   sql('DROP TRIGGER interrupt')
@@ -151,6 +150,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   await pin(reopened,'Lost comment receipt')
   await reopened.waitForSelector('.failure')
   assert.equal(read()[3].comments.length,1)
+  await reopened.close()
   await stop()
   await start()
   const after=await open(390)
@@ -176,6 +176,7 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   assert.deepEqual(read()[0],unrelated)
   writeFileSync(join(cwd,'lake.png'),images[1])
   cli('ingest','Field Notes','--shot','Lake=lake.png')
+  await Promise.all([after.close(),other.close()])
   await stop()
   await start()
   const latest=await open(320)

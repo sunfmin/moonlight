@@ -15,6 +15,18 @@
       ]
     },
     {
+      "name": "Track feedback",
+      "description": "Follow a saved note through delivery to a reply on its original image.",
+      "steps": [
+        {"name":"Confirm delivery","description":"See the issue beside the saved annotation.","screen":"studio","state":"receipt"},
+        {"name":"Find feedback","description":"Browse notes from every project.","screen":"feedback","state":"all"},
+        {"name":"Follow active work","description":"Filter for reviews in progress.","screen":"feedback","state":"working"},
+        {"name":"Inspect the review","description":"See linked notes, replies and progress together.","screen":"details","state":"review"},
+        {"name":"Find replies","description":"Select an answered note.","screen":"feedback","state":"answered"},
+        {"name":"Return to the pin","description":"Read the outcome on the original version.","screen":"studio","state":"handled"}
+      ]
+    },
+    {
       "name": "Revisit a favourite",
       "description": "Find a saved review after a reply arrives.",
       "steps": [

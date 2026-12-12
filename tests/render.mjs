@@ -7,6 +7,18 @@ export async function render(browser,url,file,settle) {
   // Only the disposable acceptance store, after the real-time CLI checks.
   const db=new DatabaseSync(file)
   db.exec("UPDATE submissions SET submitted=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 08:00:00',id||' hours')")
+  // Fixed receipt history in the disposable store, with an empty tracker PATH.
+  db.exec(`
+    INSERT INTO annotations(version,x,y,body,token) SELECT version,.6,.25,'Increase contrast','second' FROM annotations WHERE id=1;
+    INSERT INTO annotations(version,x,y,body,token) SELECT id,.25,.3,'Tighten spacing','third' FROM history WHERE project='Grove' LIMIT 1;
+    UPDATE annotations SET saved=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 16:30:00',id||' minutes');
+    INSERT INTO deliveries(annotation,checkout,issue,action,progress,worker) VALUES
+      (1,'atlas',5,'created','working','worker-7'), (2,'atlas',5,'appended','working','worker-7');
+    INSERT INTO deliveries(annotation,checkout,failure) VALUES (3,'grove','Factorium 命令不可用或超时');
+    UPDATE events SET at='2026-01-15T16:57:00Z';
+    INSERT INTO events VALUES (1,'created','atlas #5','2026-01-15T16:31:10Z'),
+      (2,'appended','atlas #5','2026-01-15T16:32:05Z'),(1,'working','worker-7','2026-01-15T16:45:00Z');
+  `)
   db.close()
   const dir='_build/renders'
   rmSync(dir,{recursive:true,force:true})
@@ -65,6 +77,26 @@ export async function render(browser,url,file,settle) {
     await page.click('.print')
     await page.waitForSelector('.response')
     await capture('studio','handled')
+    await page.click('.back')
+    await page.click('.feedback')
+    await page.waitForSelector('.feedback-row')
+    await capture('feedback','all')
+    await page.locator('.filters').getByText('投递失败').click()
+    await page.waitForSelector('.failure')
+    await capture('feedback','failed')
+    await page.locator('.filters').getByText('处理中').click()
+    await page.waitForSelector('.ticket')
+    await capture('feedback','working')
+    await page.click('.ticket')
+    await page.waitForSelector('dialog[open]')
+    await capture('details','review')
+    await page.click('.close')
+    await page.locator('.filters').getByText('已完成').click()
+    await page.waitForSelector('.response')
+    await capture('feedback','answered')
+    await page.click('.original')
+    await page.waitForSelector('.note.active')
+    await capture('studio','receipt')
     await page.clock.setFixedTime(new Date('2026-01-16T10:00:00Z'))
     await page.reload()
     await page.waitForSelector('.empty h2')
