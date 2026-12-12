@@ -3,31 +3,6 @@ import {mkdirSync,rmSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {mark} from './checks.mjs'
 
-// Image decoding and layout can finish before Chrome paints the new frame.
-// Establish a stable paint first, then check a fresh pair without retries.
-async function stableRender(page,name) {
-  await page.mouse.move(0,0)
-  await page.evaluate(()=>document.fonts.ready.then(()=>{}))
-  const shot=()=>page.screenshot({animations:'disabled',caret:'hide'})
-  function unstable(reason,a,b) {
-    writeFileSync('_build/first-'+name,a)
-    writeFileSync('_build/second-'+name,b)
-    assert.fail(reason+name)
-  }
-  const deadline=performance.now()+5000
-  let previous=await shot()
-  for (;;) {
-    const current=await shot()
-    if(previous.equals(current)) break
-    if(performance.now()>=deadline) unstable('Paint did not settle for ',previous,current)
-    previous=current
-  }
-  const first=await shot()
-  const second=await shot()
-  if(!first.equals(second)) unstable('Unstable ',first,second)
-  return first
-}
-
 export async function render(browser,url,file,settle) {
   // Only the disposable acceptance store, after the real-time CLI checks.
   const db=new DatabaseSync(file)
@@ -45,11 +20,20 @@ export async function render(browser,url,file,settle) {
     await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
     await page.goto(url)
     async function capture(screen,state) {
+      await page.mouse.move(0,0)
       await settle(page)
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),screen)
       const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
       const name=[screen,state,width,appearance].join('-')+'.png'
-      writeFileSync(dir+'/'+name,await stableRender(page,name))
+      const options={animations:'disabled',caret:'hide'}
+      const first=await page.screenshot(options)
+      const second=await page.screenshot(options)
+      if(!first.equals(second)) {
+        writeFileSync('_build/first-'+name,first)
+        writeFileSync('_build/second-'+name,second)
+        assert.fail('Unstable '+name)
+      }
+      writeFileSync(dir+'/'+name,first)
       images[name]={screen,state,variants,scale:1}
     }
     await page.waitForSelector('.entry')

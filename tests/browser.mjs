@@ -57,7 +57,11 @@ async function restored(page,y) {
 }
 
 try {
-  browser=await chromium.launch({channel:'chrome'})
+  browser=await chromium.launch({
+    channel:'chrome',
+    // Keep scaled PNG edges identical across full and partial tile repaints.
+    args:['--disable-gpu','--disable-gpu-rasterization']
+  })
   await start()
   const page=await open(1280)
   await page.waitForSelector('.empty code')
