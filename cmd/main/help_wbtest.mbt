@@ -51,3 +51,37 @@ test "unknown command help names the available commands" {
     e => raise e
   }
 }
+
+///|
+test "the topic index stops at sentence punctuation outside inline code" {
+  let book = manual().topic(
+    @help.Topic::new("screens", "Open `lake. png` at 1.5x! Pin a note."),
+  )
+  let index = book.index()
+  assert_true(
+    index.contains("- `moonlight help screens`: Open `lake. png` at 1.5x!\n"),
+  )
+}
+
+///|
+test "manual checks report dangling links and missing opening sentences together" {
+  let book = manual()
+    .topic(
+      @help.Topic::new(
+        "notes", "Read [screens](help:screens) and [versions](help:versions).",
+      ),
+    )
+    .topic(@help.Topic::new("screens", "- A list item."))
+    .topic(@help.Topic::new("draft", "Unfinished"))
+  try {
+    @help.check(book)
+    fail("accepted an invalid manual")
+  } catch {
+    @help.Faults(messages) =>
+      assert_eq(messages, [
+        "topic `notes`: the link `help:versions` names no topic; topics are `notes`, `screens`, `draft`",
+        "topic `screens` does not open with a sentence", "topic `draft` does not open with a sentence",
+      ])
+    e => raise e
+  }
+}
