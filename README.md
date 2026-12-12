@@ -1,11 +1,18 @@
 # Moonlight
 
-Moonlight is a local screenshot review tool for developers and their agents. The goal is to send screenshots from the command line, review them in a browser and read the feedback from the terminal.
+Review local screenshots with your team or agent. Submit named PNG files, open the journal in your browser, and pin notes to a specific version. The command line reads those notes and records replies. Everything stays in the local SQLite store.
 
-## Project status
+## Start a review
 
-This first build provides `moonlight doctor` and the command manual. Screenshot review is in development.
+Run `moonlight help all` for the full workflow and JSON conventions. For a first look with an existing screenshot, run these commands in its directory.
+
+```sh
+moonlight ingest Atlas --shot Map=map.png
+moonlight serve
+```
+
+Open the printed loopback URL. To review from another device, follow `moonlight serve --help` for Rex forwarding. Anyone with access to the forwarded port can review the library.
 
 ## Develop
 
-Run `./gate.sh` with the MoonBit toolchain pinned in `.moon-version`. Run `moonlight --help` for the command reference. The [agent skill](skills/moonlight/SKILL.md) points to the same manual.
+Use the compiler in `.moon-version`. Run `packaging/release.sh dry _build/packaged` on Apple Silicon for a standalone development executable. The release script installs pinned Warren locally and embeds the browser assets. Run `./gate.sh` with Node 22.13 or later, npm and Google Chrome for the packaged browser checks. Test pictures use synthetic data.

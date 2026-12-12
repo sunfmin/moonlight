@@ -42,7 +42,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "serve",
         group=by_the_agent,
-        text="Serve the local library on IPv4 loopback until stopped. Open the returned URL.",
+        text="Serve the local library on IPv4 loopback until stopped. Open the returned URL. From another Rex client run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label. Keep both listeners on loopback.",
         args=[
           @help.Arg::option(
             "port",
@@ -90,7 +90,7 @@ impl @help.Command for Command with fn help(self) {
         "doctor",
         group=by_the_agent,
         text=(
-          #|Says whether this machine can run `moonlight`: reads everything, changes nothing.
+          #|Check the local store, creating its directory and applying pending migrations.
           #|
           #|Answers `{"findings": [{"finding": "…", "fix": "…"}]}`, empty when there is nothing to fix.
         ),
@@ -119,11 +119,17 @@ fn manual() -> @help.Help[Command] {
     text=(
       #|Moonlight is a local screenshot review tool for developers and their agents.
       #|
-      #|Every command answers one JSON object on stdout. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Run `moonlight doctor` first on a new host. For a local review:
+      #|
+      #|1. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png` with local PNG files. Retry the same command after a build. New bytes make a new version. Previous reviews stay on the original.
+      #|2. Run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite and the check mark to approve this version.
+      #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. Use 刷新 in the studio to see the response.
+      #|
+      #|Use the same `--db` path for all commands. Feedback stays local. See `moonlight serve --help` for Rex forwarding.
+      #|
+      #|Commands answer one JSON object on stdout. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
-      #|
-      #|Run `moonlight doctor` first on a new host.
     ),
     args=[
       @help.Arg::option(
@@ -162,8 +168,6 @@ fn help(manual : @help.Help[Command], args : @argparse.Matches) -> Unit {
 }
 
 ///|
-/// Entry point: parse argv into a `Request`, carry it to `handle`, print its
-/// `Answer` with the exit code it derives.
 fn dry_flag() -> @help.Arg {
   @help.Arg::flag("dry-run", help="Preview the change and roll it back.")
 }

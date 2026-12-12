@@ -78,6 +78,7 @@ try {
   assert.equal(updated.versions[0].revision,2)
   for(let i=0;i<4;i++)rmSync(join(cwd,i+'.png'))
   await page.reload()
+  if(process.env.MOONLIGHT_TEST_REX) await (await import("./rex.mjs")).throughRex(browser,url)
   await page.waitForSelector('.entry')
   assert.equal(await page.locator('.entry').count(),6)
   await scroll(page,380)
