@@ -195,3 +195,19 @@ test "draft previews the checkout or explains local storage before submission" {
     assert_true(page.contains(want))
   }
 }
+
+///|
+test "feedback explains why a saved annotation stayed local" {
+  let note = {
+    ..closed_note,
+    status: "local",
+    checkout: "",
+    issue: 0,
+    attempt: 0,
+    action: "",
+    progress: "",
+  }
+  let version = { ..current, annotations: [note], reason: "请确认来源", }
+  let page = html({ ..gallery, page: Feedback, versions: [version], })
+  assert_true(page.contains(version.reason))
+}
