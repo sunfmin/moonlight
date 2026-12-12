@@ -6,12 +6,49 @@ let by_the_agent : String = "Run by the agent"
 /// The binary's commands, each answering its help.
 enum Command {
   Doctor
+  Ingest
+  Changes
+  Db
   Help
 }
 
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Changes =>
+      @help.CommandHelp::new(
+        "changes",
+        group=by_the_agent,
+        text="Read local changes since a cursor.",
+        args=[@help.Arg::option("since", help="Cursor from a previous read.")],
+      )
+    Db =>
+      @help.CommandHelp::new(
+        "db",
+        group=by_the_agent,
+        text="Export the local store as JSON.",
+        args=[
+          @help.Arg::positional("verb", help="Use export.", values=[
+            ("export", "Dump all tables."),
+          ]),
+        ],
+      )
+    Ingest =>
+      @help.CommandHelp::new(
+        "ingest",
+        group=by_the_agent,
+        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. The receipt lists version IDs, revisions and digests. New history is permanent.",
+        args=[
+          @help.Arg::positional("project", help="Project name."),
+          @help.Arg::option(
+            "shot",
+            repeatable=true,
+            value_name="SCREEN=PNG",
+            help="One named local PNG. Repeat for each screen.",
+          ),
+          dry_flag(),
+        ],
+      )
     Doctor =>
       @help.CommandHelp::new(
         "doctor",
@@ -44,7 +81,7 @@ fn manual() -> @help.Help[Command] {
   @help.Help::new(
     @core.binary,
     text=(
-      #|Moonlight is a local screenshot review tool for developers and their agents. This initial build checks the installation.
+      #|Moonlight is a local screenshot review tool for developers and their agents.
       #|
       #|Every command answers one JSON object on stdout. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
@@ -52,7 +89,14 @@ fn manual() -> @help.Help[Command] {
       #|
       #|Run `moonlight doctor` first on a new host.
     ),
-    commands=[Doctor, Help],
+    args=[
+      @help.Arg::option(
+        "db",
+        env="MOONLIGHT_DB",
+        help="SQLite file, defaults to moonlight/moonlight.db under XDG_DATA_HOME or ~/.local/share.",
+      ),
+    ],
+    commands=[Ingest, Doctor, Changes, Db, Help],
   ).table("refusal", @core.Refusal::all())
 }
 
@@ -84,7 +128,17 @@ fn help(manual : @help.Help[Command], args : @argparse.Matches) -> Unit {
 ///|
 /// Entry point: parse argv into a `Request`, carry it to `handle`, print its
 /// `Answer` with the exit code it derives.
-fn main {
+fn dry_flag() -> @help.Arg {
+  @help.Arg::flag("dry-run", help="Preview the change and roll it back.")
+}
+
+///|
+fn value(args : @argparse.Matches, key : String) -> String {
+  args.values.get(key).unwrap_or([]).last().unwrap_or("")
+}
+
+///|
+async fn main {
   let argv = @env.args()[1:].to_owned()
   if argv == ["--version"] {
     @output.markdown("\{@core.binary} \{version}")
@@ -94,7 +148,25 @@ fn main {
   match manual.parse(argv, env=@env.get_env_vars()) {
     Answer(text) => @output.markdown(text)
     Refused(why) => finish(@core.Answer::usage(why))
-    Run(Doctor, _) => finish(@service.handle(Doctor))
-    Run(Help, args) => help(manual, args)
+    Run(command, args) => {
+      let db = @db.path(
+        value(args, "db"),
+        name=@core.binary,
+        env=@env.get_env_vars(),
+      )
+      let request : @core.Request = match command {
+        Ingest =>
+          Ingest(
+            project=value(args, "project"),
+            shots=FixedArray::from_array(args.values.get("shot").unwrap_or([])),
+            dry_run=args.flags.get("dry-run").unwrap_or(false),
+          )
+        Doctor => Doctor
+        Changes => Changes(since=args.values.get("since").bind(a => a.last()))
+        Db => Db(Export)
+        Help => return help(manual, args)
+      }
+      finish(@service.handle(request, db~))
+    }
   }
 }

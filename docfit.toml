@@ -2,3 +2,5 @@
 [documents]
 "README.md" = "readme"
 "skills/moonlight/*.md" = "skill"
+"GLOSSARY.md" = "glossary"
+"docs/adr/*.md" = "adr"
