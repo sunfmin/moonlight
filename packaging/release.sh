@@ -1,0 +1,436 @@
+#!/bin/sh
+# One version of the tool this repository builds. macOS arm64 (tide-cli's
+# ADR 0006): this repo builds it; sunfmin/homebrew-tap's release workflow,
+# run with `archs=arm64`, signs, notarizes and publishes it. Linux and
+# Windows (ADR 0019): the tag the cut pushes runs this repo's
+# .github/workflows/release.yml, which builds each on a GitHub runner of its
+# own with `release.sh binary` and publishes them as this repo's GitHub
+# release. The tool's name is the last part of moon.mod's `name`, so
+# tide-cli and every tool `tide-cli new` makes run this same script.
+# factorium.toml's cut step runs `packaging/release.sh cut
+# $FACTORIUM_VERSION` in a worktree at the base's tip, then factorium tags
+# what it left at HEAD (the tag the cut pushed, there already) and `brew
+# upgrade`s the formula.
+#
+#   release.sh build <vX.Y.Z[-pre]> <outdir>
+#                             install the moon .moon-version pins when
+#                             $HOME/.moon/bin has none (the tap's runner has
+#                             none) and update its registry index, build
+#                             cmd/main for native with the tag's version
+#                             stamped (RELEASE_VERSION, read by
+#                             scripts/version.sh; moon.mod is not edited),
+#                             check it is arm64 and `<name> --version` says
+#                             it: <outdir> holds `<name>` and the formula
+#                             `<name>.rb`, its url and sha256 left as @URL@
+#                             and @SHA256@ for the tap to fill in. Signs
+#                             nothing, needs no secret.
+#   release.sh binary <vX.Y.Z[-pre]> <outdir>
+#                             build's binary alone, on any host moon runs on
+#                             (macOS arm64, Linux, Windows in Git Bash):
+#                             <outdir> holds `<name>` (`<name>.exe` on
+#                             Windows), checked to say `<name> X.Y.Z`; no
+#                             arch check, no formula. What
+#                             .github/workflows/release.yml runs on each
+#                             runner
+#   release.sh cut <vX.Y.Z>   build, push the tag to origin, run the tap's
+#                             release.yml on it and wait for that run, bounded
+#                             (RELEASE_WAIT_LIMIT seconds from its start,
+#                             default 2400); a failing `gh run list` / `gh run
+#                             view` is asked again until then, and a run
+#                             GitHub never gave a runner is dispatched again.
+#                             Prints a red run's annotations. A cut that fails
+#                             cancels the run it last dispatched, then deletes
+#                             the GitHub release the tag it pushed made and
+#                             takes away that tag; a green one leaves the
+#                             tag, the one push that runs release.yml.
+#                             Publishes nothing from this host
+#   release.sh publish <vX.Y.Z> <dir>
+#                             <dir>'s archives and their SHA256SUMS, written
+#                             there, as this repo's GitHub release <tag>:
+#                             uploaded to it when it is there, a draft among
+#                             it (a cut that failed after a publish took its
+#                             tag away, and GitHub made the release a draft),
+#                             made when it is not; then published, never
+#                             left a draft, which no other repo's token sees.
+#                             Neither step makes a tag origin lacks
+#                             (--verify-tag). What release.yml's publish job
+#                             runs
+#   release.sh moon           install the moon .moon-version pins, as build
+#                             does, on this host: macOS arm64, Linux or
+#                             Windows (Git Bash, through moon's PowerShell
+#                             installer); what a CI runner runs before the
+#                             tests (tide-cli's ADR 0018)
+#   release.sh dry [<outdir>] what the gate runs: build at the development form
+#                             X.Y.Z+<commits>.g<commit>[.dirty] (X.Y.Z+0.dirty
+#                             before the first commit) into <outdir>
+#                             (a temporary directory, removed after, when none
+#                             is given),
+#                             check the formula, publish nothing
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/moon-path
+
+NAME=$(sed -n 's/^name = "\(.*\)"$/\1/p' moon.mod)
+NAME=${NAME##*/}
+# The formula's class: the name in CamelCase, as Homebrew names it.
+CLASS=$(printf '%s\n' "$NAME" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }')
+SLUG=sunfmin/$NAME
+REPO=https://github.com/$SLUG
+TAP=sunfmin/homebrew-tap
+ARCHS=arm64
+# The installer at cli.moonbitlang.com names a toolchain by moonc's version;
+# .moon-version holds moon's. build checks the one it installs says what
+# .moon-version holds, and dry checks the moonc here is this one, so the two
+# cannot drift apart unseen.
+MOONC=1.0.0-rc2+ca74ebe6d
+# The binary's version, written by cmd/main's pre-build. moon runs it again
+# only when the stamp is missing (its input is moon.mod), so build removes a
+# stamp that is not the one this build wants, and a release's build removes
+# its own after: a development build on an unchanged tree reuses the last
+# one.
+STAMP=cmd/main/version.mbt
+
+usage() {
+    echo "usage: release.sh build <vX.Y.Z[-pre]> <outdir> | binary <vX.Y.Z[-pre]> <outdir> | cut <vX.Y.Z> | publish <vX.Y.Z> <dir> | moon | dry [<outdir>]" >&2
+    exit 2
+}
+
+# check_tag <tag> [pre]: a version tag vX.Y.Z (with pre, vX.Y.Z-<pre> too),
+# or usage.
+check_tag() {
+    pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
+    [ -z "${2:-}" ] || pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+    printf '%s\n' "$1" | grep -Eq "$pattern" || usage
+}
+
+# moon_installed: the moon .moon-version pins, at $HOME/.moon/bin, installed
+# there when it has none. A fresh install's registry index predates modules
+# moon.mod may name, so it is brought up to date (`moon update`) at once; a
+# moon already here keeps the index it has, which the gate's builds use.
+moon_installed() {
+    want=$(cat .moon-version)
+    if ! command -v moon >/dev/null 2>&1; then
+        echo "release: no moon at $HOME/.moon/bin, installing moonc $MOONC" >&2
+        moon_home=$HOME/.moon
+        installer=$(mktemp -d)
+        case $(uname -s) in
+        MINGW* | MSYS*)
+            curl -fsSL https://cli.moonbitlang.com/install/powershell.ps1 -o "$installer/install.ps1"
+            MOONBIT_INSTALL_VERSION=$MOONC MOON_HOME=$(cygpath -w "$moon_home") \
+                powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$installer/install.ps1")" >&2
+            ;;
+        *)
+            curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$installer/install.sh"
+            # A HOME of its own: the installer appends to the shell's rc files.
+            HOME=$installer MOON_HOME=$moon_home bash "$installer/install.sh" "$MOONC" >&2
+            ;;
+        esac
+        rm -rf "$installer"
+        moon update >&2
+    fi
+    have=$(moon version)
+    [ "$have" = "$want" ] || {
+        echo "release: moon is '$have', .moon-version pins '$want'" >&2
+        exit 1
+    }
+}
+
+# binary <release or empty> <outdir>: the binary in <outdir>, `<name>`, or
+# `<name>.exe` on Windows; answers (in $version) the version it says, and (in
+# $bin) its path. An empty release builds the development form.
+binary() {
+    moon_installed
+    if [ -n "$1" ]; then export RELEASE_VERSION="$1"; else unset RELEASE_VERSION; fi
+    rm -rf "$2"
+    mkdir -p "$2"
+    sh scripts/version.sh moon.mod "$2/version.mbt"
+    cmp -s "$2/version.mbt" "$STAMP" || rm -f "$STAMP"
+    rm -f "$2/version.mbt"
+    built=$(moon build --target native --release cmd/main) || {
+        rm -f "$STAMP"
+        exit 1
+    }
+    [ -z "$1" ] || rm -f "$STAMP"
+    # On Windows moon names it `D:\...\main.exe`, its lines ending CRLF.
+    exe=$(printf '%s\n' "$built" | tr -d '\r' | sed -En 's/^.* native +((\/|[A-Za-z]:).*main\.exe)$/\1/p')
+    [ -f "$exe" ] || {
+        echo "release: moon build named no main.exe: $built" >&2
+        exit 1
+    }
+    bin=$2/$NAME
+    case $(uname -s) in MINGW* | MSYS*) bin=$bin.exe ;; esac
+    cp "$exe" "$bin"
+    version=$("$bin" --version | tr -d '\r' | sed "s/^$NAME //")
+    [ -z "$1" ] || [ "$version" = "$1" ] || {
+        echo "release: $bin --version says '$NAME $version', not '$NAME $1'" >&2
+        exit 1
+    }
+}
+
+# build <release or empty> <outdir>: the macOS arm64 binary and the formula
+# in <outdir>; answers (in $version) the version the binary says. An empty
+# release builds the development form.
+build() {
+    binary "$1" "$2"
+    archs=$(lipo -archs "$bin")
+    [ "$archs" = "$ARCHS" ] || {
+        echo "release: $bin holds '$archs', not '$ARCHS'" >&2
+        exit 1
+    }
+    desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' moon.mod)
+    [ -n "$desc" ] || desc=$NAME
+    cat >"$2/$NAME.rb" <<FORMULA
+class $CLASS < Formula
+  desc "$desc"
+  homepage "$REPO"
+  url "@URL@"
+  sha256 "@SHA256@"
+  version "$version"
+
+  depends_on arch: :arm64
+  depends_on :macos
+
+  def install
+    bin.install "$NAME"
+  end
+
+  test do
+    assert_equal "$NAME #{version}", shell_output("#{bin}/$NAME --version").strip
+  end
+end
+FORMULA
+    ruby -c "$2/$NAME.rb" >/dev/null
+}
+
+# publish <tag> <dir>: <dir>'s files and SHA256SUMS of them, the GitHub
+# release <tag> of this repo ($GH_REPO), published.
+publish() {
+    (
+        cd "$2"
+        rm -f SHA256SUMS
+        sha256sum -- * >SHA256SUMS
+        cat SHA256SUMS
+        if gh release view "$1" >/dev/null 2>&1; then
+            gh release upload "$1" --clobber -- *
+        else
+            gh release create "$1" --verify-tag --title "$NAME ${1#v}" \
+                --notes "$NAME ${1#v} for Linux (x86_64, arm64) and Windows (x86_64). macOS arm64: \`brew install sunfmin/tap/$NAME\`, signed and notarized." \
+                -- *
+        fi
+    )
+    # An upload leaves a draft a draft: published here, on its tag.
+    gh release edit "$1" --verify-tag --draft=false >/dev/null
+}
+
+# finish: what the cut leaves when it ends. A run it dispatched and did not
+# see finish is cancelled first, looked for once more when it was not seen
+# yet, so it does not go on to fail on a tag taken away; then a tag this cut
+# pushed is taken away, unless the cut is green (pushed cleared): that tag is
+# the version's, which factorium tags on the same commit, and its one push
+# runs release.yml. The release that push made is deleted before its tag:
+# GitHub turns a release whose tag is gone into a draft, which the tap's
+# mirror, seeing no draft, waits on when the next cut pushes the tag again.
+tmp=
+pending=
+pushed=
+finish() {
+    rm -rf "$tmp"
+    if [ -n "$pending" ]; then
+        [ -n "$run" ] || run=$(new_run) || run=
+        echo "release: cancelling run ${run:-of $NAME $tag: none found in $TAP}" >&2
+        [ -z "$run" ] || gh run cancel "$run" -R "$TAP" >&2 || true
+    fi
+    [ -n "$pushed" ] || return 0
+    if gh release view "$tag" -R "$SLUG" >/dev/null 2>&1; then
+        echo "release: deleting $SLUG's release $tag" >&2
+        gh release delete "$tag" -R "$SLUG" --yes >&2 ||
+            echo "release: $SLUG's release $tag is left: delete it before the next cut" >&2
+    fi
+    git push --quiet origin ":refs/tags/$tag"
+}
+
+# push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step after
+# the cut accepts the tag on that same commit; a cut that fails takes it away
+# again (finish).
+push_tag() {
+    head=$(git rev-parse HEAD)
+    # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
+    there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
+    if [ -z "$there" ]; then
+        git push --quiet origin "$head:refs/tags/$1"
+        pushed=yes
+    elif [ "$there" != "$head" ]; then
+        echo "release: origin's $1 is on $there, not HEAD ($head)" >&2
+        exit 1
+    fi
+}
+
+# latest_run <tag>: the id of the newest run of the tap's release.yml on
+# $NAME <tag>, or nothing.
+latest_run() {
+    gh run list -R "$TAP" --workflow release.yml --event workflow_dispatch --limit 50 \
+        --json databaseId,displayTitle \
+        --jq "[.[] | select(.displayTitle == \"$NAME $1\") | .databaseId] | max // empty"
+}
+
+# new_run: the id of the run last dispatched on $tag, the newest that is not
+# $before, or nothing while there is none.
+new_run() {
+    newest=$(latest_run "$tag") || return
+    [ "$newest" = "$before" ] || echo "$newest"
+}
+
+# in_time: the cut's limit is not up.
+in_time() {
+    [ $(($(date +%s) - started)) -lt "$limit" ]
+}
+
+# dispatch: runs the tap's release.yml on $tag and waits for $run, its run.
+dispatch() {
+    gh workflow run release.yml -R "$TAP" -f repo="$NAME" -f "tag=$tag" -f "archs=$ARCHS"
+    pending=yes
+    run=
+    while :; do
+        # A failing gh (seen: HTTP 500) is asked again, within the limit.
+        run=$(new_run) || run=
+        [ -z "$run" ] || break
+        in_time || {
+            echo "release: no release.yml run of $NAME $tag in $TAP after ${limit}s$lost" >&2
+            exit 1
+        }
+        sleep 5
+    done
+    echo "release: waiting for https://github.com/$TAP/actions/runs/$run"
+}
+
+# run_jobs: $run's jobs, a line each: its id, its runner's id (0: GitHub gave
+# it none) and how many steps it ran. Nothing when 5 tries cannot read them.
+run_jobs() {
+    for _ in 1 2 3 4 5; do
+        # Printed only once read: a failing `gh api` puts the error's body on
+        # stdout.
+        read_jobs=$(gh api "repos/$TAP/actions/runs/$run/jobs" \
+            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"') && {
+            echo "$read_jobs"
+            return
+        }
+        sleep 5
+    done
+}
+
+# annotations <jobs>: what GitHub says of each job, a line each: the only
+# reason there is for a job that never ran, which has no log.
+annotations() {
+    echo "$1" | while read -r job _; do
+        [ -z "$job" ] || gh api "repos/$TAP/check-runs/$job/annotations" </dev/null \
+            --jq '.[] | "release: " + .annotation_level + ": " + .message' || true
+    done
+}
+
+# never_started <jobs>: there are jobs, and none had a runner or ran a step.
+never_started() {
+    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+}
+
+case "${1:-}" in
+build)
+    [ $# -eq 3 ] || usage
+    check_tag "$2" pre
+    build "${2#v}" "$3"
+    echo "release: built $NAME $version, $ARCHS, in $3"
+    exit 0
+    ;;
+binary)
+    [ $# -eq 3 ] || usage
+    check_tag "$2" pre
+    binary "${2#v}" "$3"
+    echo "release: built $bin, $NAME $version"
+    exit 0
+    ;;
+publish)
+    [ $# -eq 3 ] || usage
+    check_tag "$2"
+    publish "$2" "$3"
+    echo "release: published $NAME $2"
+    exit 0
+    ;;
+moon)
+    [ $# -eq 1 ] || usage
+    moon_installed
+    echo "release: $(moon version)"
+    exit 0
+    ;;
+dry)
+    [ $# -le 2 ] || usage
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    out=${2:-$tmp/dist}
+    have=$(moonc -v | cut -d' ' -f1)
+    [ "$have" = "v$MOONC" ] || {
+        echo "release: moonc here is '$have'; MOONC in packaging/release.sh names 'v$MOONC'" >&2
+        exit 1
+    }
+    build "" "$out"
+    # +0.dirty: a repository with no commit yet, as `tide-cli new` leaves it.
+    printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+([0-9]+\.g[0-9a-f]+(\.dirty)?|0\.dirty)$' || {
+        echo "release: $out/$NAME --version says '$version', not X.Y.Z+<commits>.g<commit>[.dirty] or X.Y.Z+0.dirty" >&2
+        exit 1
+    }
+    echo "release: dry ok ($NAME $version, $ARCHS, $out)"
+    exit 0
+    ;;
+cut) [ $# -eq 2 ] || usage ;;
+*) usage ;;
+esac
+check_tag "$2"
+tag=$2
+started=$(date +%s)
+# Room for the build, two runs GitHub gives no runner (it gives up after about
+# 900s) and a green one (about 200s).
+limit=${RELEASE_WAIT_LIMIT:-2400}
+# What a cut that fails adds to its reason once a run got no runner.
+lost=
+
+# Built here first: a tag goes out only on a commit that builds at its version.
+tmp=$(mktemp -d)
+trap finish EXIT
+build "${tag#v}" "$tmp/dist"
+before=$(latest_run "$tag")
+push_tag "$tag"
+dispatch
+while :; do
+    state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') ||
+        state="unknown (gh run view failed)"
+    case "$state" in
+    "completed success")
+        pending=
+        break
+        ;;
+    completed*)
+        pending=
+        jobs=$(run_jobs)
+        annotations "$jobs" >&2
+        # One GitHub never started ends in failure; one cancelled in the queue
+        # was stopped by someone, and is not run again.
+        if [ "$state" = "completed failure" ] && never_started "$jobs"; then
+            lost="${lost:-; GitHub gave no runner to run} $run"
+            if in_time; then
+                echo "release: run $run of $NAME $tag was never given a runner: running it again" >&2
+                before=$run
+                dispatch
+                continue
+            fi
+        fi
+        echo "release: run $run of $NAME $tag ended '$state'$lost" >&2
+        gh run view "$run" -R "$TAP" --log-failed >&2 || true
+        exit 1
+        ;;
+    esac
+    in_time || {
+        echo "release: run $run of $NAME $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+        exit 1
+    }
+    sleep 15
+done
+pushed=
+echo "release: $NAME $tag is published ($(($(date +%s) - started))s)"

@@ -1,0 +1,10 @@
+{
+  "tree": "e952a6b3617761ea5b711b956d6b020b42025178+10a9f94638cd422c",
+  "lines": 1088,
+  "serves": "Bootstrap Moonlight with the tide-cli toolchain and a local installation check",
+  "considered": "Use the tide-cli skeleton for the manual, native output, proofs and tests. There was only a README before this change.",
+  "reviewer": "codex/growth_review",
+  "author": "codex/root",
+  "cut": "Inline exit in finish, match the topic directly, and source scripts/moon-path from the release script.",
+  "answer": "Removed the exit and value helpers and the duplicate PATH setup. Missing and empty topics still give the index."
+}
