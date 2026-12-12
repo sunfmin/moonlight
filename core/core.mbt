@@ -103,7 +103,6 @@ pub(all) enum Answer {
   Changes(changes~ : FixedArray[String], cursor~ : String)
   /// `db export`'s answer: the whole store, its JSON as text.
   Exported(store~ : String)
-  Library(body~ : String)
   Receipt(body~ : String)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])

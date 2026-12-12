@@ -10,10 +10,9 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         [],
       ) {
       let id = row.int(0)
-      if !notes.contains(id) {
-        notes[id] = []
-      }
-      notes[id].push({
+      notes
+      .get_or_init(id, () => [])
+      .push({
         id: row.int(1),
         x: row.double(2),
         y: row.double(3),

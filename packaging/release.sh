@@ -156,7 +156,7 @@ binary() {
         exit 1
     }
     [ -z "$1" ] || rm -f "$STAMP"
-    exe=dist/server.exe
+    exe=dist/main.exe
     bin=$2/$NAME
     case $(uname -s) in MINGW* | MSYS*) bin=$bin.exe ;; esac
     cp "$exe" "$bin"

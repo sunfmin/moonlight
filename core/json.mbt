@@ -110,7 +110,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         "changes": ToJson::to_json(changes.map(parsed)),
         "cursor": ToJson::to_json(cursor),
       }
-    Library(body~) | Receipt(body~) => parsed(body)
+    Receipt(body~) => parsed(body)
     Exported(store~) => parsed(store)
     Refused(error~, faults~) =>
       { "error": ToJson::to_json(error), "faults": ToJson::to_json(faults) }
@@ -137,10 +137,8 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     object.get("faults") is Some(faults) {
     Refused(error~, faults=@json.from_json(faults, path~))
   } else {
-    if object.contains("versions") && object.contains("cursor") {
-      return Library(body=json.stringify())
-    }
-    if object.contains("changed") {
+    if object.contains("changed") ||
+      (object.contains("versions") && object.contains("cursor")) {
       return Receipt(body=json.stringify())
     }
     raise path.error("no answer has these fields")

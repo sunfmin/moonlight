@@ -1,14 +1,12 @@
 * {box-sizing:border-box}
 body,h1,h2 {margin:0}
 body {font:15px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
-.app {
-  --book:Georgia,"Songti SC",serif; --margin:clamp(20px,5.5vw,108px);
-  min-height:100dvh; background:var(--bg); color:var(--fg); overflow-wrap:anywhere
-}
 .theme2 {color-scheme:dark}
 .theme1 {color-scheme:light}
 @media(prefers-color-scheme:dark){.theme0 {color-scheme:dark}}
 .app {
+  --book:Georgia,"Songti SC",serif; --margin:clamp(20px,5.5vw,108px);
+  min-height:100dvh; background:var(--bg); color:var(--fg); overflow-wrap:anywhere;
  --bg:light-dark(#fafaf8,#191b1c); --fg:light-dark(#212521,#f2f3ef);
  --muted:light-dark(#636964,#b4bab5); --rule:light-dark(#dcdfda,#383c3c);
  --soft:light-dark(#edefea,#2b2e2e); --positive:light-dark(#27634b,#a7dbbd);
@@ -21,7 +19,7 @@ button:disabled {opacity:.35;cursor:default}
 button:focus-visible,input:focus-visible {outline:2px solid var(--positive);outline-offset:2px}
 img {display:block;max-width:100%;max-height:100%}
 time,small,.line,.tabs {color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-.line,.mast,.brand,.mode,nav,.date,.tabs,.spread,.steps,.tools,.thumb,.summary .line {display:flex;align-items:center}
+.line,.mast,.brand,.mode,nav,.date,.tabs,.spread,.steps,.tools,.thumb {display:flex;align-items:center}
 .line,.mast,.date {justify-content:space-between;gap:12px}
 .mast {height:84px;border-bottom:1px solid var(--rule);padding:0 var(--margin)}
 .brand {font:28px/1 var(--book);letter-spacing:-1px;gap:10px}
@@ -45,8 +43,8 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .spread,.print {background:var(--mount);height:clamp(320px,36vw,60vh);padding:5%;justify-content:center;gap:4%}
 .entry:nth-of-type(3n+2) .spread {background:var(--blue)}
 .entry:nth-of-type(3n) .spread {background:var(--sand)}
-.leaf,.print {display:grid;place-items:center;min-width:0;overflow:hidden}
-.leaf {height:100%;flex:1;grid-template-rows:minmax(0,1fr);overflow:visible}
+.leaf,.print {grid-template-rows:minmax(0,1fr);display:grid;place-items:center;min-width:0;overflow:hidden}
+.leaf {height:100%;flex:1;overflow:visible}
 .leaf img,.print img,.paper {box-shadow:0 9px 26px #0f1a2021,0 1px 4px #0f1a201c}
 .leaf img,.print img {transition:transform .3s}
 @media(hover:hover){.leaf:hover img,.print:hover img {transform:scale(1.025)}}
@@ -58,7 +56,7 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .gallery h1 {font-size:clamp(34px,4vw,62px)}
 .gallery small,.caption small {white-space:nowrap}
 .prints {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:32px 2vw}
-.print {width:100%;grid-template-rows:minmax(0,1fr)}
+.print {width:100%}
 .caption {padding:12px 0}
 .caption button {font-size:15px;color:var(--fg);font-weight:600}
 .bar,.desk {display:grid;grid-template-columns:210px minmax(0,1fr) 278px}
@@ -93,37 +91,6 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
  .thumb img {max-width:100%}
  .notes {padding:16px}
 }
-@media(max-width:720px){
- .mast {height:62px}
- .brand {font-size:21px;gap:5px}
- .moon {width:21px}
- nav {position:static;transform:none;font-size:13px;gap:18px}
- .mode span {display:none}
- .date {padding:20px 0 10px}
- .date strong {font-size:17px}
- .date time {font-size:11px}
- .entry {display:flex;flex-direction:column-reverse;gap:20px;align-items:stretch;padding:25px 0}
- .spread {height:clamp(220px,75vw,390px)}
- .summary .line {justify-content:space-between}
- h1 {font-size:33px;margin:12px 0}
- .gallery h1 {font-size:30px}
- .print {height:clamp(310px,51vh,500px)}
- .bar {grid-template-columns:1fr auto 1fr;height:56px}
- .back {margin-left:8px;font-size:12px}
- .steps,.tools {gap:0;font-size:11px}
- .tools {padding-right:4px}
- .tool {height:36px;width:32px}
- .tool svg {width:19px;height:19px}
- .desk {display:flex;flex-direction:column;height:auto}
- .canvas {order:-1;height:54dvh;padding:16px;gap:10px}
- .paper img {max-height:calc(54dvh - 68px)}
- .zoomed img {max-height:none}
- .rail {display:flex;padding:6px 12px}
- .thumb {flex:0 0 56px;height:64px;padding:4px;justify-content:center}
- .notes {padding:14px 20px 42px}
- .notes h2 {font-size:19px;margin:5px 0}
-}
-@media(max-width:370px){nav {gap:11px}.tool {width:28px}.brand {font-size:19px}}
 @media(prefers-reduced-motion:reduce){* {transition:none!important}}
 .paper.active {cursor:crosshair}
 .pin {
@@ -145,8 +112,38 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .editor .line {margin-top:12px}
 .submit {background:var(--positive);color:var(--bg);padding:7px 13px;border-radius:6px}
 @media(max-width:720px){
- .bar {grid-template-columns:auto auto auto;justify-content:space-between}
+ .mast {height:62px}
+ .brand {font-size:21px;gap:5px}
+ .moon {width:21px}
+ nav {position:static;transform:none;font-size:13px;gap:18px}
+ .mode span {display:none}
+ .date {padding:20px 0 10px}
+ .date strong {font-size:17px}
+ .date time {font-size:11px}
+ .entry {display:flex;flex-direction:column-reverse;gap:20px;align-items:stretch;padding:25px 0}
+ .spread {height:clamp(220px,75vw,390px)}
+ .summary .line {justify-content:space-between}
+ h1 {font-size:33px;margin:12px 0}
+ .gallery h1 {font-size:30px}
+ .print {height:clamp(310px,51vh,500px)}
+ .bar {grid-template-columns:auto auto auto;justify-content:space-between;height:56px}
+ .back {margin-left:8px;font-size:12px}
+ .steps,.tools {gap:0;font-size:11px}
+ .tools {padding-right:4px}
+ .tool {height:36px;width:32px}
+ .tool svg {width:19px;height:19px}
+ .desk {display:flex;flex-direction:column;height:auto}
+ .canvas {order:-1;height:54dvh;padding:16px;gap:10px}
+ .paper img {max-height:calc(54dvh - 68px)}
+ .zoomed img {max-height:none}
+ .rail {display:flex;padding:6px 12px}
+ .thumb {flex:0 0 56px;height:64px;padding:4px;justify-content:center}
+ .notes {padding:14px 20px 42px}
+ .notes h2 {font-size:19px;margin:5px 0}
  .steps span {white-space:nowrap}
  .notes section {margin-top:8px;padding-top:10px}
  .notes p {margin:5px 0}
+ .notes time {float:right}
+ .editor {margin-top:10px}
 }
+@media(max-width:370px){nav {gap:11px}.tool {width:28px}.brand {font-size:19px}}

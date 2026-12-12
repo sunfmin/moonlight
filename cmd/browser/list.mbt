@@ -63,10 +63,7 @@ fn journal(
   let groups : Map[String, Array[@review.Version]] = Map([])
   for v in rows {
     let id = if s.page == Today { v.submission.to_string() } else { v.project }
-    if !groups.contains(id) {
-      groups[id] = []
-    }
-    groups[id].push(v)
+    groups.get_or_init(id, () => []).push(v)
   }
   let stories = []
   for _, batch in groups {

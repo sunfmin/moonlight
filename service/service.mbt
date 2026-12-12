@@ -5,13 +5,11 @@
 /// transaction (`store.read`), a write in one `BEGIN IMMEDIATE` transaction
 /// that records each change (`store.write`).
 pub async fn handle(request : @core.Request, db~ : String) -> @core.Answer {
-  try {
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
+  with_store(db, store => {
     match request {
       Ingest(project~, shots~, dry_run~) =>
         ingest(store, project, shots, dry_run)
-      Feedback => Library(body=library(store).stringify())
+      Feedback => Receipt(body=library(store).stringify())
       Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
       Doctor => Doctor(findings=[])
       Changes(since~) => {
@@ -25,6 +23,18 @@ pub async fn handle(request : @core.Request, db~ : String) -> @core.Answer {
       }
       Db(Export) => Exported(store=store.dump().stringify())
     }
+  })
+}
+
+///|
+async fn with_store(
+  db : String,
+  body : async (@db.Store) -> @core.Answer raise @db.StoreError,
+) -> @core.Answer {
+  try {
+    let store = @db.open(db, migrations=@core.migrations)
+    defer store.close()
+    body(store)
   } catch {
     error => refused(error, db)
   }

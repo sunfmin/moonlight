@@ -49,18 +49,14 @@ pub async fn review(db : String, json : Json) -> @core.Answer {
   let edit : @review.Edit = @json.from_json(json) catch {
     _ => return @core.Answer::usage("invalid review")
   }
-  try {
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
+  with_store(db, store => {
     let (ok, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
     if ok {
       receipt(changed)
     } else {
       @core.Answer::usage("invalid version, point or annotation")
     }
-  } catch {
-    error => refused(error, db)
-  }
+  })
 }
 
 ///|

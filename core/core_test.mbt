@@ -107,7 +107,7 @@ test "local review requests and receipts read back" {
     assert_eq(round_trip(request), request)
   }
   let responses : Array[@core.Answer] = [
-    Library(body="{\"versions\":[],\"cursor\":\"0\"}"),
+    Receipt(body="{\"versions\":[],\"cursor\":\"0\"}"),
     Receipt(body="{\"changed\":false}"),
   ]
   for answer in responses {
