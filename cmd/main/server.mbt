@@ -1,4 +1,17 @@
 ///|
+/// Native store errors include local paths. Keep them off the review routes.
+async fn reply(
+  res : @moonback.Responder,
+  answer : @core.Answer,
+  failure : Int32,
+) -> Unit {
+  if answer is Refused(..) {
+    return res.send_void(status=failure)
+  }
+  res.send_json(ToJson::to_json(answer), headers={ "Cache-Control": "no-store" })
+}
+
+///|
 /// Serve the UI bundle and review routes
 /// until `run` finishes. The caller binds
 /// the listener and announces the address.
@@ -32,16 +45,7 @@ async fn serve(
         @static.from_assets(assets, rewrite_trailing_slash_index=true),
       )
       ctx.get("/library", (_, res) => {
-        let answer = @service.handle(Feedback, db~)
-        res.send_json(
-          if answer is Refused(..) {
-            Json::null()
-          } else {
-            ToJson::to_json(answer)
-          },
-          status=if answer is Refused(..) { 500 } else { 200 },
-          headers={ "Cache-Control": "no-store" },
-        )
+        reply(res, @service.handle(Feedback, db~), 500)
       })
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
@@ -50,15 +54,7 @@ async fn serve(
         let body = req.body.json() catch {
           _ => return res.send_void(status=400)
         }
-        let answer = @service.review(db, body)
-        res.send_json(
-          if answer is Refused(..) {
-            Json::null()
-          } else {
-            ToJson::to_json(answer)
-          },
-          status=if answer is Refused(..) { 400 } else { 200 },
-        )
+        reply(res, @service.review(db, body), 400)
       })
       ctx.get("/image/:digest", (req, res) => {
         guard @service.image(db, req.params["digest"].to_owned()) is Some(png) else {

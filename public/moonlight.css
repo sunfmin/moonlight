@@ -164,7 +164,6 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .failure,.response {margin:4px 0;font-size:14px;white-space:pre-wrap}
 .toast {position:fixed;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;gap:16px;padding:2px 16px;border-radius:9px;color:var(--bg);background:var(--fg);box-shadow:0 4px 22px #0002;font-size:14px}
 .toast button {border-bottom:1px solid;margin:10px 0;flex:none}
-.app:has(.editor) .toast {display:none}
 .inbox {max-width:960px;padding:0 var(--margin) 70px;margin:auto}
 .inbox h1 {font:normal 32px var(--book);margin:32px 0 20px}
 .filters {gap:clamp(10px,3vw,32px);font-size:14px;color:var(--muted);flex-wrap:wrap}

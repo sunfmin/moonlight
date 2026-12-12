@@ -29,7 +29,6 @@ pub(all) struct Annotation {
   action : String
   failure : String
   progress : String
-  worker : String
   events : Array[Event]
 }
 

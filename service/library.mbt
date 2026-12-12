@@ -19,7 +19,7 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         (
           #|SELECT version,a.id,x,y,body,response,saved,coalesce(d.checkout,b.checkout,''),
           #|coalesce(attempt,0),coalesce(issue,0),coalesce(action,''),coalesce(failure,''),
-          #|coalesce(progress,''),coalesce(worker,'') FROM annotations a
+          #|coalesce(progress,'') FROM annotations a
           #|JOIN history h ON h.id=a.version LEFT JOIN bindings b USING(project)
           #|LEFT JOIN deliveries d ON d.annotation=a.id ORDER BY a.id
         ),
@@ -41,7 +41,6 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         action: row.text(10),
         failure: row.text(11),
         progress: row.text(12),
-        worker: row.text(13),
         events: events.get(row.int(1)).unwrap_or([]),
         status: if row.text(5) != "" {
           "handled"

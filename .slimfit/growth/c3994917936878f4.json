@@ -1,0 +1,10 @@
+{
+  "tree": "fc8c12ba6cc55b4674772e3bddbd9338996a9ffe+1fe51d36ae5d9b8e",
+  "lines": 969,
+  "serves": "Deliver and track annotation feedback on original images",
+  "considered": "Reuse the local review transaction, immutable image store, CLI, and shared library for progress and details.",
+  "reviewer": "agy:bf746521-4f3a-4d1f-be4b-3a7611f60e0b:default",
+  "author": "codex:db84ad34-2859-5b96-978e-82155151a747:default",
+  "cut": "service/review.mbt: handle Send and enqueue inside apply_edit returning the queued id/validity instead of mut queued, a queue closure and dead Send arms; cmd/browser/details.mbt: build content as one array literal spreading notes and timeline.map(...) instead of repeated content.push calls and a loop; cmd/browser/main.mbt: combine Locate and Open in update to share the studio focus/reset transition; cmd/main/server.mbt: extract a helper for the duplicated Refused/ToJson res.send_json logic in /library and /review; review/model.mbt and service/library.mbt: drop the unused worker field from Annotation and library's SELECT since the UI reads worker names from events[].detail.",
+  "answer": "Returned the edit result from enqueue, combined Locate and Open, built details from one array, shared the HTTP response boundary, and kept worker identity in timeline events."
+}

@@ -20,7 +20,7 @@ fn event(
 
 ///|
 /// Compare the displayed attempt so two retries of one failure queue only once.
-fn enqueue(tx : @db.Tx, id : Int32, attempt : Int32) -> Bool raise {
+fn enqueue(tx : @db.Tx, id : Int32, attempt : Int32) -> EditResult raise {
   let rows = if attempt == 0 {
     tx.query(
       (
@@ -41,10 +41,10 @@ fn enqueue(tx : @db.Tx, id : Int32, attempt : Int32) -> Bool raise {
     )
   }
   if rows.is_empty() {
-    return false
+    return Applied
   }
   event(tx, id, "pending")
-  true
+  Queued(id)
 }
 
 ///|

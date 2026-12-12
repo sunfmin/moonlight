@@ -122,24 +122,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       } else {
         s
       }
-    Locate(version, id) => {
-      remember(key(s.page))
-      return (
-        {
-          ..s,
-          focus: Some(version),
-          selected: id,
-          draft: None,
-          zoom: false,
-          compare: false,
-        },
-        @cmd.custom_cmd(_ => locate(id), kind=AfterRender),
-      )
-    }
     Refresh => return (s, fetch_library(send))
     Mark(x, y) =>
       {
         ..s,
+        toast: 0,
         draft: Some({
           x,
           y,
@@ -222,7 +209,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         @cmd.batch([scroll, fetch_library(send)]),
       )
     }
-    Open(id) => {
+    Open(id) | Locate(id, _) => {
+      let selected = match m {
+        Locate(_, pin) => pin
+        _ => 0
+      }
       let scroll = switch_scroll(
         if s.focus is None {
           key(s.page)
@@ -235,17 +226,24 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         {
           ..s,
           draft: None,
-          selected: 0,
+          selected,
           focus: Some(id),
           zoom: false,
           compare: false,
         },
-        scroll,
+        if selected == 0 {
+          scroll
+        } else {
+          @cmd.custom_cmd(_ => locate(selected), kind=AfterRender)
+        },
       )
     }
     Back =>
       if s.focus is Some(_) {
-        return ({ ..s, focus: None, }, switch_scroll("", key(s.page)))
+        return (
+          { ..s, focus: None, draft: None, },
+          switch_scroll("", key(s.page)),
+        )
       } else {
         return (
           { ..s, page: s.origin, },

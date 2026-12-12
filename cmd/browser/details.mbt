@@ -18,8 +18,9 @@ extern "js" fn dialog(id : Int32) -> Unit =
 
 ///|
 fn details(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
-  let content = []
-  if s.details > 0 && find_note(s, s.details) is Some(note) && note.issue > 0 {
+  let content = if s.details > 0 &&
+    find_note(s, s.details) is Some(note) &&
+    note.issue > 0 {
     let notes = []
     let timeline : Array[@review.Event] = []
     let mut project = ""
@@ -54,25 +55,25 @@ fn details(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       }
     }
     timeline.sort_by((a, b) => a.at.compare(b.at))
-    content.push(
+    [
       @h.div(class="line", [
         @h.strong(link(note)),
         @h.button(class="close", on_click=send(Details(0)), "关闭"),
       ]),
-    )
-    content.push(@h.h2(project + " · " + @review.review_title))
-    content.push(@h.p(@review.review_description))
-    content.push(@h.h3("相关标注"))
-    content.push(@h.fragment(notes))
-    content.push(@h.h3("处理记录"))
-    for e in timeline {
-      content.push(
+      @h.h2(project + " · " + @review.review_title),
+      @h.p(@review.review_description),
+      @h.h3("相关标注"),
+      ..notes,
+      @h.h3("处理记录"),
+      ..timeline.map(e => {
         @h.div(class="event", [
           @h.time(title=e.at, stamp(e.at)),
           @h.div([@h.strong(label(e.state)), @h.small(e.detail)]),
-        ]),
-      )
-    }
+        ])
+      }),
+    ]
+  } else {
+    []
   }
   @h.dialog(
     class="details",
