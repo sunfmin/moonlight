@@ -28,6 +28,14 @@
       "end": 352,
       "hash": "8accb13a6d5e30dc",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (version, help, refusals, doctor, changes and export), ingest_wbtest.mbt (batch retries and handling), delivery_wbtest.mbt (only new bound pins queue automatically), and tests/sources.mjs (--repo)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/annotation.mbt",
+      "start": 13,
+      "end": 51,
+      "hash": "563e19881e21bd89",
+      "reason": "run through the built program by cmd/main/delivery_wbtest.mbt (only new bound pins queue automatically and explicit send is idempotent, including store mismatch and original bytes) and tests/delivery.mjs (version, coordinates, text and PNG)"
     }
   ],
   "measured": {
