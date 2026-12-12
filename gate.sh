@@ -22,6 +22,7 @@ moon prove
 # `moon test`: it holds the change to its baseline (`slimfit help
 # factorium`).
 slimfit check
+ruby tests/release.rb
 # What a cut releases, built into a temporary directory, its formula checked
 # (packaging/release.sh). First, as it renews a stale version stamp: the
 # build after it then reuses cmd/main's, one release build per gate.

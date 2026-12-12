@@ -5,8 +5,7 @@
 # Windows (ADR 0019): the tag the cut pushes runs this repo's
 # .github/workflows/release.yml, which builds each on a GitHub runner of its
 # own with `release.sh binary` and publishes them as this repo's GitHub
-# release. The tool's name is the last part of moon.mod's `name`, so
-# tide-cli and every tool `tide-cli new` makes run this same script.
+# release. The tool's name is the last part of moon.mod's `name`.
 # factorium.toml's cut step runs `packaging/release.sh cut
 # $FACTORIUM_VERSION` in a worktree at the base's tip, then factorium tags
 # what it left at HEAD (the tag the cut pushed, there already) and `brew
@@ -205,20 +204,36 @@ FORMULA
     ruby -c "$2/$NAME.rb" >/dev/null
 }
 
-# publish <tag> <dir>: <dir>'s files and SHA256SUMS of them, the GitHub
-# release <tag> of this repo ($GH_REPO), published.
+# Publish only a complete download for this tag. Use the same list for
+# validation, checksums and both routes to a release.
 publish() {
     (
         cd "$2"
-        rm -f SHA256SUMS
-        sha256sum -- * >SHA256SUMS
+        publish_tag=$1
+        base=$NAME-${publish_tag#v}
+        set -- "$base-linux-arm64.tar.gz" "$base-linux-x86_64.tar.gz" "$base-windows-x86_64.zip"
+        for archive do
+            [ -f "$archive" ] && [ ! -L "$archive" ] || {
+                echo "release: missing or invalid archive $archive" >&2
+                exit 1
+            }
+        done
+        for file in * .[!.]* ..?*; do
+            case "$file" in "$1"|"$2"|"$3") continue ;; esac
+            if [ -e "$file" ] || [ -L "$file" ]; then
+                echo "release: unexpected file $file" >&2
+                exit 1
+            fi
+        done
+        sha256sum -- "$@" >SHA256SUMS
         cat SHA256SUMS
-        if gh release view "$1" >/dev/null 2>&1; then
-            gh release upload "$1" --clobber -- *
+        set -- "$@" SHA256SUMS
+        if gh release view "$publish_tag" >/dev/null 2>&1; then
+            gh release upload "$publish_tag" --clobber -- "$@"
         else
-            gh release create "$1" --verify-tag --title "$NAME ${1#v}" \
-                --notes "$NAME ${1#v} for Linux (x86_64, arm64) and Windows (x86_64). macOS arm64: \`brew install sunfmin/tap/$NAME\`, signed and notarized." \
-                -- *
+            gh release create "$publish_tag" --verify-tag --title "$NAME ${publish_tag#v}" \
+                --notes "$NAME ${publish_tag#v} for Linux (x86_64, arm64) and Windows (x86_64). macOS arm64: \`brew install sunfmin/tap/$NAME\`, signed and notarized." \
+                -- "$@"
         fi
     )
     # An upload leaves a draft a draft: published here, on its tag.
