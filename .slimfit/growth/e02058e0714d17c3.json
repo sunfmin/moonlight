@@ -1,0 +1,10 @@
+{
+  "tree": "24b55fbe4e8e7ee928dc7ef4aafbbc102d11b6c9+d1fba762150c532c",
+  "lines": 1604,
+  "serves": "Deliver the journal, project gallery and review studio on real local screenshots",
+  "considered": "Reuse tide-cli storage, version queries, the shared wire types and gallery components across the CLI and browser.",
+  "reviewer": "agy/growth-review",
+  "author": "codex/root",
+  "cut": "Merge duplicate app and phone rules, grid tracks and flex selectors. Collapse Library and Receipt into one JSON body, extract shared store lifetime and refusal handling, and group arrays with Map::get_or_init.",
+  "answer": "Applied all cuts in moonlight.css, core, service and the Rabbita list. Store lifetime now belongs to with_store and both transports share receipt decoding."
+}
