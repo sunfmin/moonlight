@@ -3,6 +3,9 @@
 supported_targets = "+native"
 
 import {
+  "moonbitlang/moonback",
+  "moonbitlang/moonback/middlewares/unstable_static" @static,
+  "moonbitlang/core/json",
   "moonlight/core",
   "moonlight/db",
   "moonlight/help",
@@ -17,7 +20,6 @@ import {
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
-  "moonbitlang/core/json",
 } for "wbtest"
 
 pkgtype(kind: "executable")

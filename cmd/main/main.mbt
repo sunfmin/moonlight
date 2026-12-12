@@ -7,6 +7,7 @@ let by_the_agent : String = "Run by the agent"
 enum Command {
   Doctor
   Ingest
+  Serve
   Changes
   Db
   Help
@@ -15,6 +16,19 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
+    Serve =>
+      @help.CommandHelp::new(
+        "serve",
+        group=by_the_agent,
+        text="Serve the local library on IPv4 loopback until stopped. Open the returned URL.",
+        args=[
+          @help.Arg::option(
+            "port",
+            default="47127",
+            help="Local port, or 0 for a free port.",
+          ),
+        ],
+      )
     Changes =>
       @help.CommandHelp::new(
         "changes",
@@ -96,7 +110,7 @@ fn manual() -> @help.Help[Command] {
         help="SQLite file, defaults to moonlight/moonlight.db under XDG_DATA_HOME or ~/.local/share.",
       ),
     ],
-    commands=[Ingest, Doctor, Changes, Db, Help],
+    commands=[Serve, Ingest, Doctor, Changes, Db, Help],
   ).table("refusal", @core.Refusal::all())
 }
 
@@ -161,6 +175,7 @@ async fn main {
             shots=FixedArray::from_array(args.values.get("shot").unwrap_or([])),
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
+        Serve => return serve(db, value(args, "port"))
         Doctor => Doctor
         Changes => Changes(since=args.values.get("since").bind(a => a.last()))
         Db => Db(Export)

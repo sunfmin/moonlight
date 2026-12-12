@@ -1,0 +1,157 @@
+///|
+fn active(on : Bool) -> String {
+  if on {
+    " active"
+  } else {
+    ""
+  }
+}
+
+///|
+fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+  let label = ["跟随系统", "浅色", "深色"][s.theme]
+  @h.header(class="mast", [
+    @h.button(class="brand", on_click=send(Navigate(Today)), [
+      @h.span(class="moon", ""),
+      @h.span("Moonlight"),
+    ]),
+    @h.nav([
+      @h.button(
+        class=active(s.page == Today),
+        on_click=send(Navigate(Today)),
+        "今日",
+      ),
+      @h.button(
+        class=active(s.page != Today),
+        on_click=send(Navigate(Projects)),
+        "项目",
+      ),
+    ]),
+    @h.button(class="mode", title="切换外观", on_click=send(Mode), [
+      @h.span(label),
+      @h.b("◐"),
+    ]),
+  ])
+}
+
+///|
+fn image(v : @review.Version) -> @h.Html {
+  @h.img(src="/image/" + v.digest, alt=v.screen)
+}
+
+///|
+fn journal(
+  s : Model,
+  rows : Array[@review.Version],
+  send : @cmd.Emit[Msg],
+) -> @h.Html {
+  let groups : Map[String, Array[@review.Version]] = Map([])
+  for v in rows {
+    let id = if s.page == Today { v.submission.to_string() } else { v.project }
+    if !groups.contains(id) {
+      groups[id] = []
+    }
+    groups[id].push(v)
+  }
+  let stories = []
+  for _, batch in groups {
+    let v = batch[0]
+    let action = send(Navigate(Wall(v.project)))
+    let leaves = batch[:if batch.length() > 3 { 3 } else { batch.length() }]
+      .to_owned()
+      .map(row => {
+        @h.button(class="leaf", title=row.screen, on_click=send(Open(row.id)), [
+          image(row),
+        ])
+      })
+    stories.push(
+      @h.article(class="entry", [
+        @h.div(class="summary", [
+          @h.div(class="line", [
+            @h.time(stamp(v.submitted)),
+            @h.span("\{batch.length()} 个版本"),
+          ]),
+          @h.h1([@h.button(class="project", on_click=action, v.project)]),
+          @h.button(class="read", on_click=action, "查看项目　→"),
+        ]),
+        @h.div(class="spread", leaves),
+      ]),
+    )
+  }
+  @h.div(class="journal", [
+    @h.div(class="date", [
+      @h.strong(if s.page == Today { "今日手记" } else { "所有项目" }),
+      @h.time(date()),
+    ]),
+    if rows.is_empty() {
+      @h.section(class="empty", [
+        @h.h2(
+          if s.page == Today {
+            "今天还没有提交"
+          } else {
+            "还没有项目"
+          },
+        ),
+        if s.versions.is_empty() {
+          @h.code("moonlight ingest Atlas --shot Map=map.png")
+        } else {
+          @h.button(
+            class="read",
+            on_click=send(Navigate(Projects)),
+            "查看所有项目　→",
+          )
+        },
+      ])
+    } else {
+      @h.fragment(stories)
+    },
+  ])
+}
+
+///|
+fn wall(
+  s : Model,
+  rows : Array[@review.Version],
+  name : String,
+  send : @cmd.Emit[Msg],
+) -> @h.Html {
+  let projects : Map[String, Bool] = Map([])
+  for v in s.versions {
+    projects[v.project] = true
+  }
+  let tabs = projects
+    .keys()
+    .map(p => {
+      @h.button(class=active(p == name), on_click=send(Navigate(Wall(p))), p)
+    })
+    .to_array()
+  @h.div(class="gallery", [
+    @h.div(class="line path", [
+      @h.button(
+        class="return",
+        on_click=send(Back),
+        if s.origin == Today {
+          "← 今日手记"
+        } else {
+          "← 所有项目"
+        },
+      ),
+      @h.div(class="tabs", tabs),
+    ]),
+    @h.div(class="line", [@h.h1(name), @h.small("\{rows.length()} 幅画面")]),
+    @h.div(
+      class="prints",
+      rows.map(v => {
+        @h.article([
+          @h.button(class="print", title=v.screen, on_click=send(Open(v.id)), [
+            image(v),
+          ]),
+          @h.div(class="line caption", [
+            @h.button(on_click=send(Open(v.id)), v.screen),
+            @h.small("v\{v.revision}　\{stamp(v.submitted)}"),
+          ]),
+        ])
+      }),
+    ),
+  ])
+}

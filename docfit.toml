@@ -4,3 +4,4 @@
 "skills/moonlight/*.md" = "skill"
 "GLOSSARY.md" = "glossary"
 "docs/adr/*.md" = "adr"
+"docs/design.md" = "design-note"

@@ -1,0 +1,5 @@
+{
+  "name": "moonlight",
+  "private": true,
+  "devDependencies": { "playwright-core": "1.62.0" }
+}
