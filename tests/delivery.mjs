@@ -1,4 +1,4 @@
-import {readFileSync,writeFileSync,realpathSync} from 'node:fs'
+import {rmSync,readFileSync,writeFileSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
@@ -195,5 +195,35 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   assert.equal(await latest.locator('.pin.active').count(),1)
   assert.equal(read().length,5)
   console.log('Landing, closure, lost issue and comment receipts, explicit send, project and version isolation passed')
+  await latest.close()
+
+  cli('bind','New project','atlas')
+  cli('ingest','New project','--shot','Garden=lake.png')
+  const left=await open(1280)
+  await start()
+  const right=await open(390)
+  assert.notEqual(left.url(),right.url())
+  await Promise.all([left,right].map(p=>p.locator('.leaf').first().click()))
+  // The first issue exists, but the filing subprocess exits before returning it.
+  writeFileSync(join(cwd,'lose-add'),'')
+  await Promise.all([pin(left,'First view'),pin(right,'Second view')])
+  const messages=await Promise.all([left,right].map(p=>p.innerText('.toast span')))
+  assert.deepEqual(messages.sort(),['已创建工单 atlas #6','已追加到工单 atlas #6'].sort())
+  assert.equal(read().length,6)
+  assert.equal(read()[5].comments.length,1)
+  status(5,'waiting_for_human')
+  writeFileSync(join(cwd,'hold-comments'),'')
+  await pin(left,'Third view')
+  await pin(left,'Fourth view')
+  rmSync(join(cwd,'hold-comments'))
+  await left.getByText('已创建工单 atlas #7',{exact:true}).waitFor()
+  await left.getByText('已追加到工单 atlas #7',{exact:true}).waitFor()
+  await left.waitForSelector('.toast',{state:'detached'})
+  assert.equal(read().length,7)
+  assert.equal(read()[6].comments.length,1)
+  assert(!JSON.stringify(read()).includes('First view'))
+  assert.deepEqual(read()[0],unrelated)
+  assert.equal(notes().length,11)
+  console.log('Two servers sharing one store, simultaneous first submissions, human wait and rapid same-tab receipts passed')
   await stop()
 }

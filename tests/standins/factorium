@@ -41,6 +41,7 @@ case 'add': {
   break
 }
 case 'comment':
+  while(fs.existsSync('hold-comments'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25)
   if(!ticket)refuse('no_issue')
   assert.equal(options[1],'--unless-landing')
   if(['closed','landing','waiting_for_human'].includes(ticket.status))refuse(ticket.status)

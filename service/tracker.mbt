@@ -80,39 +80,42 @@ fn Job::message(j : Job, path : String) -> String {
 
 ///|
 async fn Job::recover(j : Job) -> Int32? {
-  let number = if j.target > 0 {
-    j.target
-  } else {
-    let tickets : Array[Ticket] = @json.from_json(
-      issue(["list", j.checkout, "--closed"]),
-    )
-    guard tickets.filter(t => {
-        t.checkout == j.checkout && t.title.has_suffix(j.marker())
-      })
-      is [candidate] else {
-      if tickets.iter().any(t => t.title.has_suffix(j.marker())) {
-        raise Refusal("ambiguous")
-      }
-      return None
-    }
-    candidate.number
+  if j.target < 0 {
+    return j.recover_filing()
   }
   let report : Report = @json.from_json(
-    issue(["show", j.checkout, number.to_string()]),
+    issue(["show", j.checkout, j.target.to_string()]),
   )
-  if j.target > 0 {
-    for comment in report.comments {
-      guard comment.get("text") is Some(String(text)) else {
-        raise Refusal("invalid")
-      }
-      if text.contains(j.marker()) {
-        return Some(number)
-      }
+  for comment in report.comments {
+    guard comment.get("text") is Some(String(text)) else {
+      raise Refusal("invalid")
     }
-    return None
+    if text.contains(j.marker()) {
+      return Some(j.target)
+    }
   }
-  guard report.body.contains(j.marker()) else { raise Refusal("ambiguous") }
-  Some(number)
+  None
+}
+
+///|
+async fn Job::recover_filing(j : Job) -> Int32? {
+  let tickets : Array[Ticket] = @json.from_json(
+    issue(["list", j.checkout, "--closed"]),
+  )
+  match
+    tickets.filter(t => {
+      t.checkout == j.checkout && t.title.has_suffix(j.marker())
+    }) {
+    [] => None
+    [t] => {
+      let report : Report = @json.from_json(
+        issue(["show", j.checkout, t.number.to_string()]),
+      )
+      guard report.body.contains(j.marker()) else { raise Refusal("ambiguous") }
+      Some(t.number)
+    }
+    _ => raise Refusal("ambiguous")
+  }
 }
 
 ///|

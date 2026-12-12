@@ -49,7 +49,16 @@ async fn Job::deliver(
     return (number, "appended")
   }
   j.attempt(store, -1)
-  (j.file(message), "created")
+  // A sibling may already be waiting to join this issue. Resolve a lost
+  // add result before the next job chooses a destination.
+  let number = j.file(message) catch {
+    e =>
+      match j.recover_filing() {
+        Some(number) => number
+        None => raise e
+      }
+  }
+  (number, "created")
 }
 
 ///|

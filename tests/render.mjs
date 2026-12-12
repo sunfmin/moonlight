@@ -15,6 +15,9 @@ export async function render(browser,url,file,settle) {
     INSERT INTO deliveries(annotation,checkout,issue,action,progress,worker) VALUES
       (1,'atlas',5,'created','working','worker-7'), (2,'atlas',5,'appended','working','worker-7');
     INSERT INTO deliveries(annotation,checkout,failure) VALUES (3,'grove','Factorium 命令不可用或超时');
+    CREATE TRIGGER confirm AFTER UPDATE OF attempt ON deliveries WHEN new.annotation=3 BEGIN
+      UPDATE deliveries SET issue=8,action='created' WHERE annotation=3;
+    END;
     UPDATE events SET at='2026-01-15T16:57:00Z';
     INSERT INTO events VALUES (1,'created','atlas #5','2026-01-15T16:31:10Z'),
       (2,'appended','atlas #5','2026-01-15T16:32:05Z'),(1,'working','worker-7','2026-01-15T16:45:00Z');
@@ -101,7 +104,15 @@ export async function render(browser,url,file,settle) {
     await page.reload()
     await page.waitForSelector('.empty h2')
     await capture('journal','empty')
+    await page.click('.feedback')
+    await page.locator('.feedback-row').filter({hasText:'Grove'}).locator('.original').click()
+    await page.click('.retry')
+    await page.waitForSelector('.toast')
+    await capture('studio','confirmation')
     await page.close()
+    const reset=new DatabaseSync(file)
+    reset.exec("UPDATE deliveries SET issue=0,action='',failure='Factorium 命令不可用或超时' WHERE annotation=3")
+    reset.close()
   }
   writeFileSync(dir+'/lightbox.json',JSON.stringify({kind:'lightbox.manifest',version:1,images},null,2))
   console.log('Stable synthetic renders',Object.keys(images).length)
