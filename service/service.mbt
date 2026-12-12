@@ -4,8 +4,15 @@
 /// request from it, and holds nothing after. A read answers in one
 /// transaction (`store.read`), a write in one `BEGIN IMMEDIATE` transaction
 /// that records each change (`store.write`).
-pub async fn handle(request : @core.Request, db~ : String) -> @core.Answer {
+pub async fn handle(
+  request : @core.Request,
+  db~ : String,
+  expected~ : String = "",
+) -> @core.Answer {
   with_store(db, store => {
+    if expected != "" && store.read(identity) != expected {
+      return @core.Answer::usage("wrong store")
+    }
     match request {
       Ingest(project~, shots~, dry_run~) =>
         ingest(store, project, shots, dry_run)

@@ -50,28 +50,38 @@ pub async fn review(db : String, json : Json) -> @core.Answer {
     _ => return @core.Answer::usage("invalid review")
   }
   with_store(db, store => {
-    let (ok, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
-    if ok {
-      receipt(changed)
-    } else {
-      @core.Answer::usage("invalid version, point or annotation")
+    let (result, changed) = store.write(dry_run=false, tx => {
+      apply_edit(tx, edit)
+    })
+    match result {
+      Queued(id) => {
+        let json : Json = { "changed": true, "annotation": id }
+        Receipt(body=json.stringify())
+      }
+      Applied => receipt(changed)
+      Invalid => @core.Answer::usage("invalid version, point or annotation")
     }
   })
 }
 
 ///|
-fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
-  let version = match edit {
-    Favourite(id, _) | Approve(id, _) | Pin(id, _, _, _, _) => id
-  }
-  guard tx.query("SELECT favourite,approved FROM versions WHERE id=?", [
-      Int(version),
-    ])
-    is [row] else {
-    return false
-  }
+priv enum EditResult {
+  Invalid
+  Applied
+  Queued(Int32)
+}
+
+///|
+fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
   match edit {
-    Favourite(_, value) | Approve(_, value) => {
+    Send(id, attempt) => return enqueue(tx, id, attempt)
+    Favourite(version, value) | Approve(version, value) => {
+      guard tx.query("SELECT favourite,approved FROM versions WHERE id=?", [
+          Int(version),
+        ])
+        is [row] else {
+        return Invalid
+      }
       let (field, old) = if edit is Favourite(_, _) {
         ("favourite", row.int(0))
       } else {
@@ -90,15 +100,16 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
         )
       }
     }
-    Pin(_, x, y, text, token) => {
+    Pin(version, x, y, text, token) => {
       guard x >= 0 &&
         y >= 0 &&
         x <= 1 &&
         y <= 1 &&
         text.trim() != "" &&
         text.length() <= 500 &&
-        token != "" else {
-        return false
+        token != "" &&
+        tx.query("SELECT id FROM versions WHERE id=?", [Int(version)]) is [_] else {
+        return Invalid
       }
       let fields : Array[@moondb.Value] = [
         Int(version),
@@ -109,25 +120,29 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
       ]
       match
         tx.query(
-          "INSERT INTO annotations(version,x,y,body,token) VALUES (?,?,?,?,?) ON CONFLICT(token) DO NOTHING RETURNING id",
+          "INSERT INTO annotations(version,x,y,body,token,saved) VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(token) DO NOTHING RETURNING id",
           fields,
         ) {
-        [added] =>
+        [added] => {
           tx.change(
             kind="annotation",
             id=added.int(0).to_string(),
             from=None,
             to=Some({ "version": version, "x": x, "y": y, "text": text }),
           )
+          return enqueue(tx, added.int(0), 0)
+        }
         _ =>
-          return !tx
+          if tx
             .query(
               "SELECT id FROM annotations WHERE version=? AND x=? AND y=? AND body=? AND token=?",
               fields,
             )
-            .is_empty()
+            .is_empty() {
+            return Invalid
+          }
       }
     }
   }
-  true
+  Applied
 }

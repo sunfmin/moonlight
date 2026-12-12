@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Only a response to that annotation changes its handling, even after closure or a new version.",
+  "source": "docs/adr/0002-annotation-delivery.md:11"
+}

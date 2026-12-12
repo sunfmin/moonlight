@@ -12,19 +12,23 @@ import {screenshot} from './fixture.mjs'
 const cwd = mkdtempSync(join(tmpdir(),'moonlight-'))
 const exe = join(cwd,'moonlight')
 copyFileSync(process.argv[2],exe)
-const env = {...process.env,MOONLIGHT_DB:join(cwd,'reviews.db')}
+const env = {...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,"tracker.json"),MOONLIGHT_DB:join(cwd,'reviews.db')}
 function cli(...args) {
   return JSON.parse(execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000}))
 }
-let server, browser, url
+const servers=[]
+let browser, url
 async function stop() {
-  if (!server || server.exitCode!==null || server.signalCode) return
-  const ended = once(server,'exit')
-  server.kill('SIGTERM')
-  await ended
+  for(const server of servers.splice(0)){
+    if(server.exitCode!==null || server.signalCode)continue
+    const ended = once(server,'exit')
+    server.kill('SIGTERM')
+    await ended
+  }
 }
 async function start() {
-  server=spawn(exe,['serve','--port','0'],{cwd,env,stdio:['ignore','pipe','inherit']})
+  const server=spawn(exe,['serve','--port','0'],{cwd,env,stdio:['ignore','pipe','inherit']})
+  servers.push(server)
   const [data]=await once(server.stdout,'data',{signal:AbortSignal.timeout(10000)})
   url=JSON.parse(data).url
   assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/)
@@ -184,6 +188,8 @@ try {
   await review.close()
   await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
   console.log('Draft, retry, resize, comparison, feedback, acknowledgement and restart passed')
+  await stop()
+  await (await import("./delivery.mjs")).delivery({cwd,cli,env,start,stop,open,images})
   assert.deepEqual(errors,[])
   console.log('Packaged library, history, comparison, navigation and scroll passed')
 } finally {

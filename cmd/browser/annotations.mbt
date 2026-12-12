@@ -12,8 +12,8 @@ extern "js" fn uuid() -> String =
   #| () => crypto.randomUUID()
 
 ///|
-extern "js" fn post(body : String) -> @js.Promise[Bool] =
-  #| body => fetch('/review',{method:'POST',body,headers:{'Content-Type':'application/json','X-Moonlight':'review'}}).then(r=>r.ok)
+extern "js" fn post(body : String) -> @js.Promise[Int32] =
+  #| body => fetch('/review',{method:'POST',body,headers:{'Content-Type':'application/json','X-Moonlight':'review'}}).then(async r=>r.ok?((await r.json()).annotation||0):-1)
 
 ///|
 extern "js" fn fraction(e : @dom.MouseEvent, horizontal : Bool) -> Double =
@@ -47,12 +47,13 @@ fn plate(
   draft : Draft?,
   send : @cmd.Emit[Msg],
   current : Bool,
+  selected~ : Int32 = 0,
 ) -> @h.Html {
   let pins = []
   for i, note in v.annotations {
     pins.push(
       @h.span(
-        class="pin",
+        class="pin" + active(note.id == selected),
         style=position(note.x, note.y),
         title=note.text,
         (i + 1).to_string(),
@@ -82,17 +83,12 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
   let notes = []
   for i, n in v.annotations {
     notes.push(
-      @h.div(class="note", [
-        @h.b((i + 1).to_string()),
-        @h.div([
-          @h.span(n.text),
-          if n.response == "" {
-            @h.fragment([])
-          } else {
-            @h.p(class="response", "已处理 · " + n.response)
-          },
-        ]),
-      ]),
+      @h.div(
+        id="note-\{n.id}",
+        class="note" + active(s.selected == n.id),
+        attrs=@h.Attrs::build().tabindex(-1),
+        [@h.b((i + 1).to_string()), @h.div([@h.span(n.text), receipt(n, send)])],
+      ),
     )
   }
   let editor = if s.draft is Some(d) {

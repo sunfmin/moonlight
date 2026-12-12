@@ -43,6 +43,7 @@ fn studio(
         class="back",
         on_click=send(Back),
         match s.page {
+          Feedback => "← 反馈"
           Stars => "← 收藏"
           Today => "← 手记"
           Projects => "← 项目"
@@ -114,7 +115,7 @@ fn studio(
           } else {
             @h.fragment([])
           },
-          plate(v, s.draft, send, true),
+          plate(v, s.draft, send, true, selected=s.selected),
         ],
       ),
       @h.aside(class="notes", [
