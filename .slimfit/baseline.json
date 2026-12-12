@@ -2,20 +2,64 @@
   "suites": {
     "moonbit": {
       "prod_lines": 4373,
-      "test_lines": 1061,
-      "tests": 33,
+      "test_lines": 1173,
+      "tests": 39,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 693,
+      "covered_lines": 769,
       "uncovered_lines": 195
     }
   },
   "loosened": [],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "prod_lines": 332,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "Command.help supplies both the parser and manual. The single dispatch match translates arguments for store operations and the loopback server, and finish owns JSON output and exit codes. Binary tests check these outcomes. Splitting the match would move option lookups away from their declarations without removing any."
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/main.mbt",
+      "prod_lines": 265,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
+    }
+  ],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "help/parse.mbt",
+      "start": 13,
+      "end": 159,
+      "hash": "8bcae477be0c0b71",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 283,
+      "end": 352,
+      "hash": "8accb13a6d5e30dc",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (version, help, refusals, doctor, changes and export), ingest_wbtest.mbt (batch retries and handling), delivery_wbtest.mbt (only new bound pins queue automatically), and tests/sources.mjs (--repo)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/annotation.mbt",
+      "start": 13,
+      "end": 51,
+      "hash": "563e19881e21bd89",
+      "reason": "run through the built program by cmd/main/delivery_wbtest.mbt (only new bound pins queue automatically and explicit send is idempotent, including store mismatch and original bytes) and tests/delivery.mjs (version, coordinates, text and PNG)"
+    }
+  ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 493,
-      "test_seconds": 2.973
+      "uncovered_lines": 417,
+      "test_seconds": 3.094
     }
   }
 }

@@ -175,3 +175,39 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
   assert_eq(conflict, "")
   assert_true(why.contains("--repo"), msg=why)
 }
+
+///|
+async test "invalid batches refuse the offending shot without publishing earlier versions" {
+  with_store(db => {
+    let path = db + ".png"
+    @fs.write_binary(path, lake_png())
+    @fs.write_binary(db + ".bad", b"not a PNG")
+    let first = "Lake=" + path
+    let cases : Array[(FixedArray[String], String)] = [
+      ([], "missing project or shots"),
+      ([first, "Hill"], "expected Screen=file.png"),
+      ([first, " Lake =" + path], "empty or repeated screen name"),
+      ([first, "Hill=" + db + ".bad"], "invalid or oversized PNG for Hill"),
+    ]
+    for item in cases {
+      let (shots, reason) = item
+      let answer = @service.handle(
+        Ingest(project="Sky", shots~, dry_run=false),
+        db~,
+      )
+      guard answer is Refused(error~, faults~) else {
+        fail("accepted invalid batch")
+      }
+      assert_eq((error, faults[0].code), (reason, InvalidShot))
+    }
+    guard @service.handle(Feedback, db~) is Receipt(body~) &&
+      @json.parse(body) is Object(library) else {
+      fail("missing library")
+    }
+    assert_eq(library.get("versions"), Some([]))
+    guard @service.handle(Changes(since=None), db~) is Changes(changes~, ..) else {
+      fail("missing change log")
+    }
+    assert_eq(changes.length(), 0)
+  })
+}
