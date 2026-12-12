@@ -89,6 +89,7 @@ try {
   if(process.env.MOONLIGHT_TEST_REX) await (await import("./rex.mjs")).throughRex(browser,url)
   await page.waitForSelector('.entry')
   assert.equal(await page.locator('.entry').count(),6)
+  await (await import("./navigation.mjs")).navigation(page,browser)
   await scroll(page,380)
   await page.locator('.project').nth(1).click()
   await page.waitForSelector('.prints')
