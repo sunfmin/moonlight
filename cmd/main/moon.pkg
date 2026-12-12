@@ -19,6 +19,7 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
   "moonbitlang/core/encoding/base64",
   "moonlight/review",
   "moonbitlang/core/async/fs",

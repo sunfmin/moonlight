@@ -208,7 +208,7 @@ async fn main {
             response=value(args, "response"),
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
-        Serve => return serve(db, value(args, "port"))
+        Serve => return serve_command(db, value(args, "port"))
         Doctor => Doctor
         Changes => Changes(since=args.values.get("since").bind(a => a.last()))
         Db => Db(Export)

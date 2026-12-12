@@ -1,16 +1,16 @@
 ///|
-async fn serve(db : String, number : String) -> Unit {
-  let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
-  guard port >= 0 && port <= 65535 else {
-    return finish(@core.Answer::usage("port must be 0 to 65535"))
-  }
-  let assets = warren_assets()
+/// Serve the UI bundle and review routes
+/// until `run` finishes. The caller binds
+/// the listener and announces the address.
+/// The app closes even if serving fails.
+async fn serve(
+  db : String,
+  assets : Map[String, Bytes],
+  run : async (@moonback.App) -> Unit,
+) -> Unit {
   guard !assets.is_empty() else {
-    return finish(
-      @core.Answer::usage(
-        "run the bundled executable from packaging/release.sh dry",
-      ),
-    )
+    let hint = "run the bundled executable from packaging/release.sh dry"
+    return finish(@core.Answer::usage(hint))
   }
   try {
     let app = @moonback.App(ctx => {
@@ -64,11 +64,22 @@ async fn serve(db : String, number : String) -> Unit {
       })
     })
     defer app.close()
+    run(app)
+  } catch {
+    error => finish(@core.Answer::usage("cannot serve: \{error}"))
+  }
+}
+
+///|
+async fn serve_command(db : String, number : String) -> Unit {
+  let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
+  guard port >= 0 && port <= 65535 else {
+    return finish(@core.Answer::usage("port must be 0 to 65535"))
+  }
+  serve(db, warren_assets(), app => {
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))
     app.serve(listener)
-  } catch {
-    error => finish(@core.Answer::usage("cannot serve: \{error}"))
-  }
+  })
 }
