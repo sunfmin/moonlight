@@ -20,6 +20,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "Command.help supplies both the parser and manual. The single dispatch match translates arguments for store operations and the loopback server, and finish owns JSON output and exit codes. Binary tests check these outcomes. Splitting the match would move option lookups away from their declarations without removing any."
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/main.mbt",
+      "prod_lines": 265,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
     }
   ],
   "kept_spans": [
