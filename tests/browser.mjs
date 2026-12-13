@@ -41,7 +41,7 @@ async function open(width) {
   const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<1000,
     deviceScaleFactor:1,colorScheme:'light',reducedMotion:'reduce'})
   // Each wait judges a settled state; the bound leaves a loaded gate host room
-  // (10 s timed out at load 111, cpu_busy 99: moonlight#20).
+  // (10 s timed out at load 111, cpu_busy 99, on the Studio, 2026-12-13).
   page.setDefaultTimeout(30000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error') console.error(m.text())})

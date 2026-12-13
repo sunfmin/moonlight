@@ -60,7 +60,7 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   const page=await browser.newPage({viewport:{width:1280,height:844},timezoneId:'UTC',locale:'zh-CN',
     colorScheme:'light',reducedMotion:'reduce',deviceScaleFactor:1})
   // Each wait judges a settled state; the bound leaves a loaded gate host room
-  // (10 s timed out at load 111, cpu_busy 99: moonlight#20).
+  // (10 s timed out at load 111, cpu_busy 99, on the Studio, 2026-12-13).
   page.setDefaultTimeout(30000)
   await passkey(page)
   await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
