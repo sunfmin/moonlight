@@ -3,8 +3,9 @@
 # ADR, docs/adr/<number>-<title>.md.
 [promises]
 sources = ["CLAUDE.md", "docs/adr/*.md"]
-# moon test -v prints `[module] test <file>:<line> ("<name>") ok` for each test.
-tests = ". scripts/moon-path && moon test --target native -v 2>&1 | sed -n 's/.*(\"\\(.*\\)\") ok$/\\1/p'"
+# Read from the sources, nothing built or run: `slimfit check` has run the
+# tests by then (`tide-cli help gate`).
+tests = "scripts/test-names.sh"
 
 [[standin]]
 name = "factorium"
