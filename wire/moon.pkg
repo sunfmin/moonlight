@@ -1,0 +1,7 @@
+// The live wire, read: what a provider of the Moonlight Protocol profile and
+// Moonlight's own live routes answer, decoded once for the browser (js) and
+// the live sessions (native). moonlight-protocol defines the profile; this
+// package only reads it.
+import {
+  "moonbitlang/core/json",
+}
