@@ -80,11 +80,7 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         source: row.text(13),
         target: row.text(14),
         eligibility: row.text(15),
-        observation: match
-          (@json.parse(row.text(16)) catch { _ => Json::null() }) {
-          Object(state) => state.get("observation").unwrap_or(Json::null())
-          _ => Json::null()
-        },
+        observation: @review.observation_of(Json::string(row.text(16))),
         annotations: notes.get(row.int(0)).unwrap_or([]),
       })
     }

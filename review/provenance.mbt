@@ -215,3 +215,33 @@ pub fn evidence_required(subject : Json) -> String {
     _ => ""
   }
 }
+
+///|
+/// The PNG, the SceneState and the digest of the profile's Capture, as JSON,
+/// or `None` when it is not one. The digest is "" when it gives none.
+pub fn capture_parts(capture : Json) -> (Bytes, Json, String)? {
+  guard capture is Object(c) &&
+    c.get("state") is Some(Object(_) as state) &&
+    c.get("image") is Some(String(image)) else {
+    return None
+  }
+  let png = @base64.decode(image) catch { _ => return None }
+  let digest = match c.get("digest") {
+    Some(String(d)) => d
+    _ => ""
+  }
+  Some((png, state, digest))
+}
+
+///|
+/// The observation a SceneState carries, kept as text or not, else `null`.
+pub fn observation_of(state : Json) -> Json {
+  let state = match state {
+    String(text) => @json.parse(text) catch { _ => Json::null() }
+    other => other
+  }
+  match state {
+    Object(s) => s.get("observation").unwrap_or(Json::null())
+    _ => Json::null()
+  }
+}

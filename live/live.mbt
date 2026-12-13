@@ -452,19 +452,10 @@ pub async fn Sessions::capture(
   let answer = self.run(session, wire => {
     session.provider.call(Get, "/session/\{wire}/moonlight/capture")
   })
-  guard answer is Object(c) &&
-    c.get("state") is Some(state) &&
-    c.get("image") is Some(String(image)) else {
+  guard @review.capture_parts(answer) is Some(parts) else {
     raise Failed(code="unknown error", reason="", message="no capture")
   }
-  let png = @base64.decode(image) catch {
-    _ => raise Failed(code="unknown error", reason="", message="not base64")
-  }
-  let digest = match c.get("digest") {
-    Some(String(d)) => d
-    _ => ""
-  }
-  (png, state, digest)
+  parts
 }
 
 ///|
@@ -541,16 +532,11 @@ pub async fn Sessions::targets(self : Sessions) -> Json {
 ///|
 /// Why no session can be opened for the target `key`, and what to connect.
 fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
-  let target = @review.target_of_key(key)
-  let family = match target {
-    Object(t) if t.get("deviceFamily") is Some(String(f)) =>
-      @review.target_label(key)
-      .split(" · ")
-      .last()
-      .map(f => f.to_owned())
-      .unwrap_or(f)
-    _ => key
-  }
+  let family = @review.target_label(key)
+    .split(" · ")
+    .last()
+    .map(f => f.to_owned())
+    .unwrap_or(key)
   let seen = runtimes
     .map(r => @review.host_label({ "runtime": r }))
     .filter(l => l != "")

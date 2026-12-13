@@ -248,6 +248,16 @@ extern "js" fn discover() -> @js.Promise[String] =
   #| () => fetch('/live/targets', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
 
 ///|
+/// Reads the targets and runtimes into the page.
+fn discovery(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
+  @cmd.perform(t => send(Lived(Discovered(t))), () => {
+    discover().wait() catch {
+      _ => ""
+    }
+  })
+}
+
+///|
 /// Forgets this tab's session, as one ended.
 extern "js" fn forget_session() -> Unit =
   #| () => sessionStorage.removeItem('moonlight-live')
@@ -322,11 +332,7 @@ fn live_update(
         with_live(next),
         @cmd.batch([
           call(l, "close", "{}", _ => Platform(l.platform), send),
-          @cmd.perform(t => send(Lived(Discovered(t))), () => {
-            discover().wait() catch {
-              _ => ""
-            }
-          }),
+          discovery(send),
         ]),
       )
     }
@@ -367,14 +373,7 @@ fn live_update(
       if s.page != Live {
         (s, @cmd.none)
       } else if l.id == "" {
-        (
-          s,
-          @cmd.perform(t => send(Lived(Discovered(t))), () => {
-            discover().wait() catch {
-              _ => ""
-            }
-          }),
-        )
+        (s, discovery(send))
       } else {
         (
           s,
@@ -584,7 +583,8 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       say,
       @h.button(
         class="start",
-        disabled=l.busy || chosen(l) is Some(false),
+        disabled=l.busy ||
+          (l.platform != "" && !(field(chosen(l), "available") is True)),
         on_click=send(Lived(Start)),
         "用通行密钥开始",
       ),
@@ -747,12 +747,12 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
-/// Whether the target chosen is available: `None` for no target.
-fn chosen(l : Live) -> Bool? {
-  guard l.platform != "" else { return None }
+/// The chosen target's row of `/live/targets`, `null` for none chosen or
+/// one no provider listed.
+fn chosen(l : Live) -> Json {
   match l.targets.search_by(t => words(field(t, "key")) == l.platform) {
-    Some(i) => Some(field(l.targets[i], "available") is True)
-    None => Some(false)
+    Some(i) if l.platform != "" => l.targets[i]
+    _ => Json::null()
   }
 }
 
@@ -780,10 +780,8 @@ fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       )
     }),
   ]
-  let remedy = match
-    l.targets.search_by(t => words(field(t, "key")) == l.platform) {
-    Some(i) if !(field(l.targets[i], "available") is True) =>
-      @h.p(class="remedy", words(field(l.targets[i], "remedy")))
+  let remedy = match field(chosen(l), "remedy") {
+    String(why) => @h.p(class="remedy", why)
     _ => @h.fragment([])
   }
   @h.div(class="platforms", [

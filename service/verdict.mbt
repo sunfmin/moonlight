@@ -334,18 +334,13 @@ pub async fn verdicts(db : String) -> @core.Answer {
       let asked = tx
         .query("SELECT id,subject,note,at FROM requests ORDER BY id", [])
         .map(r => {
+          let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
           let json : Json = {
             "id": r.int(0),
-            "subject": @json.parse(r.text(1)) catch {
-              _ => Json::null()
-            },
+            "subject": subject,
             "note": r.text(2),
             "at": r.text(3),
-            "superseded": @review.evidence_required(
-              @json.parse(r.text(1)) catch {
-                _ => Json::null()
-              },
-            ),
+            "superseded": @review.evidence_required(subject),
           }
           json
         })

@@ -28,10 +28,7 @@ fn assess(
   latest? : Json,
   revision~ : String,
 ) -> Provenance {
-  let observation = match state {
-    Object(s) => s.get("observation").unwrap_or(Json::null())
-    _ => Json::null()
-  }
+  let observation = @review.observation_of(state)
   let target = match observation {
     Object(o) => @review.target_key(o.get("target").unwrap_or(Json::null()))
     _ => ""
@@ -134,15 +131,14 @@ async fn ingest(
     return invalid("missing project or shots")
   }
   let paths = []
-  let batch : Array[Shot] = []
-  // The state each shot's capture was taken at, or `None` for a PNG.
-  let states : Array[(Json, String)?] = []
+  // Each shot, with the state and digest of its capture, `None` for a PNG.
+  let batch : Array[(Shot, (Json, String)?)] = []
   for spec in specs {
     guard spec.find("=") is Some(at) else {
       return invalid("expected Screen=file.png")
     }
     let screen = spec[:at].trim().to_owned()
-    guard screen != "" && !batch.iter().any(s => s.screen == screen) else {
+    guard screen != "" && !batch.iter().any(s => s.0.screen == screen) else {
       return invalid("empty or repeated screen name")
     }
     let path = @fs.realpath(spec[at + 1:]) catch {
@@ -155,7 +151,8 @@ async fn ingest(
     // A capture the profile's Capture answered, kept as the provider gave
     // it: its PNG with the state and observation it was drawn at.
     let (bytes, state) = if path.has_suffix(".json") {
-      match capture_of(bytes) {
+      let json = @json.parse(@utf8.decode(bytes)) catch { _ => Json::null() }
+      match @review.capture_parts(json) {
         Some((png, state, digest)) => (png, Some((state, digest)))
         None => return invalid("\{screen} is not a capture of the profile")
       }
@@ -165,8 +162,7 @@ async fn ingest(
     guard Shot::of(screen, bytes) is Some(shot) else {
       return invalid("invalid or oversized PNG for \{screen}")
     }
-    batch.push(shot)
-    states.push(state)
+    batch.push((shot, state))
   }
   let source = evidence(paths, repo) catch {
     _ =>
@@ -179,8 +175,9 @@ async fn ingest(
     let versions = save(
       tx,
       project,
-      batch.mapi((i, shot) => {
-        match states[i] {
+      batch.map(item => {
+        let (shot, state) = item
+        match state {
           Some((state, digest)) =>
             (shot, assess(shot, state, digest~, revision~))
           None =>
@@ -304,33 +301,11 @@ fn version(
 }
 
 ///|
-/// The PNG, the state and the digest of a profile Capture's JSON, or `None`
-/// when it is not one.
-fn capture_of(bytes : Bytes) -> (Bytes, Json, String)? {
-  let json = @json.parse(@utf8.decode(bytes)) catch { _ => return None }
-  guard json is Object(c) &&
-    c.get("state") is Some(Object(_) as state) &&
-    c.get("image") is Some(String(image)) else {
-    return None
-  }
-  let png = @base64.decode(image) catch { _ => return None }
-  let digest = match c.get("digest") {
-    Some(String(d)) => d
-    _ => ""
-  }
-  Some((png, state, digest))
-}
-
-///|
 /// The runtime a version's kept SceneState names, `null` when none: the
 /// same pixels from another runtime are another version.
 fn runtime_of(state : String) -> Json {
-  match (@json.parse(state) catch { _ => Json::null() }) {
-    Object(s) =>
-      match s.get("observation") {
-        Some(Object(o)) => o.get("runtime").unwrap_or(Json::null())
-        _ => Json::null()
-      }
+  match @review.observation_of(Json::string(state)) {
+    Object(o) => o.get("runtime").unwrap_or(Json::null())
     _ => Json::null()
   }
 }
