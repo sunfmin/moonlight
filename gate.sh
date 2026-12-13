@@ -27,6 +27,9 @@ ruby tests/release.rb
 # build after it then reuses cmd/main's, one release build per gate.
 packaging/release.sh dry _build/packaged
 npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
+# The headless Chromium playwright-core pins, under ~/Library/Caches/ms-playwright:
+# downloaded once on a host that lacks it, never a browser of the system's.
+node node_modules/playwright-core/cli.js install --no-progress chromium-headless-shell
 node tests/browser.mjs _build/packaged/moonlight
 node tests/sources.mjs _build/packaged/moonlight
 # The landing runs outside the worker guard, like the real tracker contract.

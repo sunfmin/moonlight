@@ -15,4 +15,4 @@ Open the printed loopback URL. To review from another device, follow `moonlight 
 
 ## Develop
 
-`scripts/moon-path` selects the compiler. Run `packaging/release.sh dry _build/packaged` on Apple Silicon for a standalone development executable. The release script installs pinned Warren locally and embeds the browser assets. Run `./gate.sh` with Node 22.13 or later, npm and Google Chrome for the packaged browser checks. Test pictures use synthetic data.
+`scripts/moon-path` selects the compiler. Run `packaging/release.sh dry _build/packaged` on Apple Silicon for a standalone development executable. The release script installs pinned Warren locally and embeds the browser assets. Run `./gate.sh` with Node 22.13 or later, and npm for the packaged browser checks, which install the Chromium Playwright pins. Test pictures use synthetic data.
