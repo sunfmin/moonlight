@@ -33,18 +33,16 @@ fn live_routes(
     guard req.headers.get("x-moonlight") == Some("owner") else {
       return res.send_void(status=403)
     }
-    guard sign_ins.issue(db) is Some(nonce) else {
-      return res.send_json({ "error": "请先登记主人" }, status=409)
-    }
-    res.send_json(nonce, headers={ "Cache-Control": "no-store" })
+    render(res, sign_ins.issue(db))
   })
   ctx.post("/owner/session", (req, res) => {
     guard req.headers.get("x-moonlight") == Some("owner") else {
       return res.send_void(status=403)
     }
     let body = req.body.json() catch { _ => return res.send_void(status=400) }
-    guard sign_ins.redeem(db, body) is Some(cookie) else {
-      return res.send_void(status=409)
+    let cookie = match sign_ins.redeem(db, body) {
+      Ok(cookie) => cookie
+      Err(refusal) => return render(res, refusal)
     }
     res.send_json({ "signed_in": true }, headers={
       "Set-Cookie": "moonlight_owner=\{cookie}; HttpOnly; SameSite=Strict; Path=/",
@@ -172,9 +170,14 @@ fn live_routes(
     let (png, state, digest) = sessions.capture(session) catch {
       error => return failed(res, error)
     }
-    owner_reply(
-      res,
-      @service.capture(db, project, screen, png, state, digest~, latest~),
+    let capture : @core.Request = Capture(
+      project~,
+      screen~,
+      png~,
+      state=state.stringify(),
+      digest~,
+      latest=latest.stringify(),
     )
+    render(res, @service.handle(capture, db~))
   })
 }

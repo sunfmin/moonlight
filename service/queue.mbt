@@ -49,39 +49,38 @@ fn enqueue(tx : @db.Tx, id : Int32, attempt : Int32) -> EditResult raise {
 }
 
 ///|
-pub async fn bind(
+async fn bind(
+  store : @db.Store,
   db : String,
   project : String,
   checkout : String?,
 ) -> @core.Answer {
   if checkout is Some(name) && !valid_name(name) {
-    return @core.Answer::usage("expected a checkout name")
+    raise Declined("expected a checkout name")
   }
-  with_store(db, store => {
-    let lock = store_lock(db)
-    defer lock.close()
-    let (_, changed) = store.write(dry_run=false, tx => {
-      let mode = if checkout is None { "off" } else { "manual" }
-      let old = tx
-        .query("SELECT mode FROM sources WHERE project=?", [Text(project)])
-        .last()
-        .map(r => Json::string(r.text(0)))
-      tx.execute(
-        "INSERT INTO sources(project,mode) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET mode=excluded.mode",
-        [Text(project), Text(mode)],
-      )
-      tx.change(kind="mode", id=project, from=old, to=Some(Json::string(mode)))
-      route(
-        tx,
-        project,
-        checkout.unwrap_or(""),
-        if checkout is None {
-          "已关闭自动投递，请用 moonlight bind 恢复"
-        } else {
-          ""
-        },
-      )
-    })
-    receipt(changed)
+  let lock = store_lock(db)
+  defer lock.close()
+  let (_, changed) = store.write(dry_run=false, tx => {
+    let mode = if checkout is None { "off" } else { "manual" }
+    let old = tx
+      .query("SELECT mode FROM sources WHERE project=?", [Text(project)])
+      .last()
+      .map(r => Json::string(r.text(0)))
+    tx.execute(
+      "INSERT INTO sources(project,mode) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET mode=excluded.mode",
+      [Text(project), Text(mode)],
+    )
+    tx.change(kind="mode", id=project, from=old, to=Some(Json::string(mode)))
+    route(
+      tx,
+      project,
+      checkout.unwrap_or(""),
+      if checkout is None {
+        "已关闭自动投递，请用 moonlight bind 恢复"
+      } else {
+        ""
+      },
+    )
   })
+  receipt(changed)
 }

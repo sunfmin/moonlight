@@ -23,6 +23,57 @@ pub impl ToJson for Request with fn to_json(self) {
     Doctor => { "command": "doctor" }
     Changes(since~) => { "command": "changes", "since": optional_json(since) }
     Db(Export) => { "command": "db", "verb": "export" }
+    Bind(project~, checkout~) =>
+      {
+        "command": "bind",
+        "project": project,
+        "checkout": optional_json(checkout),
+      }
+    Annotation(id~, png~) => { "command": "annotation", "id": id, "png": png }
+    Verdicts => { "command": "verdicts" }
+    RequestReview(version~, project~, flow~, note~) =>
+      {
+        "command": "request_review",
+        "version": optional_json(version),
+        "project": project,
+        "flow": flow,
+        "note": note,
+      }
+    Review(edit~) => { "command": "review", "edit": edit }
+    Flows => { "command": "flows" }
+    Owner => { "command": "owner" }
+    Enroll(registration~) =>
+      { "command": "enroll", "registration": registration }
+    Propose(proposal~) => { "command": "propose", "proposal": proposal }
+    Decide(verdict~) => { "command": "decide", "verdict": verdict }
+    Image(digest~) => { "command": "image", "digest": digest }
+    SignInChallenge(nonce~) =>
+      { "command": "sign_in_challenge", "nonce": nonce }
+    SignIn(nonce~, assertion~) =>
+      { "command": "sign_in", "nonce": nonce, "assertion": assertion }
+    Capture(project~, screen~, png~, state~, digest~, latest~) =>
+      {
+        "command": "capture",
+        "project": project,
+        "screen": screen,
+        "png": ToJson::to_json(png),
+        "state": state,
+        "digest": digest,
+        "latest": latest,
+      }
+  }
+}
+
+///|
+/// The string field `key` of a request, or an error naming it.
+fn text(
+  object : Map[String, Json],
+  key : String,
+  path : @json.JsonPath,
+) -> String raise @json.JsonDecodeError {
+  match object.get(key) {
+    Some(String(value)) => value
+    _ => raise path.error("a request's `\{key}` is a string")
   }
 }
 
@@ -56,6 +107,43 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     "doctor" => Doctor
     "changes" => Changes(since=optional_from(object.get("since"), path))
     "db" if object.get("verb") is Some(String("export")) => Db(Export)
+    "bind" =>
+      Bind(
+        project=text(object, "project", path),
+        checkout=optional_from(object.get("checkout"), path),
+      )
+    "annotation" =>
+      Annotation(id=text(object, "id", path), png=text(object, "png", path))
+    "verdicts" => Verdicts
+    "request_review" =>
+      RequestReview(
+        version=optional_from(object.get("version"), path),
+        project=text(object, "project", path),
+        flow=text(object, "flow", path),
+        note=text(object, "note", path),
+      )
+    "review" => Review(edit=text(object, "edit", path))
+    "flows" => Flows
+    "owner" => Owner
+    "enroll" => Enroll(registration=text(object, "registration", path))
+    "propose" => Propose(proposal=text(object, "proposal", path))
+    "decide" => Decide(verdict=text(object, "verdict", path))
+    "image" => Image(digest=text(object, "digest", path))
+    "sign_in_challenge" => SignInChallenge(nonce=text(object, "nonce", path))
+    "sign_in" =>
+      SignIn(
+        nonce=text(object, "nonce", path),
+        assertion=text(object, "assertion", path),
+      )
+    "capture" if object.get("png") is Some(png) =>
+      Capture(
+        project=text(object, "project", path),
+        screen=text(object, "screen", path),
+        png=@json.from_json(png, path~),
+        state=text(object, "state", path),
+        digest=text(object, "digest", path),
+        latest=text(object, "latest", path),
+      )
     _ => raise path.error("no command `\{command}`")
   }
 }
@@ -121,6 +209,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         "cursor": ToJson::to_json(cursor),
       }
     Receipt(body~) => parsed(body)
+    Image(png~) => { "png": ToJson::to_json(png) }
     Exported(store~) => parsed(store)
     Refused(error~, faults~) =>
       { "error": ToJson::to_json(error), "faults": ToJson::to_json(faults) }
@@ -135,6 +224,8 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
   }
   if object.get("findings") is Some(findings) {
     Doctor(findings=@json.from_json(findings, path~))
+  } else if object.get("png") is Some(png) && object.length() == 1 {
+    Image(png=@json.from_json(png, path~))
   } else if object.get("changes") is Some(Array(changes)) &&
     object.get("cursor") is Some(String(cursor)) {
     Changes(

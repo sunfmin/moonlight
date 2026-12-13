@@ -373,27 +373,13 @@ async fn main {
             scenario=value(args, "scenario"),
             variant=value(args, "variant"),
           )
-        Bind | Unbind =>
-          return finish(
-            @service.bind(
-              db,
-              value(args, "project"),
-              if command is Bind {
-                Some(value(args, "checkout"))
-              } else {
-                None
-              },
-            ),
+        Bind =>
+          Bind(
+            project=value(args, "project"),
+            checkout=Some(value(args, "checkout")),
           )
-        Annotation =>
-          return finish(
-            @service.annotation(
-              db,
-              value(args, "id"),
-              value(args, "store"),
-              value(args, "png"),
-            ),
-          )
+        Unbind => Bind(project=value(args, "project"), checkout=None)
+        Annotation => Annotation(id=value(args, "id"), png=value(args, "png"))
         Feedback => Feedback
         Handle =>
           Handle(
@@ -407,22 +393,23 @@ async fn main {
             value(args, "port"),
             args.values.get("provider").unwrap_or([]),
           )
-        Verdicts => return finish(@service.verdicts(db))
+        Verdicts => Verdicts
         Request => {
-          let subject : Json = if value(args, "version") is "" {
-            { "project": value(args, "project"), "flow": value(args, "flow") }
+          let version : Int32? = if value(args, "version") is "" {
+            None
           } else {
-            let id : Int32 = @json.from_json(
-              @json.parse(value(args, "version")),
-            ) catch {
-              _ => return finish(@core.Answer::usage("--version takes an ID"))
-            }
-            { "version": id }
+            Some(
+              @json.from_json(@json.parse(value(args, "version"))) catch {
+                _ => return finish(@core.Answer::usage("--version takes an ID"))
+              },
+            )
           }
-          if subject is Object(o) {
-            o["note"] = Json::string(value(args, "note"))
-          }
-          return finish(@service.request(db, subject))
+          RequestReview(
+            version~,
+            project=value(args, "project"),
+            flow=value(args, "flow"),
+            note=value(args, "note"),
+          )
         }
         Doctor => Doctor
         Changes => Changes(since=args.values.get("since").bind(a => a.last()))

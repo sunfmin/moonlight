@@ -13,57 +13,38 @@ pub fn SignIns::new() -> SignIns {
 }
 
 ///|
-/// What the owner signs to sign in: a one-time `nonce` this server issued.
-fn sign_in_statement(nonce : String) -> String {
-  let json : Json = { "moonlight": "sign-in/1", "nonce": nonce }
-  json.stringify()
-}
-
-///|
 /// A new nonce, good once, and what the enrolled passkey signs over it: the
-/// statement, its challenge and the credential to ask for. `None` before an
-/// owner is enrolled.
-pub async fn SignIns::issue(self : SignIns, db : String) -> Json? {
-  let credential = try {
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
-    store.read(tx => owner(tx))
-  } catch {
-    _ => return None
-  }
-  guard credential is Object(o) && o.get("credential") is Some(credential) else {
-    return None
-  }
+/// statement, its challenge and the credential to ask for; a refusal before
+/// an owner is enrolled.
+pub async fn SignIns::issue(self : SignIns, db : String) -> @core.Answer {
   let nonce = @live.token()
-  self.nonces[nonce] = true
-  let statement = sign_in_statement(nonce)
-  Some({
-    "nonce": nonce,
-    "statement": statement,
-    "challenge": challenge(statement),
-    "credential": credential,
-  })
+  let answer = handle(SignInChallenge(nonce~), db~)
+  if answer is Receipt(..) {
+    self.nonces[nonce] = true
+  }
+  answer
 }
 
 ///|
 /// Redeems the nonce `json` names, once, whatever the outcome: the cookie of
 /// a new sign-in when `json` is the enrolled passkey's assertion over it,
-/// else `None`.
+/// else the refusal saying why.
 pub async fn SignIns::redeem(
   self : SignIns,
   db : String,
   json : Json,
-) -> String? {
+) -> Result[String, @core.Answer] {
   guard json is Object(o) &&
     o.get("nonce") is Some(String(nonce)) &&
     self.nonces.contains(nonce) else {
-    return None
+    return Err(@core.Answer::usage("登录已失效，请重新登录"))
   }
   self.nonces.remove(nonce)
-  guard attests(db, sign_in_statement(nonce), json) else { return None }
+  let answer = handle(SignIn(nonce~, assertion=json.stringify()), db~)
+  guard answer is Receipt(..) else { return Err(answer) }
   let cookie = @live.token()
   self.cookies[cookie] = true
-  Some(cookie)
+  Ok(cookie)
 }
 
 ///|
@@ -88,22 +69,30 @@ pub fn SignIns::admits(
 }
 
 ///|
-/// Whether `json` is the enrolled owner's assertion over `statement`: the
-/// same ceremony and signature a verdict needs.
-async fn attests(db : String, statement : String, json : Json) -> Bool {
-  try {
-    let assertion = Assertion::from_json(json)
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
-    let keys = store.read(tx => {
-      tx
-      .query("SELECT key FROM owners WHERE credential=?", [
-        Text(assertion.credential),
-      ])
-      .map(row => row.blob(0))
-    })
-    keys is [key] && assertion.verifies(key, statement)
-  } catch {
-    _ => false
-  }
+/// What the owner signs to sign in: a one-time `nonce` the server issued.
+fn sign_in_statement(nonce : String) -> String {
+  let json : Json = { "moonlight": "sign-in/1", "nonce": nonce }
+  json.stringify()
+}
+
+///|
+/// What the owner signs to sign in with `nonce`, one the server issued.
+fn sign_in_challenge(store : @db.Store, nonce : String) -> @core.Answer raise {
+  reading(store, tx => {
+    to_sign(tx, sign_in_statement(nonce), { "nonce": Json::string(nonce) })
+  })
+}
+
+///|
+/// Signs the owner in when `json` is the enrolled owner's assertion over the
+/// sign-in statement of `nonce`: the same ceremony and signature a verdict
+/// needs. Only `SignIns::redeem` holds the nonces it may be.
+async fn sign_in(
+  store : @db.Store,
+  nonce : String,
+  json : Json,
+) -> @core.Answer {
+  let assertion = Assertion::from_json(json)
+  assertion.check(owner_key(store, assertion), sign_in_statement(nonce))
+  receipt(true)
 }
