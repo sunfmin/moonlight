@@ -133,7 +133,7 @@ async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
     let provider = @live.Provider::new("http://\{upstream.local_addr()}")
-    serve(db, { "/index.html": b"Moonlight" }, provider~, app => {
+    serve(db, { "/index.html": b"Moonlight" }, providers=[provider], app => {
       let listener = @moonback.listen(host="127.0.0.1", port=0)
       @async.with_task_group(group => {
         group.spawn_bg(no_wait=true, () => stub.serve(upstream))

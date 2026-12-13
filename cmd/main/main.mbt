@@ -143,8 +143,9 @@ impl @help.Command for Command with fn help(self) {
           ),
           @help.Arg::option(
             "provider",
-            default="",
-            help="A loopback scene provider of the Moonlight Protocol, such as `http://127.0.0.1:4723`.",
+            repeatable=true,
+            value_name="URL",
+            help="A loopback scene provider of the Moonlight Protocol, such as `http://127.0.0.1:4723`. Repeat for each host, such as the Mac's and an iPhone's: a session for a target opens on the one whose device runtime serves it.",
           ),
         ],
       )
@@ -393,7 +394,11 @@ async fn main {
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
         Serve =>
-          return serve_command(db, value(args, "port"), value(args, "provider"))
+          return serve_command(
+            db,
+            value(args, "port"),
+            args.values.get("provider").unwrap_or([]),
+          )
         Verdicts => return finish(@service.verdicts(db))
         Request => {
           let subject : Json = if value(args, "version") is "" {

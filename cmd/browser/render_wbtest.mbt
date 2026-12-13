@@ -14,9 +14,21 @@ let current : @review.Version = {
   scenario: "",
   variant: "",
   source: "",
-  target: "",
-  eligibility: "unknown-provenance",
-  observation: Json::null(),
+  target: "ios/iphone",
+  eligibility: "",
+  observation: {
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+    "runtime": {
+      "platform": "ios",
+      "deviceFamily": "iphone",
+      "environment": "device",
+      "osVersion": "26.2",
+    },
+    "textCategory": "large",
+    "bounds": { "x": 0, "y": 0, "width": 390, "height": 844 },
+    "scale": 3,
+    "limitations": [],
+  },
   annotations: [],
 }
 
@@ -78,6 +90,85 @@ test "comparison brings the previous revision back beside the current image" {
   assert_false(html(studio).contains("/image/old"))
   let pair = html({ ..studio, compare: true, })
   assert_true(pair.contains("/image/old") && pair.contains("/image/new"))
+}
+
+///|
+test "a version shows its target and actual host, and one of another host or none is labelled history and cannot be approved" {
+  let studio = { ..gallery, focus: Some(current.id), }
+  let page = html(studio)
+  assert_true(
+    page.contains(
+      "目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机 · 3× · 文字 large",
+    ),
+    msg=page,
+  )
+  assert_false(page.contains("不可用于认可"))
+  // The old Mac rendering of the same screen, scenario and variant, kept
+  // before targets: history, its approval closed, never on the wall.
+  let mac : @review.Version = {
+    ..current,
+    id: 3,
+    digest: "mac",
+    revision: 1,
+    submission: 0,
+    target: "",
+    eligibility: "unknown-provenance",
+    observation: Json::null(),
+  }
+  let legacy = html({
+    ..gallery,
+    versions: [..gallery.versions, mac],
+    focus: Some(3),
+  })
+  assert_true(
+    legacy.contains(
+      "不可用于认可：没有平台来源（旧图或旧版提供方），只作历史",
+    ),
+    msg=legacy,
+  )
+  assert_true(
+    legacy.contains(
+      "aria-label=\"认可\" title=\"认可\" class=\"tool approve\" disabled",
+    ),
+  )
+  // A capture that names the iPhone but was drawn in an iOS app on a Mac.
+  let compatible : @review.Version = {
+    ..current,
+    id: 4,
+    digest: "compat",
+    revision: 3,
+    eligibility: "target-mismatch",
+    observation: {
+      "target": { "platform": "ios", "deviceFamily": "iphone" },
+      "runtime": {
+        "platform": "ios",
+        "deviceFamily": "mac",
+        "environment": "compatibility",
+        "osVersion": "26.2",
+      },
+      "scale": 2,
+    },
+  }
+  let wall = html({
+    ..gallery,
+    versions: [compatible, ..gallery.versions, mac],
+  })
+  assert_true(
+    wall.contains("/image/new") && !wall.contains("/image/compat"),
+    msg=wall,
+  )
+  // Side by side with the iPhone's version, each says where it was drawn.
+  let pair = html({
+    ..gallery,
+    versions: [compatible, ..gallery.versions, mac],
+    focus: Some(2),
+    compare: true,
+    against: 4,
+  })
+  assert_true(pair.contains("/image/compat") && pair.contains("/image/new"))
+  assert_true(pair.contains("v3 · iOS · iPhone · 不可认可"), msg=pair)
+  assert_true(pair.contains("Mac 兼容模式（不是该平台的宿主）"))
+  assert_true(pair.contains("v1 · 旧图"))
 }
 
 ///|

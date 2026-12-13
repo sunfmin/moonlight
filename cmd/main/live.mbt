@@ -27,7 +27,7 @@ async fn failed(res : @moonback.Responder, error : @live.Failed) -> Unit {
 }
 
 ///|
-/// The live routes, on the one loopback provider `serve --provider` names.
+/// The live routes, on the loopback providers `serve --provider` names.
 /// Each forwards one command of the profile for one session, and only for
 /// the holder of that session's token; an owner's session also needs the
 /// owner's signed-in browser. No route forwards a URL or a command a caller
@@ -84,6 +84,10 @@ fn live_routes(
       "Cache-Control": "no-store",
     })
   })
+  // The targets a session can be opened for, and the runtimes behind them.
+  ctx.get("/live/targets", (_, res) => {
+    res.send_json(sessions.targets(), headers={ "Cache-Control": "no-store" })
+  })
   // The owner chooses among every session; an agent knows only its own.
   ctx.get("/live", (req, res) => {
     guard owners.signed_in(req) else { return res.send_void(status=403) }
@@ -94,13 +98,22 @@ fn live_routes(
       return res.send_void(status=403)
     }
     let role : @live.Role = if owners.signed_in(req) { Owner } else { Agent }
-    let session = sessions.open(role) catch {
+    // The target the session is bound to, `{"platform", "deviceFamily"}`,
+    // or none (ADR 0007).
+    let body = req.body.json() catch { _ => Json::null() }
+    let target = match body {
+      Object(o) => o.get("target").unwrap_or(Json::null())
+      _ => Json::null()
+    }
+    let session = sessions.open(role, target~) catch {
       error => return failed(res, error)
     }
     res.send_json(
       {
         "id": session.id,
         "token": session.token,
+        "target": session.target,
+        "runtime": session.runtime,
         "role": if role == Owner {
           "owner"
         } else {
@@ -186,9 +199,13 @@ fn live_routes(
       o.get("screen") is Some(String(screen)) else {
       return res.send_void(status=400)
     }
-    let (png, state) = sessions.frame(session) catch {
+    let latest = session.latest
+    let (png, state, digest) = sessions.capture(session) catch {
       error => return failed(res, error)
     }
-    owner_reply(res, @service.capture(db, project, screen, png, state))
+    owner_reply(
+      res,
+      @service.capture(db, project, screen, png, state, digest~, latest~),
+    )
   })
 }
