@@ -1,0 +1,29 @@
+{
+  "tip": "d36121944304a047f34096ea06e14bd706768226",
+  "from": "228d8bc56f423f668be030056d0f6e6d6e20f804",
+  "pool": 448,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "live/live.mbt:568:10: replace placed(controls_of(after)) == was with true in Sessions::scroll [m-854c77022a0edd52]",
+        "outcome": "survived"
+      },
+      {
+        "name": "service/verdict.mbt:286:13: replace true with false in request [m-3937d48fd0119a0d]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/owner.mbt:65:27: replace && with || in ceremony [m-cd51a3c20c2a4a9f]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "service/flows.mbt:45:30: replace <= with > in flow_now [m-378e89dc40bb422c]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/verdicts.mbt:131:13: replace note == \"\" with false in verdict_note [m-f941f381e5243d79]",
+        "outcome": "survived"
+      }
+    ]
+  }
+}

@@ -1,10 +1,34 @@
 ///|
+/// What the stub provider received of each session, and what a test sets it
+/// to do: `stale`, that session's next screenshot shows the frame before the
+/// one it is taken during.
+priv struct Stub {
+  clicks : Map[String, Int32]
+  scrolls : Map[String, Int32]
+  stale : Map[String, Bool]
+}
+
+///|
+/// The frame the stub shows now, and the one a stale screenshot shows.
+let png : Bytes = @base64.decode(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
+) catch {
+  _ => panic()
+}
+
+///|
+let stale_png : Bytes = @base64.decode(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
+) catch {
+  _ => panic()
+}
+
+///|
 /// A provider of the profile reduced to what these tests read: each session
-/// one scene with one button, and the clicks each session received.
-async fn stub_provider(clicks : Map[String, Int32]) -> @moonback.App {
-  let png = @base64.decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC",
-  )
+/// one scene with one button over a scrollable list.
+async fn stub_provider(stub : Stub) -> @moonback.App {
+  let { clicks, scrolls, stale, } = stub
+  let advanced : Map[String, Int32] = Map([])
   let mut next = 0
   let value = (json : Json) => {
     let wrapped : Json = { "value": json }
@@ -29,7 +53,7 @@ async fn stub_provider(clicks : Map[String, Int32]) -> @moonback.App {
         },
         "generation": 1,
         "revision": clicks.get(id).unwrap_or(0),
-        "frame": clicks.get(id).unwrap_or(0) + 1,
+        "frame": clicks.get(id).unwrap_or(0) + advanced.get(id).unwrap_or(0) + 1,
       }
       json
     }
@@ -50,12 +74,40 @@ async fn stub_provider(clicks : Map[String, Int32]) -> @moonback.App {
               "traits": ["button"],
               "rect": { "x": 0, "y": 0, "width": 1, "height": 1 },
             },
+            {
+              "element": "\{id}.e1",
+              "semanticId": "list",
+              "role": "list",
+              "label": "List",
+              "traits": ["scrollable"],
+              "rect": {
+                "x": 0,
+                "y": 2 - scrolls.get(id).unwrap_or(0),
+                "width": 4,
+                "height": 4,
+              },
+            },
           ],
         }),
       )
     })
-    ctx.get("/session/:id/screenshot", (_, res) => {
-      res.send_json(value(Json::string(@base64.encode(png))))
+    // A stale screenshot is of the frame before: one arrived while it was
+    // taken.
+    ctx.get("/session/:id/screenshot", (req, res) => {
+      let id = req.params["id"].to_owned()
+      let shown = if stale.get(id).unwrap_or(false) {
+        stale[id] = false
+        advanced[id] = advanced.get(id).unwrap_or(0) + 1
+        stale_png
+      } else {
+        png
+      }
+      res.send_json(value(Json::string(@base64.encode(shown))))
+    })
+    ctx.post("/session/:id/actions", (req, res) => {
+      let id = req.params["id"].to_owned()
+      scrolls[id] = scrolls.get(id).unwrap_or(0) + 1
+      res.send_json(value(Json::null()))
     })
     ctx.post("/session/:id/element/:element/click", (req, res) => {
       let id = req.params["id"].to_owned()
@@ -74,12 +126,10 @@ async fn stub_provider(clicks : Map[String, Int32]) -> @moonback.App {
 
 ///|
 /// Moonlight serving live sessions on the stub provider, for `body` to call.
-async fn with_live(
-  body : async (String, String, Map[String, Int32]) -> Unit,
-) -> Unit {
+async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
   with_store(db => {
-    let clicks : Map[String, Int32] = Map([])
-    let stub = stub_provider(clicks)
+    let received = { clicks: Map([]), scrolls: Map([]), stale: Map([]), }
+    let stub = stub_provider(received)
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
     let provider = @live.Provider::new("http://\{upstream.local_addr()}")
@@ -88,7 +138,7 @@ async fn with_live(
       @async.with_task_group(group => {
         group.spawn_bg(no_wait=true, () => stub.serve(upstream))
         group.spawn_bg(no_wait=true, () => app.serve(listener))
-        body("http://\{listener.local_addr()}", db, clicks)
+        body("http://\{listener.local_addr()}", db, received)
       })
     })
   })
@@ -126,7 +176,7 @@ async fn open_live(url : String) -> (String, String) {
 
 ///|
 async test "an action reaches only the scene of the session whose token sent it" {
-  with_live((url, _, clicks) => {
+  with_live((url, _, stub) => {
     let (a, ta) = open_live(url)
     let (b, tb) = open_live(url)
     assert_true(a != b && ta != tb)
@@ -143,7 +193,7 @@ async test "an action reaches only the scene of the session whose token sent it"
     let (peek, _) = live_call(url, tb, "/live/\{a}/state")
     let (blank, _) = live_call(url, "", "/live/\{b}/state")
     assert_eq((foreign, peek, blank), (404, 404, 404))
-    assert_eq(clicks, { "s1": 1, "s2": 0 })
+    assert_eq(stub.clicks, { "s1": 1, "s2": 0 })
     // Only the owner, signed in, lists the sessions.
     let (listed, _) = live_call(url, ta, "/live")
     assert_eq(listed, 403)
@@ -180,5 +230,35 @@ async test "a frame is shown and forgotten until a capture keeps it as a version
       fail("provenance")
     }
     assert_eq(provenance.get("session"), Some("s1"))
+  })
+}
+
+///|
+async test "a frame that arrives during a screenshot is taken again" {
+  with_live((url, _, stub) => {
+    let (a, token) = open_live(url)
+    stub.stale["s1"] = true
+    let (res, body) = @http.get(url + "/live/\{a}/frame", headers={
+      "X-Moonlight-Live": token,
+    })
+    assert_eq(res.code, 200)
+    assert_eq(body.binary(), png)
+  })
+}
+
+///|
+async test "a scroll names its container as changed only when what it shows moved" {
+  with_live((url, _, _) => {
+    let (a, token) = open_live(url)
+    let (code, record) = live_call(url, token, "/live/\{a}/act", body={
+      "kind": "scroll",
+      "semanticId": "list",
+      "dy": 1,
+    })
+    assert_eq(code, 200, msg=record.stringify())
+    guard record is Object(r) && r.get("outcome") is Some(Object(outcome)) else {
+      fail(record.stringify())
+    }
+    assert_eq(outcome.get("changed"), Some(["list"]))
   })
 }
