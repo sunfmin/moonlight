@@ -16,7 +16,30 @@ await main(import.meta,async t=>{
   await rendered(t)
   await t.start()
   publish(await owner(t))
+  await paced(t)
 })
+
+// On a slow host the page keeps one read of each kind in flight: its next
+// poll waits for the last one's answers. A poll on a fixed beat piled
+// reads up on a server slower than the beat until each outlived its
+// timeout, and the page never saw a verdict made meanwhile.
+async function paced(t) {
+  const page=await t.browser.newPage()
+  const flight={},most={}
+  await page.route(u=>['/verdicts','/library'].includes(u.pathname),async route=>{
+    const path=new URL(route.request().url()).pathname
+    flight[path]=(flight[path]??0)+1
+    most[path]=Math.max(most[path]??0,flight[path])
+    await new Promise(r=>setTimeout(r,1500))
+    flight[path]--
+    await route.continue().catch(()=>{})
+  })
+  await page.goto(t.url)
+  await page.waitForTimeout(6000)
+  await page.close()
+  assert.deepEqual(most,{'/library':1,'/verdicts':1})
+  console.log('Owner poll paced to a slow server passed')
+}
 
 async function passkey(page) {
   const cdp=await page.context().newCDPSession(page)
@@ -46,8 +69,8 @@ function ledger(t) {
   return script
 }
 
-// Gives the submissions made here the fixed times the others have, and
-// shows them, so the pictures stay the same run to run.
+// Gives the submissions, verdicts and requests made here the fixed times
+// the others have, and shows them, so the pictures stay the same run to run.
 async function steady(t,page,ready) {
   pinTimes(t)
   await page.reload()
@@ -88,6 +111,7 @@ async function owner(t) {
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
   assert.equal(first.verdicts.length,1)
   assert.deepEqual([first.verdicts[0].verified,first.verdicts[0].current,first.verdicts[0].subject.screen],[true,true,'Lake'])
+  await steady(t,page,'.verdict.approved')
   await capture('studio','approved')
 
   // A forged, foreign or unsigned request records nothing. (An agent's own

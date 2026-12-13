@@ -150,9 +150,19 @@ export async function reviewed(t) {
 }
 
 // Gives every submission a fixed time, an hour apart by id from 08:00 on
-// 2026-01-15, so the pictures stay the same run to run.
+// 2026-01-15, and every verdict and request one a minute apart from 16:00
+// in the order they were made, so the pictures stay the same run to run.
+// A verdict's time is only shown and set against its subject's requests
+// (review's `standing`): kept in order and before any made after, the
+// times decide nothing a reload of the real ones would not.
 export function pinTimes(t) {
-  sql(t,"UPDATE submissions SET submitted=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 08:00:00',id||' hours')")
+  const made=`WITH made AS (SELECT kind,id,ROW_NUMBER() OVER (ORDER BY at,kind,id) n
+    FROM (SELECT 'request' kind,id,at FROM requests UNION ALL SELECT 'verdict',id,at FROM verdicts))`
+  const at=kind=>`strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 16:00:00',
+    (SELECT n FROM made WHERE kind='${kind}' AND made.id=${kind}s.id)||' minutes')`
+  sql(t,`UPDATE submissions SET submitted=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 08:00:00',id||' hours');
+    ${made} UPDATE verdicts SET at=${at('verdict')};
+    ${made} UPDATE requests SET at=${at('request')};`)
 }
 
 // The reviewed library with the receipt history render.mjs pictures: two
@@ -225,9 +235,11 @@ export function provenance(t,version) {
   } finally {db.close()}
 }
 
-// Runs `query`, with `params` when it is one statement, on the stage's store.
+// Runs `query`, with `params` when it is one statement, on the stage's store,
+// waiting while a running server holds its write lock (else "database is
+// locked", seen 1 in 40 runs of owner.mjs).
 function sql(t,query,...params) {
-  const db=new DatabaseSync(t.env.MOONLIGHT_DB)
+  const db=new DatabaseSync(t.env.MOONLIGHT_DB,{timeout:10000})
   try {
     if(params.length)db.prepare(query).run(...params)
     else db.exec(query)
