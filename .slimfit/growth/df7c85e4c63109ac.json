@@ -1,0 +1,10 @@
+{
+  "tree": "f4ee565fd160cf69b37db1e8469ac2a329d0ae9a+d1fba762150c532c",
+  "lines": 81,
+  "serves": "moonlight#14",
+  "considered": "Reusing review.standing on the server (dropped: it compared JSON and needed verified verdicts the browser had); keeping flow_now's tuple behind a struct (done as Ledger); deleting review.Verdict, Request, verdicts_of and standing, now unused (deleted); the browser's /verdicts read, replaced by /owner",
+  "reviewer": "codex:01a26f83-9a26-7922-a57e-7c40d26331f5:default",
+  "author": "claude-code:759130cf-b752-5f42-abe6-852ae4dae7d0:opus",
+  "cut": "In cmd/browser/verdicts.mbt and cmd/browser/main.mbt, use one path-parameterized fetch for /owner and /flows, which share timeout and response handling. In service/flows.mbt and service/subject.mbt, let the listing pass its already-read Definition into Ledger::read and reuse one Flow subject for the ledger check and standing lookup. This removes the fallback reread while keeping readable flows listed with the same refusal reason. In service/library.mbt and service/subject.mbt, put the current-evidence columns in the same order in both queries and let Current::ranked decode that row prefix, removing the duplicate field extraction and argument wiring.",
+  "answer": "Made all three cuts: one read(path) extern for /owner and /flows; the flows listing reads its definition once and passes it to Ledger::read with one Flow subject; both queries begin id,digest,source,provenance,eligibility and Current::ranked decodes that prefix. Net source growth fell from +173 to +138; tests green."
+}
