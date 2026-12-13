@@ -9,3 +9,8 @@
 - A **source** is the local Git repository that produced a project’s images. Its name can differ from the display name.
 - A **binding** assigns a project's new annotations to a local Factorium checkout.
 - A **receipt** links one delivered annotation to the review issue it created or joined.
+- A **live session** is one browser's connection to a provider's scene. The owner's session and each agent's are separate.
+- A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
+- A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
+- A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
+- A verdict is **stale** once the version or flow it covers is no longer current.
