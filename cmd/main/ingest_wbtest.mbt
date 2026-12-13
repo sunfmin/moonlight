@@ -237,3 +237,65 @@ async test "invalid batches refuse the offending shot without publishing earlier
     assert_eq(changes.length(), 0)
   })
 }
+
+///|
+async test "an unbound project's --repo records its root for flows and registers no checkout" {
+  let tmp = @fs.tmpdir(prefix="moonlight-unbound-")
+  defer @fs.remove(tmp, recursive=true)
+  let dir = @fs.realpath(tmp)
+  let db = dir + "/review.db"
+  @fs.mkdir(dir + "/fixture")
+  @fs.mkdir(dir + "/fixture/.git")
+  @fs.write_binary(dir + "/fixture/lake.png", lake_png())
+  @fs.write_text(
+    dir + "/git",
+    (
+      #|#!/bin/sh
+      #|case "$3" in
+      #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
+      #|  remote) echo "$2" ;;
+      #|  for-each-ref) echo 'refs/heads/main ' ;;
+      #|  *) exit 1 ;;
+      #|esac
+    ),
+    permission=0o700,
+  )
+  @fs.write_text(
+    dir + "/factorium",
+    (
+      $|#!/bin/sh
+      $|case "$*" in
+      $|  "checkout add"*) : > "\{dir}/added"; echo '{}' ;;
+      $|  "checkout list") echo '[]' ;;
+      $|  *) exit 1 ;;
+      $|esac
+    ),
+    permission=0o700,
+  )
+  let exe = binary()
+  async fn cli(args : Array[String]) -> String {
+    @process.run(
+      exe,
+      [..args, "--db", db],
+      extra_env={ "PATH": dir },
+      stdout=Collect,
+    ).stdout_text()
+  }
+  ignore(cli(["unbind", "Fixture"]))
+  let receipt = cli([
+    "ingest",
+    "Fixture",
+    "--shot",
+    "Lake=\{dir}/fixture/lake.png",
+    "--repo",
+    dir + "/fixture",
+  ])
+  assert_true(receipt.contains("\"checkout\":\"\""), msg=receipt)
+  assert_false(@fs.exists(dir + "/added"))
+  let store = @db.open(db, migrations=@core.migrations)
+  defer store.close()
+  let rows = store.read(tx => {
+    tx.query("SELECT root,mode FROM sources WHERE project='Fixture'", [])
+  })
+  assert_eq(rows.map(r => (r.text(0), r.text(1))), [(dir + "/fixture", "off")])
+}

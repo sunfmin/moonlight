@@ -48,7 +48,7 @@ impl @help.Command for Command with fn help(self) {
         text=if self is Bind {
           "Override discovery for future annotations with a checkout on this host. Use 发送 for an older unanswered note. Retry failed deliveries in 反馈. Changing the binding leaves queued destinations intact."
         } else {
-          "Keep future reviews local across imports and restarts until bind. Existing deliveries retain their destination."
+          "Keep future reviews local across imports and restarts until bind, and register no Factorium checkout for the project. Run it before the first ingest to keep a repository out of Factorium. Existing deliveries retain their destination."
         },
         args~,
       )
@@ -127,6 +127,10 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label and the last port with the server's actual port. Keep both listeners on loopback.
           #|
+          #|## Pin a note as an agent
+          #|
+          #|`curl -X POST -H 'X-Moonlight: review' -d '["Pin", 3, 0.25, 0.4, "Button overlaps the tab bar", "agent-7f3a"]' "$url/review"` pins a note on version 3 (a version ID from `feedback` or ingest's receipt) at x 0.25, y 0.4, fractions of the image from its top left. The text is 1 to 500 characters. The last item is a token unique to the note: posting it again changes nothing. A new note answers `{"changed": true}`, with `"annotation": <id>` when it is queued for the project's checkout, and goes where the owner's notes go; read it back with `feedback`. An invalid body answers 400.
+          #|
           #|## Live scenes
           #|
           #|With `--provider http://127.0.0.1:PORT`, the 现场 page drives a Moonlight Protocol scene provider on loopback, such as the app's Studio host or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
@@ -193,7 +197,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "ingest",
         group=by_the_agent,
-        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. After validation, identify the Git origin from the PNGs and register a missing local Factorium checkout. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
+        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. After validation, identify the Git origin from the PNGs or --repo and, for a repository `factorium checkout list` lacks, run `factorium checkout add <name> <root> --base <default branch> --proving proving`, which puts it under Factorium; a new note retries it. To keep a repository out of Factorium, such as a generated fixture, run `moonlight unbind <project>` before its first ingest: --repo then records the root, for its flows, and registers nothing. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
         args=[
           @help.Arg::positional("project", help="Project name."),
           @help.Arg::option(
@@ -204,7 +208,7 @@ impl @help.Command for Command with fn help(self) {
           ),
           @help.Arg::option(
             "repo",
-            help="Local Git working tree for PNGs rendered elsewhere. Re-ingest unchanged files once to supply a missing source.",
+            help="Local Git working tree, with an `origin` remote, for PNGs rendered elsewhere; the project's flows are read from its root. Re-ingest unchanged files once to supply a missing source.",
           ),
           @help.Arg::option(
             "scenario",
