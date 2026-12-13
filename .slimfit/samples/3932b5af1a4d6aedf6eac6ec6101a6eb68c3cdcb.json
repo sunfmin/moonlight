@@ -1,0 +1,29 @@
+{
+  "tip": "3932b5af1a4d6aedf6eac6ec6101a6eb68c3cdcb",
+  "from": "5984caa6c05708238b5a77ff53cf9442d3c19426",
+  "pool": 12,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "review/provenance.mbt:52:30: replace == with != in accepts [m-b84a7861654a4e37]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/studio.mbt:217:10: replace v.eligibility == \"\" && @review.environment_of(v.observation) == \"compatibility\" with true in provenance [m-a08c7cddb8492e86]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/studio.mbt:222:31: replace == with != in provenance [m-98a9f3d44b695709]",
+        "outcome": "killed"
+      },
+      {
+        "name": "review/provenance.mbt:68:50: replace == with != in satisfies [m-8afb054b3dc4bcdf]",
+        "outcome": "killed"
+      },
+      {
+        "name": "review/provenance.mbt:277:54: replace && with || in environment_of [m-99224067b575bc41]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
