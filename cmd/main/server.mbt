@@ -104,10 +104,12 @@ async fn serve(
       owner("/verdict/propose", proposal => Propose(proposal~))
       owner("/verdict", verdict => Decide(verdict~))
       if !providers.is_empty() {
-        live_routes(ctx, db, @live.Sessions::new(providers), {
-          nonces: Map([]),
-          cookies: Map([]),
-        })
+        live_routes(
+          ctx,
+          db,
+          @live.Sessions::new(providers),
+          @service.SignIns::new(),
+        )
       }
       ctx.get("/image/:digest", (req, res) => {
         let digest = req.params["digest"].to_owned()

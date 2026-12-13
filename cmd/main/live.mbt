@@ -1,18 +1,7 @@
 ///|
-/// The owner's sign-ins of this `moonlight serve`: the nonces handed out,
-/// each good once, and the cookies of signed-in browsers. Nothing is stored.
-priv struct Owners {
-  nonces : Map[String, Bool]
-  cookies : Map[String, Bool]
-}
-
-///|
-/// Whether `req` comes from a browser the owner signed in with their passkey.
-fn Owners::signed_in(self : Owners, req : @moonback.Request) -> Bool {
-  match req.cookie().get("moonlight_owner") {
-    Some(cookie) => self.cookies.contains(cookie)
-    None => false
-  }
+/// The owner's sign-in cookie `req` carries, if any.
+fn owner_cookie(req : @moonback.Request) -> String? {
+  req.cookie().get("moonlight_owner")
 }
 
 ///|
@@ -36,7 +25,7 @@ fn live_routes(
   ctx : @moonback.ModuleContext,
   db : String,
   sessions : @live.Sessions,
-  owners : Owners,
+  sign_ins : @service.SignIns,
 ) -> Unit raise {
   // What the owner signs to sign in: a nonce, good once, for the
   // enrolled passkey to sign as a verdict's statement is signed.
@@ -44,31 +33,17 @@ fn live_routes(
     guard req.headers.get("x-moonlight") == Some("owner") else {
       return res.send_void(status=403)
     }
-    let nonce = @live.token()
-    let answer = @service.handle(SignInChallenge(nonce~), db~)
-    if answer is Receipt(..) {
-      owners.nonces[nonce] = true
-    }
-    render(res, answer)
+    render(res, sign_ins.issue(db))
   })
   ctx.post("/owner/session", (req, res) => {
     guard req.headers.get("x-moonlight") == Some("owner") else {
       return res.send_void(status=403)
     }
     let body = req.body.json() catch { _ => return res.send_void(status=400) }
-    guard body is Object(o) &&
-      o.get("nonce") is Some(String(nonce)) &&
-      owners.nonces.contains(nonce) else {
-      return res.send_void(status=409)
+    let cookie = match sign_ins.redeem(db, body) {
+      Ok(cookie) => cookie
+      Err(refusal) => return render(res, refusal)
     }
-    owners.nonces.remove(nonce)
-    let answer = @service.handle(
-      SignIn(nonce~, assertion=body.stringify()),
-      db~,
-    )
-    guard answer is Receipt(..) else { return render(res, answer) }
-    let cookie = @live.token()
-    owners.cookies[cookie] = true
     res.send_json({ "signed_in": true }, headers={
       "Set-Cookie": "moonlight_owner=\{cookie}; HttpOnly; SameSite=Strict; Path=/",
       "Cache-Control": "no-store",
@@ -80,14 +55,16 @@ fn live_routes(
   })
   // The owner chooses among every session; an agent knows only its own.
   ctx.get("/live", (req, res) => {
-    guard owners.signed_in(req) else { return res.send_void(status=403) }
+    guard sign_ins.role(owner_cookie(req)) == Owner else {
+      return res.send_void(status=403)
+    }
     res.send_json(sessions.list(), headers={ "Cache-Control": "no-store" })
   })
   ctx.post("/live", (req, res) => {
     guard req.headers.get("x-moonlight") == Some("live") else {
       return res.send_void(status=403)
     }
-    let role : @live.Role = if owners.signed_in(req) { Owner } else { Agent }
+    let role = sign_ins.role(owner_cookie(req))
     // The target the session is bound to, `{"platform", "deviceFamily"}`,
     // or none (ADR 0007).
     let body = req.body.json() catch { _ => Json::null() }
@@ -116,7 +93,7 @@ fn live_routes(
   let find = (req : @moonback.Request) => {
     let token = req.headers.get("x-moonlight-live").map(t => t.to_owned())
     match sessions.find(req.params["id"].to_owned(), token.unwrap_or("")) {
-      Some(session) if session.role == Agent || owners.signed_in(req) =>
+      Some(session) if sign_ins.admits(session.role, owner_cookie(req)) =>
         Some(session)
       _ => None
     }

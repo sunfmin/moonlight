@@ -1,12 +1,45 @@
 // The owner's verdicts in the packaged browser: a passkey held by Chromium's
 // virtual authenticator stands in for the owner's device, and an agent's
 // browser holds a key of its own. No credential is stored anywhere.
-import {DatabaseSync} from 'node:sqlite'
-import {mkdirSync,writeFileSync,rmSync} from 'node:fs'
+import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
-import {shooter} from './render.mjs'
-import {captured} from './fixture.mjs'
+import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
+
+// A verdict's standing reaches the page by its poll of /library and /flows,
+// whose every read checks each signature of its kind with openssl: on a loaded host (load 45 to 200,
+// 2026-12-13) one read took 1 to 8 s, so a wait for it has 30 s, the rest
+// the 10 s default.
+const polled={timeout:30000}
+
+await main(import.meta,async t=>{
+  await rendered(t)
+  await t.start()
+  publish(await owner(t))
+  await paced(t)
+})
+
+// On a slow host the page keeps one read of each kind in flight: its next
+// poll waits for the last one's answers. A poll on a fixed beat piled
+// reads up on a server slower than the beat until each outlived its
+// timeout, and the page never saw a verdict made meanwhile.
+async function paced(t) {
+  const page=await t.browser.newPage()
+  const flight={},most={}
+  await page.route(u=>['/library','/owner','/flows'].includes(u.pathname),async route=>{
+    const path=new URL(route.request().url()).pathname
+    flight[path]=(flight[path]??0)+1
+    most[path]=Math.max(most[path]??0,flight[path])
+    await new Promise(r=>setTimeout(r,1500))
+    flight[path]--
+    await route.continue().catch(()=>{})
+  })
+  await page.goto(t.url)
+  await page.waitForTimeout(6000)
+  await page.close()
+  assert.deepEqual(most,{'/library':1,'/owner':1,'/flows':1})
+  console.log('Owner poll paced to a slow server passed')
+}
 
 async function passkey(page) {
   const cdp=await page.context().newCDPSession(page)
@@ -17,8 +50,8 @@ async function passkey(page) {
 
 // A project whose source repository holds one flow of a trot-cli ledger,
 // bound to the iPhone and last replayed, green, on one.
-function ledger(cwd,file) {
-  const root=join(cwd,'atlas-repo')
+function ledger(t) {
+  const root=join(t.cwd,'atlas-repo')
   mkdirSync(join(root,'qa/flows/save'),{recursive:true})
   mkdirSync(join(root,'e2e'),{recursive:true})
   const flow={kind:'trot-cli.flow',version:1,name:'save',title:'Save a trail',description:'Edit a trail and keep it',
@@ -32,37 +65,33 @@ function ledger(cwd,file) {
     runtime:{platform:'ios',deviceFamily:'iphone',environment:'device',osVersion:'26.0'}}))
   const script=join(root,'e2e/save.spec.ts')
   writeFileSync(script,"await $('~save').click(); await expect($('~status')).toHaveText('Saved')\n")
-  const db=new DatabaseSync(file)
-  db.prepare("UPDATE sources SET root=? WHERE project='Atlas'").run(root)
-  db.close()
+  sourceRoot(t,'Atlas',root)
   return script
 }
 
-// Gives the submissions made here the fixed times render.mjs gives the
-// others, and shows them, so the pictures stay the same run to run.
-async function steady(page,file,ready) {
-  const db=new DatabaseSync(file)
-  db.exec("UPDATE submissions SET submitted=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 08:00:00',id||' hours')")
-  db.close()
+// Gives the submissions, verdicts and requests made here the fixed times
+// the others have, and shows them, so the pictures stay the same run to run.
+async function steady(t,page,ready) {
+  pinTimes(t)
   await page.reload()
-  await page.waitForSelector(ready)
+  await page.waitForSelector(ready,polled)
 }
 
-export async function owner({browser,url,cli,cwd,env,images,settle}) {
-  const script=ledger(cwd,env.MOONLIGHT_DB)
+async function owner(t) {
+  const {browser,url,cli,images}=t
+  const script=ledger(t)
   const local=url.replace('127.0.0.1','localhost')
   const lake=()=>cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Lake')
   const verdicts=()=>cli('verdicts')
   assert.equal(verdicts().owner,null)
 
-  const dir='_build/renders'
   const manifest={}
   const page=await browser.newPage({viewport:{width:1280,height:844},timezoneId:'UTC',locale:'zh-CN',
     colorScheme:'light',reducedMotion:'reduce',deviceScaleFactor:1})
   page.setDefaultTimeout(10000)
   await passkey(page)
   await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
-  const capture=shooter(page,{dir,images:manifest,settle,touch:false,width:1280,appearance:'light'})
+  const capture=shooter(page,{images:manifest,touch:false,width:1280,appearance:'light'})
 
   // On 127.0.0.1 the approve tool moves to localhost, the passkey's origin.
   await page.goto(url)
@@ -77,11 +106,12 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   assert.equal(new URL(page.url()).hostname,'localhost')
   // The owner enrolls once and approves: two ceremonies of their passkey.
   await page.click('.tools .approve')
-  await page.waitForSelector('.verdict.approved')
+  await page.waitForSelector('.verdict.approved',polled)
   const first=verdicts()
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
   assert.equal(first.verdicts.length,1)
   assert.deepEqual([first.verdicts[0].verified,first.verdicts[0].current,first.verdicts[0].subject.screen],[true,true,'Lake'])
+  await steady(t,page,'.verdict.approved')
   await capture('studio','approved')
 
   // A forged, foreign or unsigned request records nothing. (An agent's own
@@ -101,35 +131,33 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   await page.click('.back')
   await page.waitForSelector('.flows')
   await page.click('.flows .approve')
-  await page.waitForSelector('.flows .verdict.approved')
+  await page.waitForSelector('.flows .verdict.approved',polled)
   const ridge=cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Ridge')
   assert(cli('request','--version',String(ridge.id),'--note','Spacing adjusted').changed)
   await page.locator('.prints article').filter({hasText:'Ridge'}).locator('.print').click()
-  await page.waitForSelector('.notes .verdict.requested')
+  await page.waitForSelector('.notes .verdict.requested',polled)
   assert.match(await page.innerText('.notes .verdict'),/代理请求认可：Spacing adjusted/)
   assert.equal(verdicts().verdicts.length,2)
 
   // Save now discards: the screen renders the same bytes, so the visual
   // approval stands, while the flow's changed outcome reopens it.
-  writeFileSync(join(cwd,'same.json'),captured(images[2]))
-  cli('ingest','Atlas','--shot','Lake=same.json')
+  ingest(t,'Atlas',{'Lake=same.json':captured(images[2])})
   writeFileSync(script,"await $('~save').click(); await expect($('~status')).toHaveText('Discarded')\n")
   const after=verdicts().verdicts
   assert.deepEqual(after.map(v=>[v.subject.kind,v.current,v.reason]),
     [['visual',true,''],['flow',false,'动作或预期结果变了']])
   await page.click('.back')
-  await page.waitForSelector('.flows .verdict.reopened')
+  await page.waitForSelector('.flows .verdict.reopened',polled)
   assert.match(await page.innerText('.flows .verdict'),/需要重新认可：动作或预期结果变了。范围：流程 Save a trail/)
-  await steady(page,env.MOONLIGHT_DB,'.flows .verdict.reopened')
+  await steady(t,page,'.flows .verdict.reopened')
   await capture('gallery','flows')
 
   // The same pixels rendered by the old Mac host, kept before targets, or by
   // a Mac for the iPhone's target: each a version of its own, history, which
   // neither replaces the iPhone's approved version nor reopens it.
-  writeFileSync(join(cwd,'same.png'),images[2])
-  const old=cli('ingest','Atlas','--shot','Lake=same.png').versions[0]
-  writeFileSync(join(cwd,'same.json'),captured(images[2],{runtime:{platform:'macos',deviceFamily:'mac',environment:'device',osVersion:'26.2'}}))
-  const mac=cli('ingest','Atlas','--shot','Lake=same.json').versions[0]
+  const old=ingest(t,'Atlas',{'Lake=same.png':images[2]}).versions[0]
+  const mac=ingest(t,'Atlas',{'Lake=same.json':captured(images[2],
+    {runtime:{platform:'macos',deviceFamily:'mac',environment:'device',osVersion:'26.2'}})}).versions[0]
   const kept=cli('feedback').versions
   assert.deepEqual([old,mac].map(v=>kept.find(k=>k.id===v.id)).map(v=>[v.target,v.eligibility]),
     [['','unknown-provenance'],['ios/iphone','target-mismatch']])
@@ -138,22 +166,19 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   assert.match((await (await post('/verdict/propose',{decision:'approve',version:mac.id})).json()).error,/不能用于认可/)
   const approved=verdicts().verdicts[0].covers.version
   await page.goto(`${local}/#page=project%2FAtlas&version=${approved}`)
-  await page.waitForSelector('.notes .verdict.approved')
+  await page.waitForSelector('.notes .verdict.approved',polled)
   await page.locator('.against button').filter({hasText:'旧图'}).click()
   await page.waitForSelector('.pair')
   assert.match(await page.innerText('.canvas'),/旧图/)
   assert.match(await page.innerText('.notes .provenance'),/目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机/)
   // The comparison is the tab's own: chosen again after the times are fixed.
-  await steady(page,env.MOONLIGHT_DB,'.against button')
+  await steady(t,page,'.against button')
   await page.locator('.against button').filter({hasText:'旧图'}).click()
   await page.waitForSelector('.pair')
   await capture('studio','history')
 
   // New bytes for Lake reopen its visual approval, with the reason.
-  writeFileSync(join(cwd,'same.json'),captured(images[0]))
-  const next=cli('ingest','Atlas','--shot','Lake=same.json').versions[0]
-  rmSync(join(cwd,'same.png'))
-  rmSync(join(cwd,'same.json'))
+  const next=ingest(t,'Atlas',{'Lake=same.json':captured(images[0])}).versions[0]
   // The Mac's r in between, history, is passed over: the iPhone's new
   // version replaces the one approved.
   const covered=kept.find(v=>v.id===approved).revision
@@ -162,9 +187,9 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   const fresh=page.locator('.prints article').filter({hasText:'Lake'}).filter({hasText:`v${next.revision}`})
   await fresh.waitFor()
   await fresh.locator('.print').click()
-  await page.waitForSelector('.notes .verdict.reopened')
+  await page.waitForSelector('.notes .verdict.reopened',polled)
   assert.match(await page.innerText('.notes .verdict'),/需要重新认可：新版本 r\d+ 取代了认可的 r\d+。范围：Lake。/)
-  await steady(page,env.MOONLIGHT_DB,'.notes .verdict.reopened')
+  await steady(t,page,'.notes .verdict.reopened')
   await capture('studio','reopened')
   console.log('Owner enrollment, visual and flow verdicts, requests, forgery and invalidation passed')
 

@@ -282,12 +282,6 @@ async fn flows_of(db : String) -> Json {
 }
 
 ///|
-/// Whether `json` signs the owner in over `nonce`'s statement.
-async fn signs_in(db : String, nonce : String, json : Json) -> Bool {
-  handle(SignIn(nonce~, assertion=json.stringify()), db~) is Receipt(..)
-}
-
-///|
 fn text(answer : @core.Answer) -> String {
   ToJson::to_json(answer).stringify()
 }
@@ -781,20 +775,6 @@ async test "migrating keeps history with legacy approvals and receipts while an 
       },
     )
     @db.open(copy, migrations=old).close()
-  })
-}
-
-///|
-async test "only the owner's passkey signs in for live control" {
-  with_dir((dir, db) => {
-    let owner = Passkey::new(dir, "owner")
-    let agent = Passkey::new(dir, "agent")
-    let statement = sign_in_statement("n1")
-    assert_false(signs_in(db, "n1", owner.sign(statement)))
-    ignore(enrolled(db, owner.enrollment(db)))
-    assert_true(signs_in(db, "n1", owner.sign(statement)))
-    assert_false(signs_in(db, "n2", owner.sign(statement)))
-    assert_false(signs_in(db, "n1", agent.sign(statement)))
   })
 }
 
