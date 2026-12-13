@@ -155,20 +155,23 @@ async fn now(store : @db.Store, subject : Subject) -> Current {
 }
 
 ///|
-/// Why `subject` can take no verdict now, and what to do, or "" when it can.
-async fn superseded(store : @db.Store, subject : Json) -> String {
-  let missing = @review.evidence_required(subject)
-  guard missing == "" else { return missing }
-  match (Some(Subject::parse(subject)) catch { _ => None }) {
-    Some(Flow(..) as flow) =>
-      try {
-        ignore(now(store, flow))
-        ""
-      } catch {
-        Declined(why) => why
-        _ => "无法读取当前内容"
+/// What `subject` is now, or why it can take no verdict, read once per
+/// listing: `currents` keeps each subject's answer by its key.
+async fn cached(
+  store : @db.Store,
+  currents : Map[String, Result[Current, String]],
+  subject : Subject,
+) -> Result[Current, String] {
+  match currents.get(subject.key()) {
+    Some(current) => current
+    None => {
+      let current : Result[Current, String] = Ok(now(store, subject)) catch {
+        Declined(why) => Err(why)
+        _ => Err("无法读取当前内容")
       }
-    _ => ""
+      currents[subject.key()] = current
+      current
+    }
   }
 }
 
@@ -221,9 +224,10 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
 ///|
 /// The subject a browser or agent names: `{"version": id}` or
 /// `{"project": …, "flow": …}`, the flow on the target its ledger binds it
-/// to. One that can take no verdict now is refused, with what to do.
-async fn named(store : @db.Store, json : Json) -> Subject {
-  match json {
+/// to, with what it is now. One that can take no verdict now is refused,
+/// with what to do.
+async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
+  let subject = match json {
     Object(o) if o.get("version") is Some(Number(n, ..)) =>
       reading(store, tx => of_version(tx, n.to_int()))
     Object(o) if o.get("project") is Some(String(project)) &&
@@ -232,12 +236,11 @@ async fn named(store : @db.Store, json : Json) -> Subject {
         reading(store, tx => root_of(tx, project)),
         flow,
       )
-      let subject = Flow(project~, flow~, target~)
-      ignore(now(store, subject))
-      subject
+      Flow(project~, flow~, target~)
     }
     _ => raise Declined("认可对象无效")
   }
+  (subject, now(store, subject))
 }
 
 ///|
@@ -250,8 +253,7 @@ pub async fn propose(db : String, json : Json) -> @core.Answer {
       o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
       raise Declined("认可决定无效")
     }
-    let subject = named(store, json)
-    let current = now(store, subject)
+    let (subject, current) = named(store, json)
     reading(store, tx => {
       guard owner(tx) is Object(who) &&
         who.get("credential") is Some(credential) else {
@@ -344,7 +346,7 @@ pub async fn request(db : String, json : Json) -> @core.Answer {
       Object(o) if o.get("note") is Some(String(note)) => note
       _ => ""
     }
-    let subject = named(store, json)
+    let (subject, _) = named(store, json)
     writing(store, tx => {
       let id = tx.query(
         "INSERT INTO requests(subject,note) VALUES(?,?) RETURNING id",
@@ -383,19 +385,32 @@ pub async fn verdicts(db : String) -> @core.Answer {
       )
       (rows, keys, asked)
     })
+    let currents : Map[String, Result[Current, String]] = Map([])
     let requests : Array[Json] = []
     for r in asked {
       let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
+      // A flow stands only as its ledger and replay hold it now.
+      let superseded = match @review.evidence_required(subject) {
+        "" =>
+          match (Some(Subject::parse(subject)) catch { _ => None }) {
+            Some(Flow(..) as flow) =>
+              match cached(store, currents, flow) {
+                Err(why) => why
+                Ok(_) => ""
+              }
+            _ => ""
+          }
+        missing => missing
+      }
       requests.push({
         "id": r.int(0),
         "subject": subject,
         "note": r.text(2),
         "at": r.text(3),
-        "superseded": superseded(store, subject),
+        "superseded": superseded,
       })
     }
     let chain : Map[String, String] = Map([])
-    let currents : Map[String, Result[Current, String]] = Map([])
     let list = []
     for row in rows {
       let text = row.text(2)
@@ -424,19 +439,8 @@ pub async fn verdicts(db : String) -> @core.Answer {
         _ => None
       }
       let stale = match subject {
-        Some(subject) if subject.key() == subject_key => {
-          let current = match currents.get(subject_key) {
-            Some(current) => current
-            None => {
-              let current : Result[Current, String] = Ok(now(store, subject)) catch {
-                Declined(why) => Err(why)
-                _ => Err("无法读取当前内容")
-              }
-              currents[subject_key] = current
-              current
-            }
-          }
-          match current {
+        Some(subject) if subject.key() == subject_key =>
+          match cached(store, currents, subject) {
             Ok(current) =>
               reading(store, tx => {
                 reason(
@@ -447,7 +451,6 @@ pub async fn verdicts(db : String) -> @core.Answer {
               })
             Err(why) => why
           }
-        }
         _ => "认可对象无效"
       }
       let json : Json = {

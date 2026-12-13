@@ -500,28 +500,26 @@ async test "a flow not bound to a target, or not last replayed on its target's d
       now
     }
     let ios : Json = { "platform": "ios", "deviceFamily": "iphone" }
+    let mac : Json = { "platform": "macos", "deviceFamily": "mac" }
+    let runtime = (target : Json, environment : String) => {
+      guard target is Object(t) else { return Json::null() }
+      let r = t.copy()
+      r["environment"] = Json::string(environment)
+      Json::object(r)
+    }
     // A record of another target, of none, or of no device runtime of the
     // family counts for nothing.
-    replay(root, { "platform": "macos", "deviceFamily": "mac" }, iphone)
-    assert_true(refused("trot-cli replay").contains("iOS · iPhone"))
-    replay(root, Json::null(), Json::null())
-    ignore(refused("trot-cli replay"))
-    replay(root, ios, Json::null())
-    ignore(refused("trot-cli replay"))
-    replay(root, ios, {
-      "platform": "macos",
-      "deviceFamily": "mac",
-      "environment": "device",
-      "osVersion": "26.0",
-    })
-    ignore(refused("trot-cli replay"))
-    replay(root, ios, {
-      "platform": "ios",
-      "deviceFamily": "iphone",
-      "environment": "simulator",
-      "osVersion": "26.0",
-    })
-    ignore(refused("trot-cli replay"))
+    for
+      case in [
+        (mac, iphone),
+        (Json::null(), Json::null()),
+        (ios, Json::null()),
+        (ios, runtime(mac, "device")),
+        (ios, runtime(ios, "simulator")),
+      ] {
+      replay(root, case.0, case.1)
+      assert_true(refused("trot-cli replay").contains("iOS · iPhone"))
+    }
     // A flow the ledger binds to no target.
     let definition = root + "/qa/flows/save/flow.json"
     let original = @fs.read_text(definition)
