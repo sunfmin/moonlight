@@ -358,34 +358,36 @@ pub async fn Sessions::act(
     raise Failed(code="invalid argument", reason="", message="no action kind")
   }
   let before = self.inspect(session)
-  let control = target(before, r)
-  if kind == "scroll" {
-    return self.scroll(session, r, control, before)
-  }
-  guard control.get("element") is Some(String(element)) &&
-    control.get("semanticId") is Some(String(semantic)) else {
-    raise Failed(
-      code="no such element",
-      reason="missing-target",
-      message="no control there",
+  let controls = controls_of(before)
+  let control = target(controls, r)
+  let verdict = if kind == "scroll" {
+    self.scroll(session, r, control, controls)
+  } else {
+    guard control.get("element") is Some(String(element)) &&
+      control.get("semanticId") is Some(String(semantic)) else {
+      raise Failed(
+        code="no such element",
+        reason="missing-target",
+        message="no control there",
+      )
+    }
+    let text = match r.get("text") {
+      Some(String(text)) => text
+      _ => ""
+    }
+    ignore(
+      self.run(session, wire => {
+        let path = "/session/\{wire}/element/\{element}"
+        match kind {
+          "click" => self.provider.call(Post, path + "/click", body={})
+          "clear" => self.provider.call(Post, path + "/clear", body={})
+          _ => self.provider.call(Post, path + "/value", body={ "text": text })
+        }
+      }),
     )
+    after => record(kind, semantic, text, control, before, after)
   }
-  let text = match r.get("text") {
-    Some(String(text)) => text
-    _ => ""
-  }
-  ignore(
-    self.run(session, wire => {
-      let path = "/session/\{wire}/element/\{element}"
-      match kind {
-        "click" => self.provider.call(Post, path + "/click", body={})
-        "clear" => self.provider.call(Post, path + "/clear", body={})
-        _ => self.provider.call(Post, path + "/value", body={ "text": text })
-      }
-    }),
-  )
-  let after = self.inspect(session)
-  let record = record(kind, semantic, text, control, before, after)
+  let record = verdict(self.inspect(session))
   session.actions.push(record)
   record
 }
@@ -394,10 +396,9 @@ pub async fn Sessions::act(
 /// The control an action names: by semantic ID, which must name one
 /// control, or the topmost control whose frame holds the point.
 fn target(
-  inspection : Json,
+  controls : Array[Map[String, Json]],
   request : Map[String, Json],
 ) -> Map[String, Json] raise Failed {
-  let controls = controls_of(inspection)
   match (request.get("semanticId"), request.get("x"), request.get("y")) {
     (Some(String(id)), _, _) =>
       match
@@ -468,10 +469,6 @@ fn holds(control : Map[String, Json], x : Double, y : Double) -> Bool {
 }
 
 ///|
-/// The WebDriver key that names an element in a command's JSON.
-let element_key = "element-6066-11e4-a52e-4f735466cecf"
-
-///|
 /// A whole number of scene points the request asks to scroll by, 0 when
 /// it names none: the profile takes no fraction of a point.
 fn delta(request : Map[String, Json], key : String) -> Int32 raise Failed {
@@ -490,16 +487,16 @@ fn delta(request : Map[String, Json], key : String) -> Int32 raise Failed {
 ///|
 /// Scrolls the scroll container under `control`'s centre, or under the
 /// request's point when it names no control: the profile's wheel source of
-/// Perform Actions, with the container as its origin. The action names the
-/// container, as a replay repeats it, and the outcome names it when what it
-/// shows moved.
+/// Perform Actions, with the container as its origin. Answers how to record
+/// it from the inspection after: the action names the container, as a
+/// replay repeats it, and the outcome names it when what it shows moved.
 async fn Sessions::scroll(
   self : Sessions,
   session : Session,
   request : Map[String, Json],
   control : Map[String, Json],
-  before : Json,
-) -> Json raise Failed {
+  controls : Array[Map[String, Json]],
+) -> ((Json) -> Json) raise Failed {
   let (dx, dy) = (delta(request, "dx"), delta(request, "dy"))
   let (x, y) = match (request.get("semanticId"), bounds(control)) {
     (None, _) =>
@@ -510,7 +507,7 @@ async fn Sessions::scroll(
     (_, Some((cx, cy, w, h))) => (cx + w / 2, cy + h / 2)
     _ => (-1.0, -1.0)
   }
-  let container = controls_of(before)
+  let container = controls
     .filter(c => {
       holds(c, x, y) &&
       c.get("traits") is Some(Array(ts)) &&
@@ -526,9 +523,6 @@ async fn Sessions::scroll(
       message="no scroll container there",
     )
   }
-  let origin : Map[String, Json] = Map::from_array([
-    (element_key, Json::string(element)),
-  ])
   ignore(
     self.run(session, wire => {
       self.provider.call(Post, "/session/\{wire}/actions", body={
@@ -540,7 +534,7 @@ async fn Sessions::scroll(
               {
                 "type": "scroll",
                 "duration": 0,
-                "origin": Json::object(origin),
+                "origin": { "element-6066-11e4-a52e-4f735466cecf": element },
                 "x": 0,
                 "y": 0,
                 "deltaX": dx,
@@ -552,9 +546,8 @@ async fn Sessions::scroll(
       })
     }),
   )
-  let after = self.inspect(session)
-  let placed = (inspection : Json) => {
-    controls_of(inspection)
+  let placed = (controls : Array[Map[String, Json]]) => {
+    controls
     .map(c => {
       c.get("semanticId").map(v => v.stringify()).unwrap_or("") +
       c.get("rect").map(v => v.stringify()).unwrap_or("")
@@ -568,10 +561,18 @@ async fn Sessions::scroll(
     "deltaY": Json::number(dy.to_double()),
     "redacted": Json::boolean(false),
   }
-  let changed = if placed(before) == placed(after) { [] } else { [semantic] }
-  let record = recorded(action, changed, after)
-  session.actions.push(record)
-  record
+  let was = placed(controls)
+  after => {
+    recorded(
+      action,
+      if placed(controls_of(after)) == was {
+        []
+      } else {
+        [semantic]
+      },
+      after,
+    )
+  }
 }
 
 ///|

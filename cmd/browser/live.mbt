@@ -392,24 +392,13 @@ fn live_update(
     // A scroll goes as whole scene points; what turns while an action runs
     // is summed and sent once it ends.
     Wheel(x, y, dx, dy) => {
-      let (dx, dy) = match l.wheel {
-        Object(w) if l.busy =>
-          (
-            dx + number(w.get("dx").unwrap_or(Json::null())).to_double(),
-            dy + number(w.get("dy").unwrap_or(Json::null())).to_double(),
-          )
-        _ => (dx, dy)
-      }
-      let body : Json = {
-        "kind": "scroll",
-        "x": x,
-        "y": y,
-        "dx": dx.round().to_int(),
-        "dy": dy.round().to_int(),
-      }
+      let queued = if l.busy { l.wheel } else { Json::null() }
+      let dx = number(field(queued, "dx")) + dx.round().to_int()
+      let dy = number(field(queued, "dy")) + dy.round().to_int()
+      let body : Json = { "kind": "scroll", "x": x, "y": y, "dx": dx, "dy": dy }
       if l.busy {
         (with_live({ ..l, wheel: body, }), @cmd.none)
-      } else if dx.round() == 0.0 && dy.round() == 0.0 {
+      } else if dx == 0 && dy == 0 {
         (s, @cmd.none)
       } else {
         act(l, body)
