@@ -71,45 +71,6 @@ async fn replayed(root : String, flow : String, bound : Json) -> String noraise 
 }
 
 ///|
-/// A flow as the ledger holds it now: its steps (the route and each state on
-/// it) and its script (the actions and the outcome it expects), each by its
-/// SHA-256, so a change to anything else keeps the verdict; with the target
-/// it is bound to, and why it can take no verdict now, or "" (`replayed`).
-async fn flow_now(
-  root : String,
-  flow : String,
-) -> (Current, String, String) raise Declined {
-  guard root != "" &&
-    flow != "" &&
-    flow
-    .iter()
-    .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
-    raise Declined("找不到项目的 trot-cli 流程")
-  }
-  let { steps, script: path, target, bound, .. } = definition(root, flow)
-  let script = match path {
-    "" => ""
-    path if !path.contains("..") =>
-      hex(
-        @crypto.sha256(
-          @fs.read_binary(root + "/" + path) catch {
-            _ => raise Declined("找不到流程 \{flow} 的脚本")
-          },
-        ),
-      )
-    _ => ""
-  }
-  let current : Current = {
-    covers: {
-      "steps": hex(@crypto.sha256(@utf8.encode(Json::array(steps).stringify()))),
-      "script": script,
-    },
-    source: head(root),
-  }
-  (current, target, replayed(root, flow, bound))
-}
-
-///|
 /// Where a project's flows live: the root of its source repository.
 fn root_of(tx : @db.Tx, project : String) -> String raise {
   match tx.query("SELECT root FROM sources WHERE project=?", [Text(project)]) {
@@ -120,7 +81,7 @@ fn root_of(tx : @db.Tx, project : String) -> String raise {
 
 ///|
 /// Every flow of every project whose source repository is known, with its
-/// title, steps and target, and why it can take no verdict, or "", for the
+/// title, steps and target, and where it stands with its owner, for the
 /// browser to show beside its screens.
 pub async fn flows(db : String) -> Json raise @db.StoreError {
   let store = @db.open(db, migrations=@core.migrations)
@@ -130,6 +91,7 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
     .query("SELECT project,root FROM sources WHERE root<>'' ORDER BY project", [])
     .map(row => (row.text(0), row.text(1)))
   })
+  let record = record(store, kind="flow")
   let list : Array[Json] = []
   for item in roots {
     let (project, root) = item
@@ -137,9 +99,24 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
       _ => continue
     }
     for flow in names {
-      let { title, steps, target, bound, .. } = definition(root, flow) catch {
-        _ => continue
+      // One that cannot be read now still lists, superseded, while its
+      // definition can.
+      let (definition, now) = match
+        (Ok(Ledger::read(root, flow)) catch { Declined(why) => Err(why) }) {
+        Ok(ledger) => {
+          let subject = Flow(project~, flow~, target=ledger.definition.target)
+          (
+            ledger.definition,
+            Ok(ledger.stands(subject)) catch {
+              Declined(why) => Err(why)
+            },
+          )
+        }
+        Err(why) => (definition(root, flow) catch { _ => continue }, Err(why))
       }
+      let { title, steps, target, .. } = definition
+      let subject = Flow(project~, flow~, target~)
+      let standing = store.read(tx => record.standing(tx, subject, 0, now))
       let steps = steps.map(step => {
         let field = (key : String) => {
           match step {
@@ -160,7 +137,7 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
         "flow": flow,
         "title": title,
         "target": target,
-        "superseded": replayed(root, flow, bound),
+        "standing": ToJson::to_json(standing),
         "steps": steps,
       })
     }

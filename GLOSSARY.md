@@ -15,6 +15,8 @@
 - An **observation** is the provenance of a frame: its target, runtime, text category, bounds, scale and limitations.
 - A version is **eligible** when its observation satisfies its target by the profile's rule. Any other version is **history**: kept, shown with what is known of its host, never approved. One without an observation has **unknown provenance**.
 - A request about a subject without a target is **superseded**: kept as a record, answered with what to do.
+- A visual subject's **current version** is its latest eligible one. Where none is eligible, its latest is shown, as history.
+- A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The service answers it beside each version and flow; the browser shows it and derives none.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.

@@ -29,6 +29,8 @@ let current : @review.Version = {
     "scale": 3,
     "limitations": [],
   },
+  current: true,
+  standing: Open,
   annotations: [],
 }
 
@@ -36,7 +38,14 @@ let current : @review.Version = {
 let gallery : Model = {
   versions: [
     current,
-    { ..current, id: 1, digest: "old", revision: 1, submission: 1, },
+    {
+      ..current,
+      id: 1,
+      digest: "old",
+      revision: 1,
+      submission: 1,
+      current: false,
+    },
   ],
   page: Wall("Sky"),
   origin: Projects,
@@ -55,8 +64,6 @@ let gallery : Model = {
   waiting: [],
   toast: 0,
   minute: 0,
-  verdicts: [],
-  requests: [],
   owner: None,
   copied: false,
   flows: [],
@@ -157,6 +164,7 @@ test "a version shows its target and actual host, and one of another host or non
     digest: "compat",
     revision: 3,
     eligibility: "target-mismatch",
+    current: false,
     observation: {
       "target": { "platform": "ios", "deviceFamily": "iphone" },
       "runtime": {
@@ -373,80 +381,39 @@ test "feedback explains why a saved annotation stayed local" {
 }
 
 ///|
-fn verdict(
-  subject : Json,
-  covers : Json,
-  current~ : Bool = true,
-  reason~ : String = "",
-  verified~ : Bool = true,
-) -> @review.Verdict {
+/// The studio showing the current version, standing as the library answers.
+fn standing(standing : @review.Standing, approved~ : Bool = false) -> Model {
   {
-    subject,
-    decision: "approve",
-    covers,
-    at: "2026-01-02T00:00:00Z",
-    verified,
-    current,
-    reason,
+    ..gallery,
+    focus: Some(current.id),
+    versions: [{ ..current, standing, approved, }, gallery.versions[1]],
   }
 }
 
 ///|
 test "the studio shows who approved a version and a reopened approval's reason with its scope and next step" {
-  let studio = { ..gallery, focus: Some(current.id), }
-  assert_true(html(studio).contains("尚未认可"))
-  let approved = html({
-    ..studio,
-    verdicts: [verdict(current.subject(), { "version": 2, "digest": "new" })],
-  })
+  assert_true(html(standing(Open)).contains("尚未认可"))
+  let approved = html(standing(Approved("2026-01-02T00:00:00Z")))
   assert_true(approved.contains("主人已认可"), msg=approved)
   assert_true(approved.contains("title=\"撤回认可\""))
-  let reopened = html({
-    ..studio,
-    verdicts: [
-      verdict(
-        current.subject(),
-        { "version": 1, "digest": "old" },
-        current=false,
-        reason="新版本 r2 取代了认可的 r1",
-      ),
-    ],
-  })
+  let reopened = html(standing(Reopened("新版本 r2 取代了认可的 r1")))
   assert_true(
     reopened.contains(
       "需要重新认可：新版本 r2 取代了认可的 r1。范围：Lake。核对后点 ✓ 认可。",
     ),
     msg=reopened,
   )
-  // A signature that does not verify approves nothing.
-  let forged = html({
-    ..studio,
-    verdicts: [
-      verdict(
-        current.subject(),
-        { "version": 2, "digest": "new" },
-        verified=false,
-      ),
-    ],
-  })
-  assert_true(forged.contains("尚未认可"))
 }
 
 ///|
 test "an agent's request and the old approve toggle are shown while neither approves" {
-  let studio = { ..gallery, focus: Some(current.id), }
-  let asked = html({
-    ..studio,
-    requests: [
-      { subject: current.subject(), note: "ready", at: "2026-01-03T00:00:00Z", },
-    ],
-  })
+  let asked = html(standing(Requested("ready")))
   assert_true(
     asked.contains("代理请求认可：ready。只有主人能认可。"),
     msg=asked,
   )
   assert_true(asked.contains("title=\"认可\""))
-  let legacy = html({ ..studio, versions: [{ ..current, approved: true, }], })
+  let legacy = html(standing(Open, approved=true))
   assert_true(
     legacy.contains("旧版认可记录，没有主人签名，不算认可。"),
   )
@@ -459,24 +426,13 @@ test "a project's flows show their steps and the owner's verdict on each" {
     flow: "save",
     title: "Save a draft",
     target: "ios/iphone",
-    superseded: "",
+    standing: Reopened("动作或预期结果变了"),
     steps: [
       { name: "Edit", description: "", screen: "editor", state: "draft", },
       { name: "Save", description: "", screen: "editor", state: "saved", },
     ],
   }
-  let page = html({
-    ..gallery,
-    flows: [flow],
-    verdicts: [
-      verdict(
-        flow.subject(),
-        { "steps": "a", "script": "b" },
-        current=false,
-        reason="动作或预期结果变了",
-      ),
-    ],
-  })
+  let page = html({ ..gallery, flows: [flow], })
   assert_true(page.contains("Save a draft"), msg=page)
   assert_true(page.contains("editor · saved"))
   assert_true(
@@ -491,7 +447,9 @@ test "a project's flows show their steps and the owner's verdict on each" {
     flows: [
       {
         ..flow,
-        superseded: "请在目标平台的宿主上用 trot-cli replay 重放",
+        standing: Superseded(
+          "请在目标平台的宿主上用 trot-cli replay 重放",
+        ),
       },
     ],
   })
@@ -559,20 +517,8 @@ test "a live scene says what each state change did and drops a lost session" {
 }
 
 ///|
-test "a request is shown only on its own subject, and an empty note adds no words" {
-  let studio = { ..gallery, focus: Some(current.id), }
-  let other : Json = { ..current, screen: "Hill", }.subject()
-  let elsewhere = html({
-    ..studio,
-    requests: [{ subject: other, note: "hill", at: "2026-01-03T00:00:00Z", }],
-  })
-  assert_true(elsewhere.contains("尚未认可"), msg=elsewhere)
-  let bare = html({
-    ..studio,
-    requests: [
-      { subject: current.subject(), note: "", at: "2026-01-03T00:00:00Z", },
-    ],
-  })
+test "a request with an empty note adds no words" {
+  let bare = html(standing(Requested("")))
   assert_true(
     bare.contains("代理请求认可。只有主人能认可。"),
     msg=bare,

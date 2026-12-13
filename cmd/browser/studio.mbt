@@ -97,7 +97,14 @@ fn studio(
           send(Zoom),
         ),
         favourite(v, send),
-        verdict_tool(s, v.subject(), v.id, send, eligible=v.eligibility == ""),
+        verdict_tool(
+          s,
+          v.standing,
+          v.subject(),
+          v.id,
+          send,
+          eligible=v.eligibility == "",
+        ),
       ]),
     ]),
     @h.div(class="desk", [
@@ -134,7 +141,7 @@ fn studio(
         },
         @h.time(stamp(v.submitted)),
         provenance(v),
-        verdict_note(s, v.subject(), v.id, scope(v), legacy=v.approved),
+        verdict_note(v.standing, scope(v), legacy=v.approved),
         if history.length() == 1 {
           @h.p("第一个版本")
         } else {

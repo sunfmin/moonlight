@@ -71,7 +71,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. A version stands for its target only when `eligibility` is \"\"; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
+        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
       )
     Handle =>
       @help.CommandHelp::new(

@@ -124,6 +124,12 @@ source = "docs/adr/0007-platform-provenance.md:13"
 check = ["test only a capture on the target's own device stands for it, whatever its pixels", "test a request about an image without provenance is kept as history, superseded"]
 
 [[promise]]
+name = "current-is-latest-eligible"
+says = "A subject's current version is its latest eligible one."
+source = "docs/adr/0007-platform-provenance.md:15"
+check = ["test the version on the wall is the one propose and verdicts cover, and the library says where it stands"]
+
+[[promise]]
 name = "approve-on-target-device"
 says = "Only a version observed on the target's own device is approved (ADR 0007)."
 source = "docs/adr/0004-approval.md:7"

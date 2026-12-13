@@ -1,7 +1,10 @@
 ///|
 /// A read returns metadata in reverse submission order, preserving the
-/// screen order within a submission. Fetch original bytes on demand.
-fn library(store : @db.Store) -> Json raise @db.StoreError {
+/// screen order within a submission, each version with whether it is its
+/// subject's current one and where its subject stands. Fetch original bytes
+/// on demand.
+async fn library(store : @db.Store) -> Json raise @db.StoreError {
+  let record = record(store, kind="visual")
   store.read(tx => {
     let events : Map[Int32, Array[@review.Event]] = Map([])
     for
@@ -57,12 +60,54 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         },
       })
     }
+    let rows = tx.query(
+      "SELECT id,project,screen,digest,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,''),scenario,variant,source,target,eligibility,provenance,row_number() OVER (PARTITION BY project,screen,scenario,variant,target ORDER BY \{ranking}) FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
+      [],
+    )
+    let subject = (row : @moondb.Row) => {
+      Visual(
+        project=row.text(1),
+        screen=row.text(2),
+        scenario=row.text(11),
+        variant=row.text(12),
+        target=row.text(14),
+      )
+    }
+    // What each subject is now, from its current version, or why it can
+    // take nothing.
+    let nows : Map[String, Result[Current, String]] = Map([])
+    for row in rows {
+      if row.int(17) == 1 {
+        let subject = subject(row)
+        let (version, digest, source, provenance, eligibility, target) = (
+          row.int(0),
+          row.text(3),
+          row.text(13),
+          row.text(16),
+          row.text(15),
+          row.text(14),
+        )
+        nows[subject.key()] = Ok(
+          {
+            subject.targeted()
+            Current::ranked(
+              version~,
+              digest~,
+              source~,
+              provenance~,
+              eligibility~,
+              target~,
+            )
+          },
+        ) catch {
+          Declined(why) => Err(why)
+        }
+      }
+    }
     let versions : Array[@review.Version] = []
-    for
-      row in tx.query(
-        "SELECT id,project,screen,digest,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,''),scenario,variant,source,target,eligibility,provenance FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
-        [],
-      ) {
+    for row in rows {
+      let subject = subject(row)
+      let now = nows.get(subject.key()).unwrap_or(Err(""))
       versions.push({
         id: row.int(0),
         project: row.text(1),
@@ -81,6 +126,8 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         target: row.text(14),
         eligibility: row.text(15),
         observation: @review.observation_of(Json::string(row.text(16))),
+        current: row.int(17) == 1,
+        standing: record.standing(tx, subject, row.int(0), now),
         annotations: notes.get(row.int(0)).unwrap_or([]),
       })
     }

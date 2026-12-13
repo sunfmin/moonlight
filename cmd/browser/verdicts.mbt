@@ -1,10 +1,11 @@
 ///|
-/// Reads the owner's verdicts and the agents' requests.
-extern "js" fn read_verdicts() -> @js.Promise[String] =
-  #| () => fetch('/verdicts',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
+/// Reads who the owner is.
+extern "js" fn read_owner() -> @js.Promise[String] =
+  #| () => fetch('/owner',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
 
 ///|
-/// Reads the flows of every project's trot-cli ledger.
+/// Reads the flows of every project's trot-cli ledger, each with where it
+/// stands.
 extern "js" fn read_flows() -> @js.Promise[String] =
   #| () => fetch('/flows',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
 
@@ -82,16 +83,16 @@ fn target(subject : Json, id : Int32) -> String {
 }
 
 ///|
-/// The owner's action on a subject: approve it as it is now, or withdraw an
-/// approval that still covers it.
+/// The owner's action on a subject where it stands: approve it as it is
+/// now, or withdraw an approval that still covers it.
 fn verdict_tool(
   s : Model,
+  standing : @review.Standing,
   subject : Json,
   id : Int32,
   send : @cmd.Emit[Msg],
   eligible~ : Bool = true,
 ) -> @h.Html {
-  let standing = @review.standing(subject, id, s.verdicts, s.requests)
   let approved = standing is Approved(_)
   // A version that cannot stand for its target is history: nothing to sign.
   let closed = !eligible || standing is Superseded(_)
@@ -113,14 +114,11 @@ fn verdict_tool(
 ///|
 /// Where a subject stands, in words: the scope, the reason and what to do.
 fn verdict_note(
-  s : Model,
-  subject : Json,
-  id : Int32,
+  standing : @review.Standing,
   scope : String,
   legacy~ : Bool = false,
 ) -> @h.Html {
-  let (class, text) = match
-    @review.standing(subject, id, s.verdicts, s.requests) {
+  let (class, text) = match standing {
     Approved(at) => ("approved", "主人已认可 · \{stamp(at)}")
     Reopened(why) =>
       (
@@ -164,7 +162,7 @@ fn flows(s : Model, project : String, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.article(class="flow", [
           @h.div(class="line", [
             @h.strong(f.title),
-            verdict_tool(s, f.subject(), 0, send, eligible=f.superseded == ""),
+            verdict_tool(s, f.standing, f.subject(), 0, send),
           ]),
           @h.ol(
             f.steps.map(step => {
@@ -176,11 +174,7 @@ fn flows(s : Model, project : String, send : @cmd.Emit[Msg]) -> @h.Html {
               ])
             }),
           ),
-          if f.superseded == "" {
-            verdict_note(s, f.subject(), 0, "流程 \{f.title}")
-          } else {
-            @h.p(class="verdict superseded", f.superseded)
-          },
+          verdict_note(f.standing, "流程 \{f.title}"),
         ])
       }),
     ],
