@@ -73,6 +73,15 @@ fn remember(
       Text(project),
     ])[0]
   if row.text(1) is ("manual" | "off") {
+    // A binding the owner chose stays, and `reconcile` registers nothing
+    // for it; an explicit --repo still says where the flows live.
+    if explicit && evidence is Found(repo) {
+      tx.execute("UPDATE sources SET root=?,origin=? WHERE project=?", [
+        Text(repo.root),
+        Text(repo.key),
+        Text(project),
+      ])
+    }
     return
   }
   match evidence {
