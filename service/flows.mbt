@@ -122,9 +122,7 @@ fn root_of(tx : @db.Tx, project : String) -> String raise {
 /// Every flow of every project whose source repository is known, with its
 /// title, steps and target, and why it can take no verdict, or "", for the
 /// browser to show beside its screens.
-pub async fn flows(db : String) -> Json raise @db.StoreError {
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
+async fn flows(store : @db.Store) -> Json raise @db.StoreError {
   let roots = store.read(tx => {
     tx
     .query("SELECT project,root FROM sources WHERE root<>'' ORDER BY project", [])

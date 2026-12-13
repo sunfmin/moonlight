@@ -247,34 +247,31 @@ async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
 /// The statement the owner signs to approve or reopen a subject as it is now:
 /// `{"decision": "approve" | "reopen", "version": id}` or with `project` and
 /// `flow`. Answers it with its WebAuthn challenge and the owner's credential.
-pub async fn propose(db : String, json : Json) -> @core.Answer {
-  deciding(db, store => {
-    guard json is Object(o) &&
-      o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
-      raise Declined("认可决定无效")
+async fn propose(store : @db.Store, json : Json) -> @core.Answer {
+  guard json is Object(o) &&
+    o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
+    raise Declined("认可决定无效")
+  }
+  let (subject, current) = named(store, json)
+  reading(store, tx => {
+    guard owner(tx) is Object(who) && who.get("credential") is Some(credential) else {
+      raise Declined("请先登记主人")
     }
-    let (subject, current) = named(store, json)
-    reading(store, tx => {
-      guard owner(tx) is Object(who) &&
-        who.get("credential") is Some(credential) else {
-        raise Declined("请先登记主人")
-      }
-      let statement : Json = {
-        "moonlight": "verdict/1",
-        "decision": decision,
-        "subject": ToJson::to_json(subject),
-        "covers": current.covers,
-        "source": current.source,
-        "previous": previous(tx, subject),
-      }
-      let text = statement.stringify()
-      let answer : Json = {
-        "statement": text,
-        "challenge": challenge(text),
-        "credential": credential,
-      }
-      Receipt(body=answer.stringify())
-    })
+    let statement : Json = {
+      "moonlight": "verdict/1",
+      "decision": decision,
+      "subject": ToJson::to_json(subject),
+      "covers": current.covers,
+      "source": current.source,
+      "previous": previous(tx, subject),
+    }
+    let text = statement.stringify()
+    let answer : Json = {
+      "statement": text,
+      "challenge": challenge(text),
+      "credential": credential,
+    }
+    Receipt(body=answer.stringify())
   })
 }
 
@@ -282,205 +279,195 @@ pub async fn propose(db : String, json : Json) -> @core.Answer {
 /// Records an owner's verdict: the statement `propose` answered, signed by
 /// the enrolled owner's passkey. A statement about a subject that changed
 /// since, or after another verdict on it, is refused as stale.
-pub async fn decide(db : String, json : Json) -> @core.Answer {
+async fn decide(store : @db.Store, json : Json) -> @core.Answer {
   guard json is Object(o) && o.get("statement") is Some(String(text)) else {
-    return @core.Answer::usage("invalid verdict")
+    raise Declined("invalid verdict")
   }
-  deciding(db, store => {
-    let assertion = Assertion::from_json(json)
-    let statement = @json.parse(text) catch { _ => Json::null() }
-    guard statement is Object(statement) &&
-      statement.get("moonlight") == Some("verdict/1") &&
-      statement.get("decision") is Some(String("approve" | "reopen")) &&
-      statement.get("subject") is Some(subject) &&
-      statement.get("covers") is Some(covers) &&
-      statement.get("previous") is Some(String(signed_previous)) else {
-      raise Declined("认可内容无效")
+  let assertion = Assertion::from_json(json)
+  let statement = @json.parse(text) catch { _ => Json::null() }
+  guard statement is Object(statement) &&
+    statement.get("moonlight") == Some("verdict/1") &&
+    statement.get("decision") is Some(String("approve" | "reopen")) &&
+    statement.get("subject") is Some(subject) &&
+    statement.get("covers") is Some(covers) &&
+    statement.get("previous") is Some(String(signed_previous)) else {
+    raise Declined("认可内容无效")
+  }
+  let subject = Subject::parse(subject)
+  let key = reading(store, tx => {
+    match
+      tx.query("SELECT key FROM owners WHERE credential=?", [
+        Text(assertion.credential),
+      ]) {
+      [row] => row.blob(0)
+      _ => raise Declined("不是主人的通行密钥")
     }
-    let subject = Subject::parse(subject)
-    let key = reading(store, tx => {
-      match
-        tx.query("SELECT key FROM owners WHERE credential=?", [
-          Text(assertion.credential),
-        ]) {
-        [row] => row.blob(0)
-        _ => raise Declined("不是主人的通行密钥")
-      }
-    })
-    assertion.check(key, text)
-    let current = now(store, subject)
-    writing(store, tx => {
-      let stale = reason(tx, covers, current.covers)
-      guard stale == "" else { raise Declined("已过时：\{stale}") }
-      guard previous(tx, subject) == signed_previous else {
-        raise Declined("已过时：期间有新的认可")
-      }
-      let id = tx.query(
-        "INSERT INTO verdicts(subject,statement,credential,authenticator,client,signature) VALUES(?,?,?,?,?,?) RETURNING id",
-        [
-          Text(subject.key()),
-          Text(text),
-          Text(assertion.credential),
-          Blob(assertion.authenticator),
-          Blob(assertion.client),
-          Blob(assertion.signature),
-        ],
-      )[0].int(0)
-      tx.change(
-        kind="verdict",
-        id=id.to_string(),
-        from=None,
-        to=Some(@json.parse(text)),
-      )
-    })
-    |> ignore
-    receipt(true)
   })
+  assertion.check(key, text)
+  let current = now(store, subject)
+  writing(store, tx => {
+    let stale = reason(tx, covers, current.covers)
+    guard stale == "" else { raise Declined("已过时：\{stale}") }
+    guard previous(tx, subject) == signed_previous else {
+      raise Declined("已过时：期间有新的认可")
+    }
+    let id = tx.query(
+      "INSERT INTO verdicts(subject,statement,credential,authenticator,client,signature) VALUES(?,?,?,?,?,?) RETURNING id",
+      [
+        Text(subject.key()),
+        Text(text),
+        Text(assertion.credential),
+        Blob(assertion.authenticator),
+        Blob(assertion.client),
+        Blob(assertion.signature),
+      ],
+    )[0].int(0)
+    tx.change(
+      kind="verdict",
+      id=id.to_string(),
+      from=None,
+      to=Some(@json.parse(text)),
+    )
+  })
+  |> ignore
+  receipt(true)
 }
 
 ///|
 /// Keeps an agent's proposal or call for review as a request: never a verdict.
-pub async fn request(db : String, json : Json) -> @core.Answer {
-  deciding(db, store => {
-    let note = match json {
-      Object(o) if o.get("note") is Some(String(note)) => note
-      _ => ""
-    }
-    let (subject, _) = named(store, json)
-    writing(store, tx => {
-      let id = tx.query(
-        "INSERT INTO requests(subject,note) VALUES(?,?) RETURNING id",
-        [Text(subject.key()), Text(note)],
-      )[0].int(0)
-      tx.change(
-        kind="request",
-        id=id.to_string(),
-        from=None,
-        to=Some({ "subject": ToJson::to_json(subject), "note": note }),
-      )
-    })
-    |> ignore
-    receipt(true)
+async fn request_review(store : @db.Store, json : Json) -> @core.Answer {
+  let note = match json {
+    Object(o) if o.get("note") is Some(String(note)) => note
+    _ => ""
+  }
+  let (subject, _) = named(store, json)
+  writing(store, tx => {
+    let id = tx.query(
+      "INSERT INTO requests(subject,note) VALUES(?,?) RETURNING id",
+      [Text(subject.key()), Text(note)],
+    )[0].int(0)
+    tx.change(
+      kind="request",
+      id=id.to_string(),
+      from=None,
+      to=Some({ "subject": ToJson::to_json(subject), "note": note }),
+    )
   })
+  |> ignore
+  receipt(true)
 }
 
 ///|
 /// Every verdict with whether its signature, its owner and its chain verify,
 /// and whether it still covers its subject, with the reason when not; every
 /// request; and the owner, whose key's fingerprint a consumer pins.
-pub async fn verdicts(db : String) -> @core.Answer {
-  deciding(db, store => {
-    let (rows, keys, asked) = reading(store, tx => {
-      let keys : Map[String, Bytes] = Map([])
-      for row in tx.query("SELECT credential,key FROM owners", []) {
-        keys[row.text(0)] = row.blob(1)
-      }
-      let rows = tx.query(
-        "SELECT id,subject,statement,credential,authenticator,client,signature,at FROM verdicts ORDER BY id",
-        [],
-      )
-      let asked = tx.query(
-        "SELECT id,subject,note,at FROM requests ORDER BY id",
-        [],
-      )
-      (rows, keys, asked)
-    })
-    let currents : Map[String, Result[Current, String]] = Map([])
-    let requests : Array[Json] = []
-    for r in asked {
-      let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
-      // A flow stands only as its ledger and replay hold it now.
-      let superseded = match @review.evidence_required(subject) {
-        "" =>
-          match (Some(Subject::parse(subject)) catch { _ => None }) {
-            Some(Flow(..) as flow) =>
-              match cached(store, currents, flow) {
-                Err(why) => why
-                Ok(_) => ""
-              }
-            _ => ""
-          }
-        missing => missing
-      }
-      requests.push({
-        "id": r.int(0),
-        "subject": subject,
-        "note": r.text(2),
-        "at": r.text(3),
-        "superseded": superseded,
-      })
+async fn verdicts(store : @db.Store) -> @core.Answer {
+  let (rows, keys, asked) = reading(store, tx => {
+    let keys : Map[String, Bytes] = Map([])
+    for row in tx.query("SELECT credential,key FROM owners", []) {
+      keys[row.text(0)] = row.blob(1)
     }
-    let chain : Map[String, String] = Map([])
-    let list = []
-    for row in rows {
-      let text = row.text(2)
-      let statement = @json.parse(text) catch { _ => Json::null() }
-      let fields = match statement {
-        Object(o) => o
-        _ => Map([])
-      }
-      let subject_key = row.text(1)
-      let kept : Assertion = {
-        credential: row.text(3),
-        authenticator: row.blob(4),
-        client: row.blob(5),
-        signature: row.blob(6),
-      }
-      let signed_ok = match keys.get(kept.credential) {
-        Some(key) => kept.verifies(key, text)
-        None => false
-      }
-      let chained = fields.get("previous") ==
-        Some(Json::string(chain.get(subject_key).unwrap_or("")))
-      chain[subject_key] = hex(@crypto.sha256(@utf8.encode(text)))
-      let subject = Some(
-        Subject::parse(fields.get("subject").unwrap_or(Json::null())),
-      ) catch {
-        _ => None
-      }
-      let stale = match subject {
-        Some(subject) if subject.key() == subject_key =>
-          match cached(store, currents, subject) {
-            Ok(current) =>
-              reading(store, tx => {
-                reason(
-                  tx,
-                  fields.get("covers").unwrap_or(Json::null()),
-                  current.covers,
-                )
-              })
-            Err(why) => why
-          }
-        _ => "认可对象无效"
-      }
-      let json : Json = {
-        "id": row.int(0),
-        "subject": fields.get("subject").unwrap_or(Json::null()),
-        "decision": fields.get("decision").unwrap_or(Json::null()),
-        "covers": fields.get("covers").unwrap_or(Json::null()),
-        "source": fields.get("source").unwrap_or(Json::null()),
-        "at": row.text(7),
-        "verified": signed_ok && chained,
-        "current": stale == "",
-        "reason": stale,
-        "evidence": {
-          "statement": text,
-          "credential": row.text(3),
-          "authenticator": @base64.encode(row.blob(4)),
-          "client": @base64.encode(row.blob(5)),
-          "signature": @base64.encode(row.blob(6)),
-        },
-      }
-      list.push(json)
-    }
-    let owner = reading(store, tx => owner(tx))
-    let answer : Json = {
-      "owner": owner,
-      "verdicts": list,
-      "requests": requests,
-    }
-    Receipt(body=answer.stringify())
+    let rows = tx.query(
+      "SELECT id,subject,statement,credential,authenticator,client,signature,at FROM verdicts ORDER BY id",
+      [],
+    )
+    let asked = tx.query(
+      "SELECT id,subject,note,at FROM requests ORDER BY id",
+      [],
+    )
+    (rows, keys, asked)
   })
+  let currents : Map[String, Result[Current, String]] = Map([])
+  let requests : Array[Json] = []
+  for r in asked {
+    let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
+    // A flow stands only as its ledger and replay hold it now.
+    let superseded = match @review.evidence_required(subject) {
+      "" =>
+        match (Some(Subject::parse(subject)) catch { _ => None }) {
+          Some(Flow(..) as flow) =>
+            match cached(store, currents, flow) {
+              Err(why) => why
+              Ok(_) => ""
+            }
+          _ => ""
+        }
+      missing => missing
+    }
+    requests.push({
+      "id": r.int(0),
+      "subject": subject,
+      "note": r.text(2),
+      "at": r.text(3),
+      "superseded": superseded,
+    })
+  }
+  let chain : Map[String, String] = Map([])
+  let list = []
+  for row in rows {
+    let text = row.text(2)
+    let statement = @json.parse(text) catch { _ => Json::null() }
+    let fields = match statement {
+      Object(o) => o
+      _ => Map([])
+    }
+    let subject_key = row.text(1)
+    let kept : Assertion = {
+      credential: row.text(3),
+      authenticator: row.blob(4),
+      client: row.blob(5),
+      signature: row.blob(6),
+    }
+    let signed_ok = match keys.get(kept.credential) {
+      Some(key) => kept.verifies(key, text)
+      None => false
+    }
+    let chained = fields.get("previous") ==
+      Some(Json::string(chain.get(subject_key).unwrap_or("")))
+    chain[subject_key] = hex(@crypto.sha256(@utf8.encode(text)))
+    let subject = Some(
+      Subject::parse(fields.get("subject").unwrap_or(Json::null())),
+    ) catch {
+      _ => None
+    }
+    let stale = match subject {
+      Some(subject) if subject.key() == subject_key =>
+        match cached(store, currents, subject) {
+          Ok(current) =>
+            reading(store, tx => {
+              reason(
+                tx,
+                fields.get("covers").unwrap_or(Json::null()),
+                current.covers,
+              )
+            })
+          Err(why) => why
+        }
+      _ => "认可对象无效"
+    }
+    let json : Json = {
+      "id": row.int(0),
+      "subject": fields.get("subject").unwrap_or(Json::null()),
+      "decision": fields.get("decision").unwrap_or(Json::null()),
+      "covers": fields.get("covers").unwrap_or(Json::null()),
+      "source": fields.get("source").unwrap_or(Json::null()),
+      "at": row.text(7),
+      "verified": signed_ok && chained,
+      "current": stale == "",
+      "reason": stale,
+      "evidence": {
+        "statement": text,
+        "credential": row.text(3),
+        "authenticator": @base64.encode(row.blob(4)),
+        "client": @base64.encode(row.blob(5)),
+        "signature": @base64.encode(row.blob(6)),
+      },
+    }
+    list.push(json)
+  }
+  let owner = reading(store, tx => owner(tx))
+  let answer : Json = { "owner": owner, "verdicts": list, "requests": requests }
+  Receipt(body=answer.stringify())
 }
 
 ///|
@@ -508,20 +495,4 @@ fn[T] kept(body : () -> T raise) -> Result[T, String] raise {
     Declined(why) => Err(why)
     e => raise e
   }
-}
-
-///|
-/// Opens the store for `body`; a refusal answers as a usage refusal, its
-/// reason for the owner, anything else as the store's failure.
-async fn deciding(
-  db : String,
-  body : async (@db.Store) -> @core.Answer,
-) -> @core.Answer {
-  with_store(db, store => {
-    body(store) catch {
-      Declined(why) => @core.Answer::usage(why)
-      @db.Failed(why) => raise @db.Failed(why)
-      e => raise @db.Failed(e.to_string())
-    }
-  })
 }

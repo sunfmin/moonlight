@@ -44,24 +44,12 @@ fn live_routes(
     guard req.headers.get("x-moonlight") == Some("owner") else {
       return res.send_void(status=403)
     }
-    let state = @service.owner_state(db) catch { _ => Json::null() }
-    guard state is Object(s) &&
-      s.get("owner") is Some(Object(owner)) &&
-      owner.get("credential") is Some(credential) else {
-      return res.send_json({ "error": "请先登记主人" }, status=409)
-    }
     let nonce = @live.token()
-    owners.nonces[nonce] = true
-    let statement = @service.sign_in_statement(nonce)
-    res.send_json(
-      {
-        "nonce": nonce,
-        "statement": statement,
-        "challenge": @service.challenge(statement),
-        "credential": credential,
-      },
-      headers={ "Cache-Control": "no-store" },
-    )
+    let answer = @service.handle(SignInChallenge(nonce~), db~)
+    if answer is Receipt(..) {
+      owners.nonces[nonce] = true
+    }
+    render(res, answer)
   })
   ctx.post("/owner/session", (req, res) => {
     guard req.headers.get("x-moonlight") == Some("owner") else {
@@ -74,9 +62,11 @@ fn live_routes(
       return res.send_void(status=409)
     }
     owners.nonces.remove(nonce)
-    guard @service.attests(db, @service.sign_in_statement(nonce), body) else {
-      return res.send_void(status=409)
-    }
+    let answer = @service.handle(
+      SignIn(nonce~, assertion=body.stringify()),
+      db~,
+    )
+    guard answer is Receipt(..) else { return render(res, answer) }
     let cookie = @live.token()
     owners.cookies[cookie] = true
     res.send_json({ "signed_in": true }, headers={
@@ -203,9 +193,14 @@ fn live_routes(
     let (png, state, digest) = sessions.capture(session) catch {
       error => return failed(res, error)
     }
-    owner_reply(
-      res,
-      @service.capture(db, project, screen, png, state, digest~, latest~),
+    let capture : @core.Request = Capture(
+      project~,
+      screen~,
+      png~,
+      state=state.stringify(),
+      digest~,
+      latest=latest.stringify(),
     )
+    render(res, @service.handle(capture, db~))
   })
 }

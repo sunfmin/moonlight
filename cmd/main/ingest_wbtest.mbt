@@ -48,10 +48,8 @@ async test "a pin belongs to one version and retrying its token is idempotent" {
     @fs.remove(path)
     let edit : @review.Edit = Pin(1, 0.3, 0.6, "move", "one")
     let request = ToJson::to_json(edit)
-    assert_eq(ToJson::to_json(@service.review(db, request)), { "changed": true })
-    assert_eq(ToJson::to_json(@service.review(db, request)), {
-      "changed": false,
-    })
+    assert_eq(ToJson::to_json(edited(db, request)), { "changed": true })
+    assert_eq(ToJson::to_json(edited(db, request)), { "changed": false })
     let invalid : Array[@review.Edit] = [
       Pin(1, 2.0, 0.6, "move", "two"),
       Pin(1, 0.3, 0.6, " ", "three"),
@@ -59,7 +57,7 @@ async test "a pin belongs to one version and retrying its token is idempotent" {
       Favourite(99, true),
     ]
     for edit in invalid {
-      assert_true(@service.review(db, ToJson::to_json(edit)) is Refused(..))
+      assert_true(edited(db, ToJson::to_json(edit)) is Refused(..))
     }
     let handle = ["handle", "1", "moved", "--db", db]
     assert_eq(@json.parse(run(handle, exe~).1), { "changed": true })
@@ -86,13 +84,13 @@ async test "screens share one submission but keep independent favourite state" {
       fail("ingest failed")
     }
     let edit : @review.Edit = Favourite(2, true)
-    assert_eq(ToJson::to_json(@service.review(db, ToJson::to_json(edit))), {
+    assert_eq(ToJson::to_json(edited(db, ToJson::to_json(edit))), {
       "changed": true,
     })
     // The approve toggle of earlier releases records nothing any more: only
     // an owner's signed verdict approves (ADR 0004).
     let toggle : Json = { "Approve": [1, true] }
-    assert_true(@service.review(db, toggle) is Refused(..))
+    assert_true(edited(db, toggle) is Refused(..))
     guard ToJson::to_json(@service.handle(Feedback, db~)) is Object(body) &&
       body.get("versions") is Some(rows) else {
       fail("missing versions")
