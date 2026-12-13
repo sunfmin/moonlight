@@ -93,26 +93,29 @@ extern "js" fn stamp(iso : String) -> String =
   #| iso => new Date(iso).toLocaleString("zh-CN",{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 
 ///|
-fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
-  @cmd.batch([
-    @cmd.perform(t => send(Loaded(t)), () => request().wait() catch { _ => "" }),
-    @cmd.perform(t => send(Judged(t)), () => {
-      read_verdicts().wait() catch {
-        _ => ""
-      }
-    }),
-  ])
+/// Reads the library and the verdicts, both at once, and then runs `after`.
+fn fetch_library(
+  send : @cmd.Emit[Msg],
+  after~ : @cmd.Cmd = @cmd.none,
+) -> @cmd.Cmd {
+  @cmd.perform(cmd => cmd, () => {
+    let library = request()
+    let verdicts = read_verdicts()
+    let library = library.wait() catch { _ => "" }
+    let verdicts = verdicts.wait() catch { _ => "" }
+    @cmd.batch([send(Loaded(library)), send(Judged(verdicts)), after])
+  })
 }
 
 ///|
 fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
   let go = next => navigate(s, next, m, send)
   let next = match m {
-    Tick =>
-      return (
-        s,
-        @cmd.batch([fetch_library(send), @cmd.delay(send(Tick), 1200)]),
-      )
+    // The next poll waits for this one's answers: on a slow host (a
+    // verdicts read 1 to 8 s) a poll on a fixed beat piled reads up on the
+    // server until each outlived its timeout, and the page stopped seeing
+    // the store.
+    Tick => return (s, fetch_library(send, after=@cmd.delay(send(Tick), 1200)))
     Details(id) =>
       return (
         { ..s, details: id, },

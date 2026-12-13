@@ -1,6 +1,18 @@
+// Every page of the library at its own URL: a copy opened at one, reload,
+// back and forward land where they were.
 import assert from 'node:assert/strict'
+import {main,library} from './fixture.mjs'
 
-export async function navigation(page,browser) {
+await main(import.meta,async t=>{
+  await library(t)
+  await t.start()
+  const page=await t.open(1280)
+  await page.waitForSelector('.entry')
+  await navigation(page,t.browser)
+  console.log('Journal, project, gallery and image URLs, reload, back and forward passed')
+})
+
+async function navigation(page,browser) {
   const today=page.url()
   await page.locator('.leaf').first().click()
   await page.waitForSelector('.paper')

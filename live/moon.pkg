@@ -7,4 +7,9 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/base64",
   "moonlight/review",
+  "moonlight/wire",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"

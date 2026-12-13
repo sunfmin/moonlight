@@ -1,0 +1,10 @@
+{
+  "tree": "3f54e9022dc63b74e1d2d96880eb3b8f9c00a594+6b6a71df41ba73fd",
+  "lines": 47,
+  "serves": "moonlight#15",
+  "considered": "Putting the readers in moonlight/review (already js+native) instead of a new package: rejected, review is the version/verdict model and the issue asks for a reader of the live wire; deleted the browser's field/number/words/array/parsed and scrollable_at, and live/'s controls_of/bounds/holds/frame_of, all now in moonlight/wire",
+  "reviewer": "codex:01a26f6e-a58e-7a81-ba13-84451958b181:default",
+  "author": "claude-code:f29c020b-9112-5a00-b07d-ad6a66e22cbf:opus",
+  "cut": "In wire/wire.mbt, build no_state with state_of(Json::null()), fold Rect::holds into its sole caller Control::holds, and drop the unused Eq and Debug derives on Variant, Target and Answer. Share the JSON parser and numeric fallback in wire/wire.mbt with cmd/browser/live.mbt so the variant selector can reuse them in one expression.",
+  "answer": "Done: no_state is state_of(null); Rect::holds folded into Control::holds; Debug dropped from Control, State, Variant, Target and both derives from Answer (Eq stays on the four the browser's Live holds, as Live derives Eq); the browser's parsed() is gone, it and the variant selector use @wire.parsed. The numeric fallback stays private: exposed, the browser would call a number() decode again, which the issue's acceptance counts to 0"
+}

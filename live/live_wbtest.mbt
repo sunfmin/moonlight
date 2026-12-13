@@ -44,10 +44,7 @@ test "a recording keeps no text typed into a secure control" {
       control("name", ["textField"], ""),
     ],
   }
-  guard before is Object(b) &&
-    b.get("controls") is Some(Array([Object(secret), Object(name)])) else {
-    fail("fixture")
-  }
+  guard @wire.controls_of(before) is [secret, name] else { fail("fixture") }
   let typed = record("type", "secret", "hunter2", secret, before, after)
   assert_false(typed.stringify().contains("hunter2"))
   assert_eq(
@@ -93,4 +90,53 @@ test "a scroll takes whole scene points only, none when it names none" {
     }
     assert_eq(refused, "invalid argument", msg=key)
   }
+}
+
+///|
+async test "a scroll finds its container by the frame as the provider gave it, as the browser's wheel does" {
+  let provider = Provider::new("http://127.0.0.1:1")
+  let sessions = Sessions::new([provider])
+  let session : Session = {
+    id: "live-1",
+    token: "t",
+    role: Owner,
+    provider,
+    target: Json::null(),
+    runtime: Json::null(),
+    binding: false,
+    latest: Json::null(),
+    wire: "s1",
+    scenario: "",
+    variant: Json::null(),
+    actions: [],
+    lost: "",
+  }
+  // The fixture of the browser's test of the same point (cmd/browser).
+  let controls = @wire.controls_of({
+    "controls": [
+      {
+        "element": "e-feed",
+        "semanticId": "feed",
+        "rect": { "x": 10.5, "y": 100, "width": 300, "height": 400 },
+        "traits": ["scrollable"],
+      },
+    ],
+  })
+  async fn scrolled(x : Double) -> String {
+    let request : Map[String, Json] = {
+      "x": Json::number(x),
+      "y": Json::number(200),
+      "dy": Json::number(10),
+    }
+    try {
+      ignore(sessions.scroll(session, request, controls[0], controls))
+      ""
+    } catch {
+      Failed(reason~, ..) => reason
+    }
+  }
+  // Left of the list's frame: no container, the provider never asked.
+  assert_eq(scrolled(10.2), "not-scrollable")
+  // On it: the scroll goes to the provider, here one that does not answer.
+  assert_eq(scrolled(10.5), "provider-unreachable")
 }
