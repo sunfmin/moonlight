@@ -422,6 +422,8 @@ test "a project's flows show their steps and the owner's verdict on each" {
     project: "Sky",
     flow: "save",
     title: "Save a draft",
+    target: "ios/iphone",
+    superseded: "",
     steps: [
       { name: "Edit", description: "", screen: "editor", state: "draft", },
       { name: "Save", description: "", screen: "editor", state: "saved", },
@@ -446,6 +448,19 @@ test "a project's flows show their steps and the owner's verdict on each" {
       "需要重新认可：动作或预期结果变了。范围：流程 Save a draft。",
     ),
   )
+  // A flow its last replay does not stand for says what to do, and takes no
+  // verdict.
+  let unreplayed = html({
+    ..gallery,
+    flows: [
+      {
+        ..flow,
+        superseded: "请在目标平台的宿主上用 trot-cli replay 重放",
+      },
+    ],
+  })
+  assert_true(unreplayed.contains("verdict superseded"), msg=unreplayed)
+  assert_true(unreplayed.contains("trot-cli replay"))
 }
 
 ///|

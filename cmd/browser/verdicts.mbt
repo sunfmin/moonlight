@@ -164,7 +164,7 @@ fn flows(s : Model, project : String, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.article(class="flow", [
           @h.div(class="line", [
             @h.strong(f.title),
-            verdict_tool(s, f.subject(), 0, send),
+            verdict_tool(s, f.subject(), 0, send, eligible=f.superseded == ""),
           ]),
           @h.ol(
             f.steps.map(step => {
@@ -176,7 +176,11 @@ fn flows(s : Model, project : String, send : @cmd.Emit[Msg]) -> @h.Html {
               ])
             }),
           ),
-          verdict_note(s, f.subject(), 0, "流程 \{f.title}"),
+          if f.superseded == "" {
+            verdict_note(s, f.subject(), 0, "流程 \{f.title}")
+          } else {
+            @h.p(class="verdict superseded", f.superseded)
+          },
         ])
       }),
     ],

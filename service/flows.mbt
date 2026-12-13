@@ -8,6 +8,8 @@ priv struct Definition {
   steps : Array[Json]
   /// The replay script's path in the repository, or "".
   script : String
+  /// The target the flow is bound to, `ios/iphone`, or "" for none.
+  target : String
 }
 
 ///|
@@ -30,14 +32,54 @@ async fn definition(root : String, flow : String) -> Definition raise Declined {
       _ => default
     }
   }
-  { title: text("title", flow), steps, script: text("script", ""), }
+  {
+    title: text("title", flow),
+    steps,
+    script: text("script", ""),
+    target: @review.target_key(o.get("target").unwrap_or(Json::null())),
+  }
+}
+
+///|
+/// Why no request or verdict can be about the flow as the ledger holds it
+/// now, and what to do, or "" when one can: it is bound to a target, and its
+/// last replay record names that target and a device runtime of that family
+/// (`trot-cli help ledger`). A record of another target, or of none, counts
+/// for nothing, whatever its verdict (ADR 0007).
+async fn replayed(
+  root : String,
+  flow : String,
+  target : String,
+) -> String noraise {
+  guard target != "" else {
+    return "流程 \{flow} 没有绑定目标平台，只作历史：请用 trot-cli explore --target 绑定，并在目标平台的宿主上重放后再请求认可"
+  }
+  let record = @json.parse(
+    @fs.read_text(root + "/qa/flows/\{flow}/replay.json"),
+  ) catch {
+    _ => Json::null()
+  }
+  match record {
+    Object(r) if r.get("kind") == Some("trot-cli.replay") &&
+      @review.target_key(r.get("target").unwrap_or(Json::null())) == target &&
+      @review.satisfies(
+        r.get("runtime").unwrap_or(Json::null()),
+        @review.target_of_key(target),
+      ) => ""
+    _ =>
+      "流程 \{flow} 最近一次重放不在\{@review.target_label(target)}的真机宿主上，只作历史：请在目标平台的宿主上用 trot-cli replay 重放后再请求认可"
+  }
 }
 
 ///|
 /// A flow as the ledger holds it now: its steps (the route and each state on
 /// it) and its script (the actions and the outcome it expects), each by its
-/// SHA-256, so a change to anything else keeps the verdict.
-async fn flow_now(root : String, flow : String) -> Current raise Declined {
+/// SHA-256, so a change to anything else keeps the verdict; with the target
+/// it is bound to, and why it can take no verdict now, or "" (`replayed`).
+async fn flow_now(
+  root : String,
+  flow : String,
+) -> (Current, String, String) raise Declined {
   guard root != "" &&
     flow != "" &&
     flow
@@ -45,7 +87,7 @@ async fn flow_now(root : String, flow : String) -> Current raise Declined {
     .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
     raise Declined("找不到项目的 trot-cli 流程")
   }
-  let { steps, script: path, .. } = definition(root, flow)
+  let { steps, script: path, target, .. } = definition(root, flow)
   let script = match path {
     "" => ""
     path if !path.contains("..") =>
@@ -58,13 +100,14 @@ async fn flow_now(root : String, flow : String) -> Current raise Declined {
       )
     _ => ""
   }
-  {
+  let current : Current = {
     covers: {
       "steps": hex(@crypto.sha256(@utf8.encode(Json::array(steps).stringify()))),
       "script": script,
     },
     source: head(root),
   }
+  (current, target, replayed(root, flow, target))
 }
 
 ///|
@@ -78,7 +121,8 @@ fn root_of(tx : @db.Tx, project : String) -> String raise {
 
 ///|
 /// Every flow of every project whose source repository is known, with its
-/// title and steps, for the browser to show beside its screens.
+/// title, steps and target, and why it can take no verdict, or "", for the
+/// browser to show beside its screens.
 pub async fn flows(db : String) -> Json raise @db.StoreError {
   let store = @db.open(db, migrations=@core.migrations)
   defer store.close()
@@ -94,7 +138,9 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
       _ => continue
     }
     for flow in names {
-      let { title, steps, .. } = definition(root, flow) catch { _ => continue }
+      let { title, steps, target, .. } = definition(root, flow) catch {
+        _ => continue
+      }
       let steps = steps.map(step => {
         let field = (key : String) => {
           match step {
@@ -114,6 +160,8 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
         "project": project,
         "flow": flow,
         "title": title,
+        "target": target,
+        "superseded": replayed(root, flow, target),
         "steps": steps,
       })
     }
