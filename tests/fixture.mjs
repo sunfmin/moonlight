@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto"
 // Draw a fictional trail log in the test browser. No network or sample files.
 export async function screenshot(page, index) {
   const url = await page.evaluate(i => {
@@ -42,4 +43,15 @@ export async function screenshot(page, index) {
     return canvas.toDataURL()
   },index)
   return Buffer.from(url.split(',')[1],'base64')
+}
+
+// A capture of the profile, as a provider's Capture answers it: `png` drawn
+// on `runtime` at scale 2, for the session's `target`, null for none.
+export function captured(png,{runtime={platform:'ios',deviceFamily:'iphone',environment:'device',osVersion:'26.2'},
+  target={platform:'ios',deviceFamily:'iphone'},scenario='',variant=''}={}) {
+  const [pixelWidth,pixelHeight]=[png.readUInt32BE(16),png.readUInt32BE(20)]
+  const observation={...(target?{target}:{}),runtime,textCategory:'large',
+    bounds:{x:0,y:0,width:pixelWidth/2,height:pixelHeight/2},scale:2,limitations:[]}
+  return JSON.stringify({state:{provider:'tide-xcode',session:'s1',scenario,variant,generation:1,revision:1,frame:1,observation},
+    image:png.toString('base64'),digest:'sha256:'+createHash('sha256').update(png).digest('hex'),pixelWidth,pixelHeight})
 }

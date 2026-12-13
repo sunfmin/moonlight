@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {centers,mark,anchored} from './checks.mjs'
-import {screenshot} from './fixture.mjs'
+import {screenshot,captured} from './fixture.mjs'
 import {provider} from './live.mjs'
 
 const cwd = mkdtempSync(join(tmpdir(),'moonlight-'))
@@ -76,17 +76,19 @@ try {
     const bytes=await screenshot(page,i)
     images.push(bytes)
     writeFileSync(join(cwd,i+'.png'),bytes)
+    // Atlas renders on the iPhone, as its provider captured it.
+    writeFileSync(join(cwd,i+'.json'),captured(bytes))
   }
   for(const project of ['Delta','Summit','Coast','Grove']) {
     cli('ingest',project,'--shot','Lake=0.png','--shot','Ridge=1.png')
   }
-  const batch=['ingest','Atlas','--shot','Lake=0.png','--shot','Ridge=1.png','--shot','Valley=2.png']
+  const batch=['ingest','Atlas','--shot','Lake=0.json','--shot','Ridge=1.json','--shot','Valley=2.json']
   const first=cli(...batch)
   assert.equal(first.versions[0].digest,createHash('sha256').update(images[0]).digest('hex'))
   assert.equal(cli(...batch).changed,false)
-  const updated=cli('ingest','Atlas','--shot','Lake=3.png')
+  const updated=cli('ingest','Atlas','--shot','Lake=3.json')
   assert.equal(updated.versions[0].revision,2)
-  for(let i=0;i<4;i++)rmSync(join(cwd,i+'.png'))
+  for(let i=0;i<4;i++){rmSync(join(cwd,i+'.png'));rmSync(join(cwd,i+'.json'))}
   await page.reload()
   if(process.env.MOONLIGHT_TEST_REX) await (await import("./rex.mjs")).throughRex(browser,url)
   await page.waitForSelector('.entry')
@@ -169,9 +171,9 @@ try {
   await review.click('.refresh')
   assert.match(await review.innerText('.response'),/Adjusted/)
   await stop()
-  writeFileSync(join(cwd,'new.png'),images[2])
-  cli('ingest','Atlas','--shot','Lake=new.png')
-  rmSync(join(cwd,'new.png'))
+  writeFileSync(join(cwd,'new.json'),captured(images[2]))
+  cli('ingest','Atlas','--shot','Lake=new.json')
+  rmSync(join(cwd,'new.json'))
   await start()
   await review.goto(url)
   await review.locator('.leaf').first().click()

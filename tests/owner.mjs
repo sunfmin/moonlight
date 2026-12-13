@@ -6,6 +6,7 @@ import {mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {shooter} from './render.mjs'
+import {captured} from './fixture.mjs'
 
 async function passkey(page) {
   const cdp=await page.context().newCDPSession(page)
@@ -105,8 +106,8 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
 
   // Save now discards: the screen renders the same bytes, so the visual
   // approval stands, while the flow's changed outcome reopens it.
-  writeFileSync(join(cwd,'same.png'),images[2])
-  cli('ingest','Atlas','--shot','Lake=same.png')
+  writeFileSync(join(cwd,'same.json'),captured(images[2]))
+  cli('ingest','Atlas','--shot','Lake=same.json')
   writeFileSync(script,"await $('~save').click(); await expect($('~status')).toHaveText('Discarded')\n")
   const after=verdicts().verdicts
   assert.deepEqual(after.map(v=>[v.subject.kind,v.current,v.reason]),
@@ -117,11 +118,42 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   await steady(page,env.MOONLIGHT_DB,'.flows .verdict.reopened')
   await capture('gallery','flows')
 
+  // The same pixels rendered by the old Mac host, kept before targets, or by
+  // a Mac for the iPhone's target: each a version of its own, history, which
+  // neither replaces the iPhone's approved version nor reopens it.
+  writeFileSync(join(cwd,'same.png'),images[2])
+  const old=cli('ingest','Atlas','--shot','Lake=same.png').versions[0]
+  writeFileSync(join(cwd,'same.json'),captured(images[2],{runtime:{platform:'macos',deviceFamily:'mac',environment:'device',osVersion:'26.2'}}))
+  const mac=cli('ingest','Atlas','--shot','Lake=same.json').versions[0]
+  const kept=cli('feedback').versions
+  assert.deepEqual([old,mac].map(v=>kept.find(k=>k.id===v.id)).map(v=>[v.target,v.eligibility]),
+    [['','unknown-provenance'],['ios/iphone','target-mismatch']])
+  assert.deepEqual(verdicts().verdicts.map(v=>[v.subject.kind,v.current]),[['visual',true],['flow',false]])
+  assert.equal((await post('/verdict/propose',{decision:'approve',version:old.id})).status(),409)
+  assert.match((await (await post('/verdict/propose',{decision:'approve',version:mac.id})).json()).error,/不能用于认可/)
+  const approved=verdicts().verdicts[0].covers.version
+  await page.goto(`${local}/#page=project%2FAtlas&version=${approved}`)
+  await page.waitForSelector('.notes .verdict.approved')
+  await page.locator('.against button').filter({hasText:'旧图'}).click()
+  await page.waitForSelector('.pair')
+  assert.match(await page.innerText('.canvas'),/旧图/)
+  assert.match(await page.innerText('.notes .provenance'),/目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机/)
+  // The comparison is the tab's own: chosen again after the times are fixed.
+  await steady(page,env.MOONLIGHT_DB,'.against button')
+  await page.locator('.against button').filter({hasText:'旧图'}).click()
+  await page.waitForSelector('.pair')
+  await capture('studio','history')
+
   // New bytes for Lake reopen its visual approval, with the reason.
-  writeFileSync(join(cwd,'same.png'),images[0])
-  const next=cli('ingest','Atlas','--shot','Lake=same.png').versions[0]
+  writeFileSync(join(cwd,'same.json'),captured(images[0]))
+  const next=cli('ingest','Atlas','--shot','Lake=same.json').versions[0]
   rmSync(join(cwd,'same.png'))
-  assert.equal(verdicts().verdicts[0].reason,`新版本 r${next.revision} 取代了认可的 r${next.revision-1}`)
+  rmSync(join(cwd,'same.json'))
+  // The Mac's r in between, history, is passed over: the iPhone's new
+  // version replaces the one approved.
+  const covered=kept.find(v=>v.id===approved).revision
+  assert.equal(verdicts().verdicts[0].reason,`新版本 r${next.revision} 取代了认可的 r${covered}`)
+  await page.click('.back')
   const fresh=page.locator('.prints article').filter({hasText:'Lake'}).filter({hasText:`v${next.revision}`})
   await fresh.waitFor()
   await fresh.locator('.print').click()
@@ -211,6 +243,9 @@ async function live(page,{url,cli,capture}) {
   const shot=versions.find(v=>v.project==='Reference')
   assert.equal(shot.variant,'zh-Hans dark 390×844')
   assert.equal(shot.scenario,'moonlight.conformance')
+  // The session opened for the first target a device serves, the iPhone's.
+  assert.deepEqual([shot.target,shot.eligibility,shot.observation.runtime.environment],['ios/iphone','','device'])
+  assert.match(await page.innerText('.live .host'),/目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机/)
 
   // An agent's session is its own: it cannot read the owner's, the owner's
   // token is no use without the owner's browser, and only the owner lists.
