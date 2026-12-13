@@ -6,6 +6,7 @@ priv enum Page {
   Stars
   Feedback
   Wall(String)
+  Live
 }
 
 ///|
@@ -28,6 +29,12 @@ priv struct Model {
   waiting : Array[Int32]
   toast : Int32
   minute : Int32
+  verdicts : Array[@review.Verdict]
+  requests : Array[@review.Request]
+  flows : Array[@review.Flow]
+  /// An owner's ceremony is in progress: one at a time.
+  signing : Bool
+  live : Live
 }
 
 ///|
@@ -51,6 +58,11 @@ priv enum Msg {
   Mode
   Compare
   Zoom
+  Judged(String)
+  Charted(String)
+  Decide(String, String)
+  Decided(String)
+  Lived(LiveMsg)
 }
 
 ///|
@@ -72,7 +84,14 @@ extern "js" fn stamp(iso : String) -> String =
 
 ///|
 fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
-  @cmd.perform(t => send(Loaded(t)), () => request().wait() catch { _ => "" })
+  @cmd.batch([
+    @cmd.perform(t => send(Loaded(t)), () => request().wait() catch { _ => "" }),
+    @cmd.perform(t => send(Judged(t)), () => {
+      read_verdicts().wait() catch {
+        _ => ""
+      }
+    }),
+  ])
 }
 
 ///|
@@ -96,6 +115,43 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         s
       }
     Refresh => return (s, fetch_library(send))
+    Judged(body) => {
+      let (verdicts, requests) = @review.verdicts_of(@json.parse(body)) catch {
+        _ => return (s, @cmd.none)
+      }
+      { ..s, verdicts, requests, }
+    }
+    Charted(body) => {
+      let flows : Array[@review.Flow] = try {
+        guard @json.parse(body) is Object(o) && o.get("flows") is Some(rows) else {
+          fail("no flows")
+        }
+        @json.from_json(rows)
+      } catch {
+        _ => return (s, @cmd.none)
+      }
+      { ..s, flows, }
+    }
+    Decide(subject, decision) => {
+      if s.signing {
+        return (s, @cmd.none)
+      }
+      return (
+        { ..s, signing: true, error: "", },
+        @cmd.perform(why => send(Decided(why)), () => {
+          ceremony("/verdict/propose", "/verdict", proposal(subject, decision)).wait() catch {
+            _ => "通行密钥不可用"
+          }
+        }),
+      )
+    }
+    Lived(m) => return live_update(s, m, send)
+    Navigate(Live) => {
+      let (model, cmd) = go({ ..s, page: Live, focus: None, selected: 0, })
+      return (model, @cmd.batch([cmd, send(Lived(Poll))]))
+    }
+    Decided(why) =>
+      return ({ ..s, signing: false, error: why, }, fetch_library(send))
     Mark(x, y) =>
       {
         ..s,
@@ -204,14 +260,16 @@ fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today => s.versions.filter(v => today(v.submitted))
     Stars => s.versions.filter(v => v.favourite)
-    Feedback | Projects => s.versions
+    Feedback | Projects | Live => s.versions
     Wall(name) => {
+      // The latest version of each screen in each scenario and variant.
       let seen : Map[String, Bool] = Map([])
       s.versions.filter(v => {
-        if v.project != name || seen.contains(v.screen) {
+        let key = v.subject().stringify()
+        if v.project != name || seen.contains(key) {
           return false
         }
-        seen[v.screen] = true
+        seen[key] = true
         true
       })
     }
@@ -236,6 +294,7 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       mast(s, send),
       match s.page {
         Feedback => inbox(s, send)
+        Live => live_page(s, send)
         Wall(name) => wall(s, rows, name, send)
         _ => journal(s, rows, send)
       },
@@ -276,8 +335,20 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           toast: 0,
           minute: 0,
           error: "",
+          verdicts: [],
+          requests: [],
+          flows: [],
+          signing: false,
+          live: no_live,
         },
-        send(Tick),
+        @cmd.batch([
+          send(Tick),
+          @cmd.perform(t => send(Charted(t)), () => {
+            read_flows().wait() catch {
+              _ => ""
+            }
+          }),
+        ]),
       )
     },
     subscriptions=(_, send) => @sub.on_url_changed(send.map(_ => Follow)),

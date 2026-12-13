@@ -12,6 +12,15 @@ async fn reply(
 }
 
 ///|
+/// An owner's refusal says why, for the owner to read: it names no path.
+async fn owner_reply(res : @moonback.Responder, answer : @core.Answer) -> Unit {
+  let status = if answer is Refused(..) { 409 } else { 200 }
+  res.send_json(ToJson::to_json(answer), status~, headers={
+    "Cache-Control": "no-store",
+  })
+}
+
+///|
 /// Serve the UI bundle and review routes
 /// until `run` finishes. The caller binds
 /// the listener and announces the address.
@@ -19,6 +28,7 @@ async fn reply(
 async fn serve(
   db : String,
   assets : Map[String, Bytes],
+  provider? : @live.Provider,
   run : async (@moonback.App) -> Unit,
 ) -> Unit {
   guard !assets.is_empty() else {
@@ -31,10 +41,21 @@ async fn serve(
         @moonback.Middleware(next => {
           (req, res) => {
             let host = req.headers.get("host").unwrap_or("")
+            // A page of another origin may not write, even same-site.
+            let origin = req.headers.get("origin")
+            // A link from another site may open the page, as the move to
+            // localhost for the owner's passkey does; nothing else it may.
+            let opens = req.meth is Get &&
+              req.headers.get("sec-fetch-mode") == Some("navigate") &&
+              req.headers.get("sec-fetch-dest") == Some("document")
             guard (
                 host.has_prefix("127.0.0.1:") || host.has_prefix("localhost:")
               ) &&
-              req.headers.get("sec-fetch-site") != Some("cross-site") else {
+              (opens || req.headers.get("sec-fetch-site") != Some("cross-site")) &&
+              (
+                origin is None ||
+                origin.map(o => o.to_owned()) == Some("http://\{host}")
+              ) else {
               return res.send_void(status=403)
             }
             next(req, res)
@@ -56,6 +77,41 @@ async fn serve(
         }
         reply(res, @service.review(db, body), 400)
       })
+      ctx.get("/verdicts", (_, res) => reply(res, @service.verdicts(db), 500))
+      ctx.get("/flows", (_, res) => {
+        let flows = @service.flows(db) catch {
+          _ => return res.send_void(status=500)
+        }
+        res.send_json(flows, headers={ "Cache-Control": "no-store" })
+      })
+      ctx.get("/owner", (_, res) => {
+        let state = @service.owner_state(db) catch {
+          _ => return res.send_void(status=500)
+        }
+        res.send_json(state, headers={ "Cache-Control": "no-store" })
+      })
+      // The owner's ceremonies: enroll once, then propose a verdict and post
+      // it signed by the passkey. Nothing else here records a verdict.
+      let owner = (path : String, action : async (String, Json) -> @core.Answer) => {
+        ctx.post(path, (req, res) => {
+          guard req.headers.get("x-moonlight") == Some("owner") else {
+            return res.send_void(status=403)
+          }
+          let body = req.body.json() catch {
+            _ => return res.send_void(status=400)
+          }
+          owner_reply(res, action(db, body))
+        })
+      }
+      owner("/owner", @service.enroll)
+      owner("/verdict/propose", @service.propose)
+      owner("/verdict", @service.decide)
+      if provider is Some(provider) {
+        live_routes(ctx, db, @live.Sessions::new(provider), {
+          nonces: Map([]),
+          cookies: Map([]),
+        })
+      }
       ctx.get("/image/:digest", (req, res) => {
         guard @service.image(db, req.params["digest"].to_owned()) is Some(png) else {
           return res.send_void(status=404)
@@ -75,12 +131,19 @@ async fn serve(
 }
 
 ///|
-async fn serve_command(db : String, number : String) -> Unit {
+async fn serve_command(db : String, number : String, url : String) -> Unit {
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
   }
-  serve(db, warren_assets(), app => {
+  let provider = if url == "" {
+    None
+  } else {
+    Some(@live.Provider::new(url)) catch {
+      Failed(message~, ..) => return finish(@core.Answer::usage(message))
+    }
+  }
+  serve(db, warren_assets(), provider?, app => {
     @service.reconcile_all(db)
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }

@@ -1,0 +1,9 @@
+// The live sessions: Moonlight's client of a scene provider of the Moonlight
+// Protocol profile, on loopback, and each browser's or agent's session of it.
+supported_targets = "+native"
+
+import {
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/base64",
+}

@@ -46,6 +46,11 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
           },
         ],
       ),
+      @h.button(
+        class=active(s.page == Live),
+        on_click=send(Navigate(Live)),
+        "现场",
+      ),
     ]),
     @h.button(class="mode", title="切换外观", on_click=send(Mode), [
       @h.span(label),
@@ -167,6 +172,7 @@ fn wall(
     ]),
     @h.div(class="line", [@h.h1(name), @h.small("\{rows.length()} 幅画面")]),
     prints(rows, send),
+    flows(s, name, send),
   ])
 }
 
@@ -185,7 +191,7 @@ fn prints(rows : Array[@review.Version], send : @cmd.Emit[Msg]) -> @h.Html {
           favourite(v, send),
         ]),
         @h.small(
-          (if v.approved { "已认可　" } else { "" }) +
+          (if v.variant == "" { "" } else { v.variant + "　" }) +
           (if v.annotations.is_empty() {
             ""
           } else {

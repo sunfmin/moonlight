@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "The browser then holds an HttpOnly cookie that lives only as long as this server runs.",
+  "source": "docs/adr/0006-live-control.md:9"
+}

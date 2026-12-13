@@ -60,7 +60,7 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
     let versions : Array[@review.Version] = []
     for
       row in tx.query(
-        "SELECT id,project,screen,digest,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,'') FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
+        "SELECT id,project,screen,digest,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,''),scenario,variant,source FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
         [],
       ) {
       versions.push({
@@ -75,6 +75,9 @@ fn library(store : @db.Store) -> Json raise @db.StoreError {
         submitted: row.text(6),
         favourite: row.int(7) == 1,
         approved: row.int(8) == 1,
+        scenario: row.text(11),
+        variant: row.text(12),
+        source: row.text(13),
         annotations: notes.get(row.int(0)).unwrap_or([]),
       })
     }

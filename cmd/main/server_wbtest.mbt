@@ -2,6 +2,7 @@
 async test "loopback serves the library but rejects cross-site requests" {
   with_store(db => {
     let mut statuses = (0, 0)
+    let mut others = (0, 0, 0)
     serve(db, { "/index.html": b"Moonlight" }, app => {
       let listener = @moonback.listen(host="127.0.0.1", port=0)
       @async.with_task_group(group => {
@@ -12,9 +13,30 @@ async test "loopback serves the library but rejects cross-site requests" {
           "Sec-Fetch-Site": "cross-site",
         })
         statuses = (allowed.code, blocked.code)
+        // A link from another site may open the page itself, never read or
+        // write through it, nor post from another origin.
+        let page = "http://\{listener.local_addr()}/index.html"
+        let (opened, _) = @http.get(page, headers={
+          "Sec-Fetch-Site": "cross-site",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Dest": "document",
+        })
+        let (read, _) = @http.get(url, headers={
+          "Sec-Fetch-Site": "cross-site",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Dest": "iframe",
+        })
+        let (posted, _) = @http.request_text(
+          Post,
+          "http://\{listener.local_addr()}/verdict",
+          "{}",
+          headers={ "X-Moonlight": "owner", "Origin": "http://evil.test" },
+        )
+        others = (opened.code, read.code, posted.code)
       })
     })
     assert_eq(statuses, (200, 403))
+    assert_eq(others, (200, 403, 403))
   })
 }
 

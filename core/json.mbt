@@ -11,12 +11,14 @@ pub impl ToJson for Request with fn to_json(self) {
         "response": response,
         "dry_run": dry_run,
       }
-    Ingest(project~, shots~, dry_run~) =>
+    Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
       {
         "command": "ingest",
         "project": project,
         "shots": shots,
         "dry_run": dry_run,
+        "scenario": scenario,
+        "variant": variant,
       }
     Doctor => { "command": "doctor" }
     Changes(since~) => { "command": "changes", "since": optional_json(since) }
@@ -42,6 +44,14 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         project~,
         shots=@json.from_json(shots, path~),
         dry_run=object.get("dry_run") == Some(true),
+        scenario=match object.get("scenario") {
+          Some(String(scenario)) => scenario
+          _ => ""
+        },
+        variant=match object.get("variant") {
+          Some(String(variant)) => variant
+          _ => ""
+        },
       )
     "doctor" => Doctor
     "changes" => Changes(since=optional_from(object.get("since"), path))

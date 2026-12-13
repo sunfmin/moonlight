@@ -3,6 +3,32 @@ import {mkdirSync,rmSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {mark} from './checks.mjs'
 
+// Writes a stable picture of `page` as `screen` in `state`, and records it
+// in `images`, the lightbox manifest's.
+export function shooter(page,{dir,images,settle,touch,width,appearance}) {
+  return async function capture(screen,state) {
+    await page.mouse.move(0,0)
+    await settle(page)
+    // Names what sticks out past the viewport, when anything does.
+    const wide=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth?'':
+      [...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth)
+        .map(e=>e.tagName+'.'+e.className).slice(-5).join(' '))
+    assert.equal(wide,'',screen)
+    const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
+    const name=[screen,state,width,appearance].join('-')+'.png'
+    const options={animations:'disabled',caret:'hide'}
+    const first=await page.screenshot(options)
+    const second=await page.screenshot(options)
+    if(!first.equals(second)) {
+      writeFileSync('_build/first-'+name,first)
+      writeFileSync('_build/second-'+name,second)
+      assert.fail('Unstable '+name)
+    }
+    writeFileSync(dir+'/'+name,first)
+    images[name]={screen,state,variants,scale:1}
+  }
+}
+
 export async function render(browser,url,file,settle) {
   // Only the disposable acceptance store, after the real-time CLI checks.
   const db=new DatabaseSync(file)
@@ -36,23 +62,7 @@ export async function render(browser,url,file,settle) {
     page.setDefaultTimeout(5000)
     await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
     await page.goto(url)
-    async function capture(screen,state) {
-      await page.mouse.move(0,0)
-      await settle(page)
-      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),screen)
-      const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
-      const name=[screen,state,width,appearance].join('-')+'.png'
-      const options={animations:'disabled',caret:'hide'}
-      const first=await page.screenshot(options)
-      const second=await page.screenshot(options)
-      if(!first.equals(second)) {
-        writeFileSync('_build/first-'+name,first)
-        writeFileSync('_build/second-'+name,second)
-        assert.fail('Unstable '+name)
-      }
-      writeFileSync(dir+'/'+name,first)
-      images[name]={screen,state,variants,scale:1}
-    }
+    const capture=shooter(page,{dir,images,settle,touch,width,appearance})
     await page.waitForSelector('.entry')
     await capture('journal','today')
     await page.getByRole('button',{name:'项目',exact:true}).click()
@@ -139,6 +149,6 @@ export async function render(browser,url,file,settle) {
     reset.exec("UPDATE deliveries SET issue=0,action='',failure='Factorium 命令不可用或超时' WHERE annotation=3")
     reset.close()
   }
-  writeFileSync(dir+'/lightbox.json',JSON.stringify({kind:'lightbox.manifest',version:1,images},null,2))
   console.log('Stable synthetic renders',Object.keys(images).length)
+  return images
 }

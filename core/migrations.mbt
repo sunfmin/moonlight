@@ -53,4 +53,21 @@ pub let migrations : Array[String] = [
     #|  WHERE kind='binding' AND "to" IS NULL;
     #|INSERT OR IGNORE INTO sources(project,mode) SELECT DISTINCT project,'legacy' FROM submissions;
   ),
+  // A version's subject is its screen in one scenario and variant; the
+  // old `approved` flag stays as history, never a verdict.
+  (
+    #|ALTER TABLE versions ADD COLUMN scenario TEXT NOT NULL DEFAULT '';
+    #|ALTER TABLE versions ADD COLUMN variant TEXT NOT NULL DEFAULT '';
+    #|ALTER TABLE versions ADD COLUMN source TEXT NOT NULL DEFAULT '';
+    #|ALTER TABLE versions ADD COLUMN provenance TEXT NOT NULL DEFAULT '';
+    #|CREATE TABLE owners(credential TEXT PRIMARY KEY, key BLOB NOT NULL,
+    #|  enrolled TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|CREATE TABLE verdicts(id INTEGER PRIMARY KEY, subject TEXT NOT NULL,
+    #|  statement TEXT NOT NULL, credential TEXT NOT NULL REFERENCES owners,
+    #|  authenticator BLOB NOT NULL, client BLOB NOT NULL, signature BLOB NOT NULL,
+    #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|CREATE TABLE requests(id INTEGER PRIMARY KEY, subject TEXT NOT NULL,
+    #|  note TEXT NOT NULL DEFAULT '',
+    #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+  ),
 ]

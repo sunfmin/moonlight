@@ -99,7 +99,13 @@ test "the store's requests and answers read back" {
 ///|
 test "local review requests and receipts read back" {
   let requests : Array[@core.Request] = [
-    Ingest(project="Sky", shots=["Lake=lake.png"], dry_run=true),
+    Ingest(
+      project="Sky",
+      shots=["Lake=lake.png"],
+      dry_run=true,
+      scenario="",
+      variant="",
+    ),
     Handle(id="13", response="Fixed", dry_run=false),
     Feedback,
   ]
