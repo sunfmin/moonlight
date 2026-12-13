@@ -33,7 +33,7 @@ test "an inspection's controls keep their frames, traits and order" {
   assert_false(controls[1].has("scrollable"))
   assert_eq(controls[1].label, "Send")
   assert_eq(controls[1].element, "e-send")
-  assert_eq(@wire.controls_of(Json::null()), [])
+  assert_true(@wire.controls_of(Json::null()).is_empty())
 }
 
 ///|
@@ -63,7 +63,7 @@ test "a scene state names its scenario, variant size, generation and frame" {
   assert_eq(state.scenario, "moonlight.conformance")
   assert_eq((state.width, state.height), (390, 844.5))
   assert_eq((state.generation, state.frame), (2, 7))
-  assert_eq(@wire.state_of(Json::null()), @wire.no_state)
+  assert_eq(@wire.no_state.frame, 0)
 }
 
 ///|

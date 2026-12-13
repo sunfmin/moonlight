@@ -9,19 +9,9 @@ pub(all) struct Rect {
 }
 
 ///|
-/// Whether the frame holds the point: its left and top edges do, its right
-/// and bottom edges do not. Points are compared as given, never rounded.
-pub fn Rect::holds(self : Rect, x : Double, y : Double) -> Bool {
-  x >= self.x &&
-  x < self.x + self.width &&
-  y >= self.y &&
-  y < self.y + self.height
-}
-
-///|
 /// One control of an inspection: its element, semantic ID, label, frame,
 /// traits and value. A field the provider left out reads as empty.
-#derive(Eq, Debug)
+#derive(Eq)
 pub(all) struct Control {
   element : String
   semantic : String
@@ -38,10 +28,15 @@ pub fn Control::has(self : Control, trait_ : String) -> Bool {
 }
 
 ///|
-/// Whether the control's frame holds the point; a control without a frame
-/// holds none.
+/// Whether the control's frame holds the point: its left and top edges do,
+/// its right and bottom edges do not, compared as given, never rounded. A
+/// control without a frame holds none.
 pub fn Control::holds(self : Control, x : Double, y : Double) -> Bool {
-  self.rect is Some(r) && r.holds(x, y)
+  self.rect is Some(r) &&
+  x >= r.x &&
+  x < r.x + r.width &&
+  y >= r.y &&
+  y < r.y + r.height
 }
 
 ///|
@@ -91,7 +86,7 @@ pub fn scroll_container(
 /// A SceneState: the scenario and variant shown, the variant's size in scene
 /// points, the generation of its code, the number of its frame, and the
 /// observation of its runtime, `null` when it carries none.
-#derive(Eq, Debug)
+#derive(Eq)
 pub(all) struct State {
   scenario : String
   variant : Json
@@ -104,15 +99,7 @@ pub(all) struct State {
 
 ///|
 /// The state of no scene: nothing shown yet.
-pub let no_state : State = {
-  scenario: "",
-  variant: Json::null(),
-  width: 0,
-  height: 0,
-  generation: 0,
-  frame: 0,
-  observation: Json::null(),
-}
+pub let no_state : State = state_of(Json::null())
 
 ///|
 /// The SceneState a provider answered, `no_state`'s fields where it gave none.
@@ -131,7 +118,7 @@ pub fn state_of(state : Json) -> State {
 
 ///|
 /// One variant of one scenario the provider shows.
-#derive(Eq, Debug)
+#derive(Eq)
 pub(all) struct Variant {
   scenario : String
   title : String
@@ -157,7 +144,7 @@ pub fn variants_of(scenarios : Json) -> Array[Variant] {
 ///|
 /// A target a session can be opened for, as `/live/targets` lists it: its
 /// key and label, and the runtime that serves it or why none does.
-#derive(Eq, Debug)
+#derive(Eq)
 pub(all) struct Target {
   key : String
   label : String
@@ -183,7 +170,6 @@ pub fn targets_of(answer : Json) -> Array[Target] {
 /// when it gave none: the session opened (id, token), its SceneState, why
 /// its state was lost, the target it is bound to and the runtime it renders
 /// on; or the error, and whether the session has ended.
-#derive(Eq, Debug)
 pub(all) struct Answer {
   id : String
   token : String
@@ -198,7 +184,7 @@ pub(all) struct Answer {
 ///|
 /// The answer in `body`, an empty one when it is no JSON.
 pub fn answer_of(body : String) -> Answer {
-  let json = @json.parse(body) catch { _ => Json::null() }
+  let json = parsed(body)
   let state = field(json, "state")
   {
     id: words(field(json, "id")),
@@ -213,6 +199,14 @@ pub fn answer_of(body : String) -> Answer {
     runtime: field(json, "runtime"),
     error: words(field(json, "error")),
     ended: field(json, "ended") is True,
+  }
+}
+
+///|
+/// The JSON in `body`, `null` when it is none.
+pub fn parsed(body : String) -> Json {
+  @json.parse(body) catch {
+    _ => Json::null()
   }
 }
 

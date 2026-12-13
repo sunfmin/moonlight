@@ -174,13 +174,6 @@ extern "js" fn save_recording(
   #|   })
 
 ///|
-fn parsed(body : String) -> Json {
-  @json.parse(body) catch {
-    _ => Json::null()
-  }
-}
-
-///|
 /// What a new state says changed in the scene since the one shown: a new
 /// generation from elsewhere is a reload by the provider, which makes the
 /// shown controls stale.
@@ -263,7 +256,7 @@ fn live_update(
       )
     }
     Discovered(body) => {
-      let targets = @wire.targets_of(parsed(body))
+      let targets = @wire.targets_of(@wire.parsed(body))
       // The first available target is chosen until the owner chooses.
       let platform = if l.platform == "" &&
         targets.iter().find_first(t => t.available) is Some(t) {
@@ -373,12 +366,12 @@ fn live_update(
     Framed(url) => (with_live({ ..l, frame: url, }), @cmd.none)
     Inspected(body) =>
       (
-        with_live({ ..l, controls: @wire.controls_of(parsed(body)), }),
+        with_live({ ..l, controls: @wire.controls_of(@wire.parsed(body)), }),
         @cmd.none,
       )
     Listed(body) =>
       (
-        with_live({ ..l, variants: @wire.variants_of(parsed(body)), }),
+        with_live({ ..l, variants: @wire.variants_of(@wire.parsed(body)), }),
         @cmd.none,
       )
     Act(id) => {
@@ -593,17 +586,8 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
             class="variants",
             disabled=l.busy,
             on_change=send.map(i => {
-              let index = @json.parse(i) catch { _ => Json::null() }
-              Lived(
-                Scene(
-                  "select",
-                  if index is Number(n, ..) {
-                    n.to_int()
-                  } else {
-                    0
-                  },
-                ),
-              )
+              let index = if @wire.parsed(i) is Number(n, ..) { n } else { 0 }
+              Lived(Scene("select", index.to_int()))
             }),
             l.variants.mapi((i, v) => {
               let label = "\{v.title} · \{@review.variant_label(v.variant)}"
