@@ -545,3 +545,72 @@ test "the feedback page shows the owner's public key to copy and pin, or that no
   assert_true(html({ ..owned, copied: true, }).contains("已复制"))
   assert_true(@review.owner_of({ "owner": Json::null() }) is None)
 }
+
+///|
+test "the live page opens a session only for a target a device serves, says what to connect otherwise, and shows the bound host" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let start = { ..gallery, page: Live, live: no_live, }
+  let targets : Json = {
+    "targets": [
+      {
+        "key": "ios/iphone",
+        "label": "iOS · iPhone",
+        "available": false,
+        "remedy": "没有提供方在iPhone真机上运行iOS · iPhone。请在iPhone真机上启动提供方",
+      },
+      {
+        "key": "macos/mac",
+        "label": "macOS · Mac",
+        "available": true,
+        "runtime": {
+          "platform": "macos",
+          "deviceFamily": "mac",
+          "environment": "device",
+          "osVersion": "26.2",
+        },
+      },
+    ],
+  }
+  let (found, _) = update(start, Lived(Discovered(targets.stringify())), send)
+  assert_eq(found.live.platform, "macos/mac")
+  let page = html(found)
+  assert_true(
+    page.contains("macOS · Mac　macOS 26.2 · Mac 真机"),
+    msg=page,
+  )
+  assert_true(page.contains("iOS · iPhone（没有宿主）"))
+  assert_false(page.contains("class=\"start\" disabled"))
+  // The iPhone has no host here: the session is not opened, and the page
+  // says what to connect.
+  let (iphone, _) = update(found, Lived(Platform("ios/iphone")), send)
+  let stopped = html(iphone)
+  assert_true(
+    stopped.contains("请在iPhone真机上启动提供方"),
+    msg=stopped,
+  )
+  assert_true(stopped.contains("class=\"start\" disabled"))
+  // A session opened for the Mac shows its target and the actual host.
+  let opened : Json = {
+    "id": "live-1",
+    "token": "t",
+    "target": { "platform": "macos", "deviceFamily": "mac" },
+    "runtime": {
+      "platform": "macos",
+      "deviceFamily": "mac",
+      "environment": "device",
+      "osVersion": "26.2",
+    },
+  }
+  let (bound, _) = update(found, Lived(Opened(opened.stringify())), send)
+  let shown = html(bound)
+  assert_true(
+    shown.contains(
+      "目标 macOS · Mac　实际宿主 macOS 26.2 · Mac 真机",
+    ),
+    msg=shown,
+  )
+  assert_true(shown.contains("换平台"))
+  assert_false(shown.contains("未绑定平台"))
+  let (left, _) = update(bound, Lived(Leave), send)
+  assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
+}
