@@ -185,9 +185,9 @@ fn owner_panel(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
-/// Puts `text` on the clipboard: whether it took.
+/// Puts `text` on the clipboard; rejects when it does not take.
 extern "js" fn copy(text : String) -> @js.Promise[Bool] =
-  #| text => navigator.clipboard.writeText(text).then(() => true, () => false)
+  #| text => navigator.clipboard.writeText(text).then(() => true)
 
 ///|
 fn find_note(s : Model, id : Int32) -> @review.Annotation? {

@@ -404,14 +404,11 @@ test "the feedback page shows the owner's public key to copy and pin, or that no
     "verdicts": [],
     "requests": [],
   }
-  let shown = html({ ..inbox, owner: @review.owner_of(answer), })
+  let owned = { ..inbox, owner: @review.owner_of(answer), }
+  let shown = html(owned)
   assert_true(shown.contains("MFkwEwYH"), msg=shown)
   assert_true(shown.contains("SHA-256 ab12"), msg=shown)
   assert_true(shown.contains("复制公钥"), msg=shown)
-  assert_true(
-    html({ ..inbox, owner: @review.owner_of(answer), copied: true, }).contains(
-      "已复制",
-    ),
-  )
+  assert_true(html({ ..owned, copied: true, }).contains("已复制"))
   assert_true(@review.owner_of({ "owner": Json::null() }) is None)
 }

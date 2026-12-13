@@ -526,8 +526,7 @@ async test "verdicts answers the owner's public key, whose SHA-256 is its finger
     assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
     guard verdicts(db) is Receipt(body~) &&
       @json.parse(body) is Object(answer) &&
-      answer.get("owner") is Some(Object(_) as enrolled) &&
-      enrolled is Object(fields) &&
+      answer.get("owner") is Some(Object(fields) as enrolled) &&
       fields.get("key") is Some(String(fingerprint)) &&
       answer.get("verdicts") is Some(Array([Object(verdict)])) &&
       verdict.get("evidence") is Some(evidence) else {
@@ -550,7 +549,7 @@ async test "verdicts answers the owner's public key, whose SHA-256 is its finger
         ],
       ),
     )
-    openssl([
+    let verify = [
       "dgst",
       "-sha256",
       "-verify",
@@ -560,22 +559,13 @@ async test "verdicts answers the owner's public key, whose SHA-256 is its finger
       "-signature",
       pinned + "/sig",
       pinned + "/msg",
-    ])
+    ]
+    openssl(verify)
     // The same check refuses a message the owner did not sign.
     @fs.write_binary(pinned + "/msg", b"not the owner's")
     let refused = @process.run(
       "/usr/bin/openssl",
-      [
-        "dgst",
-        "-sha256",
-        "-verify",
-        pinned + "/key.der",
-        "-keyform",
-        "DER",
-        "-signature",
-        pinned + "/sig",
-        pinned + "/msg",
-      ],
+      verify,
       stdout=Collect,
       stderr=Collect,
     )

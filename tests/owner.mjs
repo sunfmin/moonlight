@@ -4,7 +4,6 @@
 import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
-import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {shooter} from './render.mjs'
 
@@ -75,10 +74,6 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   await page.waitForSelector('.verdict.approved')
   const first=verdicts()
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
-  // The key a consumer pins is the one the fingerprint is of.
-  const der=Buffer.from(first.owner.public_key,'base64')
-  assert.equal(der.length,91)
-  assert.equal(createHash('sha256').update(der).digest('hex'),first.owner.key)
   assert.equal(first.verdicts.length,1)
   assert.deepEqual([first.verdicts[0].verified,first.verdicts[0].current,first.verdicts[0].subject.screen],[true,true,'Lake'])
   await capture('studio','approved')
