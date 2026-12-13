@@ -1,0 +1,16 @@
+{
+  "tree": "960037946f5b553f5e574a32648afdcd2d8d44c8+d3c5b7da28e0eff6",
+  "picker": "codex:01a26f08-1051-7030-a3bf-c0664418ab14:default",
+  "author": "claude-code:46df02f5-abb5-5eea-a90a-be8a180b35fb:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/verdicts.mbt:167:73: replace == with != in flows [m-50fd3035cf1b938e]",
+        "why": "The render test checks the replay warning but never asserts that a superseded flow hides the verdict controls.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 170
+}
