@@ -235,9 +235,11 @@ export function provenance(t,version) {
   } finally {db.close()}
 }
 
-// Runs `query`, with `params` when it is one statement, on the stage's store.
+// Runs `query`, with `params` when it is one statement, on the stage's store,
+// waiting while a running server holds its write lock (else "database is
+// locked", seen 1 in 40 runs of owner.mjs).
 function sql(t,query,...params) {
-  const db=new DatabaseSync(t.env.MOONLIGHT_DB)
+  const db=new DatabaseSync(t.env.MOONLIGHT_DB,{timeout:10000})
   try {
     if(params.length)db.prepare(query).run(...params)
     else db.exec(query)
