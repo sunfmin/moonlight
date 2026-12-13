@@ -281,14 +281,6 @@ fn enroll(store : @db.Store, json : Json) -> @core.Answer raise {
 }
 
 ///|
-/// What the owner signs to sign in for live control: a one-time `nonce`
-/// the server issued.
-fn sign_in_statement(nonce : String) -> String {
-  let json : Json = { "moonlight": "sign-in/1", "nonce": nonce }
-  json.stringify()
-}
-
-///|
 /// The enrolled owner's key that `assertion` names, or a refusal.
 fn owner_key(store : @db.Store, assertion : Assertion) -> Bytes raise {
   reading(store, tx => {
@@ -317,26 +309,4 @@ fn to_sign(
   fields["challenge"] = Json::string(challenge(statement))
   fields["credential"] = credential
   Receipt(body=Json::object(fields).stringify())
-}
-
-///|
-/// What the owner signs to sign in with `nonce`, one the server issued.
-fn sign_in_challenge(store : @db.Store, nonce : String) -> @core.Answer raise {
-  reading(store, tx => {
-    to_sign(tx, sign_in_statement(nonce), { "nonce": Json::string(nonce) })
-  })
-}
-
-///|
-/// Signs the owner in when `json` is the enrolled owner's assertion over the
-/// sign-in statement of `nonce`, one the caller issued and checks itself:
-/// the same ceremony and signature a verdict needs.
-async fn sign_in(
-  store : @db.Store,
-  nonce : String,
-  json : Json,
-) -> @core.Answer {
-  let assertion = Assertion::from_json(json)
-  assertion.check(owner_key(store, assertion), sign_in_statement(nonce))
-  receipt(true)
 }
