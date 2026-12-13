@@ -1,0 +1,13 @@
+{
+  "tip": "1080718465789bfe888323802ac3bcd8e45d66dc",
+  "from": "6e71dbceb2e63245acdd3a77dc31e01e8bb18742",
+  "pool": 1,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "live/live.mbt:512:35: replace && with || in Sessions::targets [m-3d353d632282ecbf]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}

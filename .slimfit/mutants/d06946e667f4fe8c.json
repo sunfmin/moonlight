@@ -1,0 +1,16 @@
+{
+  "tree": "1080718465789bfe888323802ac3bcd8e45d66dc+1e224aa1163e24a9",
+  "picker": "codex:01a270c7-d644-7eb3-8455-031791d8bfd6:default",
+  "author": "claude-code:c7735524-71ae-5858-beb9-ad3e053542b0:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:671:21: replace == with != in start_body [m-d6ec8c4c977b66bb]",
+        "why": "The new tests open sessions directly over HTTP, so they can pass even if the browser drops the selected target and its compatibility opt-in from the Start request.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 38
+}
