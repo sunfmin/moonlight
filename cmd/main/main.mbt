@@ -141,7 +141,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Hand a platform's captures to Moonlight
           #|
-          #|A producer such as tide-xcode keeps each frame it shows the owner as the profile's Capture, `GET /session/$sid/moonlight/capture` saved as it answers. Offline, run `moonlight ingest TodoTide --shot List=list.capture.json` for each, from the repository the app is built from: the capture's state gives its scenario, variant and target. Live, capture from a session opened for the target. `feedback` answers each version's `target`, `eligibility` ("" when it stands for its target, else the profile's reason) and `observation`. Then run `moonlight request --version <id> --note …` for the eligible ones only. A version of unknown provenance, of another host or mislabeled is history: `request` refuses it and says what to do.
+          #|A producer such as tide-xcode keeps each frame it shows the owner as the profile's Capture, `GET /session/$sid/moonlight/capture` saved as it answers. Offline, ingest each saved capture as a shot whose file ends in `.json` (`moonlight ingest --help`), from the repository the app is built from: the capture's state gives its scenario, variant and target. Live, capture from a session opened for the target. `feedback` answers each version's `target`, `eligibility` ("" when it stands for its target, else the profile's reason) and `observation`. Then run `moonlight request --version <id> --note …` for the eligible ones only. A version of unknown provenance, of another host or mislabeled is history: `request` refuses it and says what to do.
         ),
         args=[
           @help.Arg::option(
