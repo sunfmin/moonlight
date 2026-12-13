@@ -62,6 +62,14 @@
       "end": 47,
       "hash": "a2965d5315dd18ed",
       "reason": "run through the built program by cmd/main/delivery_wbtest.mbt::only new bound pins queue automatically and explicit send is idempotent (annotation answers the note's text and store identity, writes the original PNG byte for byte, and a wrong --store is refused)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 35,
+      "end": 70,
+      "hash": "b8d257ab534bb6d4",
+      "reason": "run through the built program by tests/sources.mjs (a second pin on a bound project is delivered as 'appended' to the issue the first created, its comment carrying 'moonlight handle 2 OUTCOME'), against the factorium stand-in and, outside the worker guard, the real tracker"
     }
   ],
   "measured": {
