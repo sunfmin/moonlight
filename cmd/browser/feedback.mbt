@@ -149,8 +149,45 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     } else {
       @h.fragment(entries.map(e => e.1))
     },
+    owner_panel(s, send),
   ])
 }
+
+///|
+/// The enrolled owner's public key, shown to the owner to pin in a consumer
+/// that checks verdicts itself, from their own screen.
+fn owner_panel(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+  guard s.owner is Some(owner) else {
+    return @h.section(class="owner", [
+      @h.h2("主人"),
+      @h.p("尚未登记主人：第一次认可时用通行密钥登记。"),
+    ])
+  }
+  @h.section(class="owner", [
+    @h.h2("主人公钥"),
+    @h.p(
+      "要自己核验认可的项目，钉住这把公钥（base64 DER SubjectPublicKeyInfo）。",
+    ),
+    @h.code(class="public-key", owner.public_key),
+    @h.div(class="receipt", [
+      @h.button(
+        class="copy",
+        on_click=send(Copy(owner.public_key)),
+        if s.copied {
+          "已复制"
+        } else {
+          "复制公钥"
+        },
+      ),
+      @h.small("SHA-256 \{owner.key}"),
+    ]),
+  ])
+}
+
+///|
+/// Puts `text` on the clipboard: whether it took.
+extern "js" fn copy(text : String) -> @js.Promise[Bool] =
+  #| text => navigator.clipboard.writeText(text).then(() => true, () => false)
 
 ///|
 fn find_note(s : Model, id : Int32) -> @review.Annotation? {
