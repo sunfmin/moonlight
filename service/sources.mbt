@@ -204,14 +204,17 @@ async fn reconcile(
 
 ///|
 pub async fn reconcile_all(db : String) -> Unit {
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
-  let lock = store_lock(db)
-  defer lock.close()
-  for
-    row in store.read(tx => {
-      tx.query("SELECT project FROM sources WHERE mode IN ('auto','legacy')", [])
-    }) {
-    reconcile(store, row.text(0))
-  }
+  opened(db, store => {
+    let lock = store_lock(db)
+    defer lock.close()
+    for
+      row in store.read(tx => {
+        tx.query(
+          "SELECT project FROM sources WHERE mode IN ('auto','legacy')",
+          [],
+        )
+      }) {
+      reconcile(store, row.text(0))
+    }
+  })
 }

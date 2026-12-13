@@ -120,3 +120,42 @@ test "local review requests and receipts read back" {
     assert_eq(round_trip(answer), answer)
   }
 }
+
+///|
+test "every command of argv and HTTP reads back" {
+  let requests : Array[@core.Request] = [
+    Bind(project="Sky", checkout=Some("atlas")),
+    Bind(project="Sky", checkout=None),
+    Annotation(id="1", png=""),
+    Verdicts,
+    RequestReview(version=Some(3), project="", flow="", note="ready"),
+    RequestReview(version=None, project="Sky", flow="login", note=""),
+    Review(edit="[\"Favourite\",1,true]"),
+    Flows,
+    Owner,
+    Enroll(registration="{}"),
+    Propose(proposal="{\"decision\":\"approve\",\"version\":1}"),
+    Decide(verdict="{}"),
+    Image(digest="ab12"),
+    SignInChallenge(nonce="n1"),
+    SignIn(nonce="n1", assertion="{}"),
+    Capture(
+      project="Sky",
+      screen="Lake",
+      png=b"\x89PNG\x00\xff",
+      state="{\"scenario\":\"a\"}",
+      digest="",
+      latest="null",
+    ),
+  ]
+  for request in requests {
+    assert_eq(round_trip(request), request)
+  }
+  assert_eq(
+    ToJson::to_json(@core.Request::Bind(project="Sky", checkout=None)).stringify(),
+    "{\"command\":\"bind\",\"project\":\"Sky\",\"checkout\":null}",
+  )
+  let image = @core.Answer::Image(png=b"\x89PNG\x00")
+  assert_eq(round_trip(image), image)
+  assert_eq(image.exit_code().get(), 0)
+}

@@ -9,15 +9,15 @@ async test "only new bound pins queue automatically and explicit send is idempot
       0,
     )
     let pin : @review.Edit = Pin(1, 0.2, 0.8, "first", "one")
-    ignore(@service.review(db, ToJson::to_json(pin)))
+    ignore(edited(db, ToJson::to_json(pin)))
     let bind = run(["bind", "Sky", "atlas", "--db", db], exe~)
     assert_eq(bind.0, 0, msg=bind.1)
     let second : @review.Edit = Pin(1, 0.4, 0.1, "next", "two")
-    ignore(@service.review(db, ToJson::to_json(second)))
-    ignore(@service.review(db, ToJson::to_json(pin)))
+    ignore(edited(db, ToJson::to_json(second)))
+    ignore(edited(db, ToJson::to_json(pin)))
     let export_path = db + ".original"
     let inspect = ["annotation", "1", "--db", db, "--png", export_path]
-    assert_true(run([..inspect, "--store", "other"], exe~).0 != 0)
+    let read_wrong = run([..inspect, "--store", "other"], exe~)
     let info = @json.parse(run(inspect, exe~).1)
     assert_eq(@fs.read_binary(export_path), lake_png())
     guard info is Object(fields) else { fail("missing data") }
@@ -25,9 +25,15 @@ async test "only new bound pins queue automatically and explicit send is idempot
     guard fields.get("store") is Some(String(uuid)) else {
       fail("missing identity")
     }
-    assert_true(
-      run(["handle", "2", "reply", "--db", db, "--store", "other"], exe~).0 != 0,
+    // One check refuses a wrong store, before any command reads or writes
+    // it: `annotation` and `handle` answer the same refusal.
+    let write_wrong = run(
+      ["handle", "2", "reply", "--db", db, "--store", "other"],
+      exe~,
     )
+    assert_eq((write_wrong.0, write_wrong.1), (read_wrong.0, read_wrong.1))
+    assert_eq(read_wrong.0, 2)
+    assert_true(read_wrong.1.contains("wrong store"), msg=read_wrong.1)
     assert_eq(run(["annotation", "2", "--db", db, "--store", uuid], exe~).0, 0)
     let args = ["feedback", "--db", db]
     let out = run(args, exe~).1
@@ -38,11 +44,11 @@ async test "only new bound pins queue automatically and explicit send is idempot
       msg=out,
     )
     let send : Json = ToJson::to_json(@review.Edit::Send(1, 0))
-    assert_eq(ToJson::to_json(@service.review(db, send)), {
+    assert_eq(ToJson::to_json(edited(db, send)), {
       "changed": true,
       "annotation": 1,
     })
-    assert_eq(ToJson::to_json(@service.review(db, send)), { "changed": false })
+    assert_eq(ToJson::to_json(edited(db, send)), { "changed": false })
     assert_false(run(args, exe~).1.contains("\"status\":\"local\""))
   })
 }
@@ -60,10 +66,10 @@ async test "closing the review leaves each original annotation unanswered until 
       variant="",
     )
     ignore(@service.handle(ingest, db~))
-    ignore(@service.bind(db, "Atlas", Some("trail")))
+    ignore(bound(db, "Atlas", Some("trail")))
     for text in ["First", "Second"] {
       let pin : @review.Edit = Pin(1, 0.3, 0.5, text, text)
-      ignore(@service.review(db, ToJson::to_json(pin)))
+      ignore(edited(db, ToJson::to_json(pin)))
     }
     let store = @db.open(db, migrations=@core.migrations)
     store.write(dry_run=false, tx => {
@@ -104,7 +110,7 @@ async test "invalid checkout names leave a binding intact until unbind" {
     let bind = ["bind", "Sky", "atlas.v2", "--db", db]
     assert_eq(@json.parse(run(bind, exe~).1), { "changed": true })
     for name in ["", "-option", "bad/name"] {
-      assert_true(@service.bind(db, "Sky", Some(name)) is Refused(..))
+      assert_true(bound(db, "Sky", Some(name)) is Refused(..))
     }
     assert_eq(@json.parse(run(bind, exe~).1), { "changed": false })
     let unbind = ["unbind", "Sky", "--db", db]

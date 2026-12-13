@@ -129,6 +129,8 @@ test "a version shows its target and actual host, and one of another host or non
     msg=page,
   )
   assert_false(page.contains("不可用于认可"))
+  // A device capture is the device, never named compatibility mode.
+  assert_false(page.contains("兼容模式的证据"), msg=page)
   // The old Mac rendering of the same screen, scenario and variant, kept
   // before targets: history, its approval closed, never on the wall.
   let mac : @review.Version = {

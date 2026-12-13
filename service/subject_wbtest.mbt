@@ -13,8 +13,8 @@ async fn library_of(db : String) -> Array[@review.Version] {
 
 ///|
 /// The flows `flows` lists, each with where it stands.
-async fn flows_of(db : String) -> Array[@review.Flow] {
-  guard flows(db) is Object(o) && o.get("flows") is Some(rows) else {
+async fn flows_standing(db : String) -> Array[@review.Flow] {
+  guard flows_of(db) is Object(o) && o.get("flows") is Some(rows) else {
     fail("no flows")
   }
   @json.from_json(rows)
@@ -24,7 +24,7 @@ async fn flows_of(db : String) -> Array[@review.Flow] {
 async test "the version on the wall is the one propose and verdicts cover, and the library says where it stands" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     // One subject: two iPhone captures, then a Mac capture of it, which is
     // history only, though it is the latest.
     ignore(shot(db, dir, png(b'\x00')))
@@ -48,12 +48,22 @@ async test "the version on the wall is the one propose and verdicts cover, and t
     let approve = statement(db, { "decision": "approve", "version": shown.id })
     assert_true(approve.contains("\"version\":\{shown.id}"), msg=approve)
     assert_true(
-      text(propose(db, { "decision": "approve", "version": 3 })).contains(
+      text(proposed(db, { "decision": "approve", "version": 3 })).contains(
         "不能用于认可",
       ),
     )
     assert_eq(
-      text(request(db, { "version": shown.id, "note": "ready" })),
+      text(
+        handle(
+          RequestReview(
+            version=Some(shown.id),
+            project="",
+            flow="",
+            note="ready",
+          ),
+          db~,
+        ),
+      ),
       "{\"changed\":true}",
     )
     // A request is about the subject, whichever of its versions shows it.
@@ -62,8 +72,8 @@ async test "the version on the wall is the one propose and verdicts cover, and t
       Requested("ready"),
       Requested("ready"),
     ])
-    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
-    guard verdicts(db) is Receipt(body~) &&
+    assert_eq(text(decided(db, owner.sign(approve))), "{\"changed\":true}")
+    guard judged(db) is Receipt(body~) &&
       @json.parse(body) is Object(o) &&
       o.get("verdicts") is Some(Array([Object(verdict)])) &&
       verdict.get("covers") is Some(Object(covers)) else {
@@ -89,7 +99,7 @@ async test "the version on the wall is the one propose and verdicts cover, and t
 async test "a signature that does not verify approves nothing, and a request stands only on its own subject" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     ignore(shot(db, dir, png(b'\x00')))
     ignore(shot(db, dir, png(b'\x00'), variant="iphone-dark"))
     let approve = statement(db, { "decision": "approve", "version": 1 })
@@ -121,7 +131,12 @@ async test "a signature that does not verify approves nothing, and a request sta
     store.close()
     assert_eq(listed(db), [("approve", false, true, "")])
     assert_eq(
-      text(request(db, { "version": 2, "note": "dark" })),
+      text(
+        handle(
+          RequestReview(version=Some(2), project="", flow="", note="dark"),
+          db~,
+        ),
+      ),
       "{\"changed\":true}",
     )
     assert_eq(library_of(db).map(v => v.standing), [Open, Requested("dark")])
@@ -138,7 +153,7 @@ async test "a visual subject kept before targets stands superseded, whatever was
       fail("a subject with no target was not superseded")
     }
     // What request answers about it: the same reason, with what to do.
-    let refused = text(request(db, { "version": 1 }))
+    let refused = text(handle(version_request(1), db~))
     assert_true(why != "" && refused.contains(why), msg=refused)
     assert_true(why.contains("重新截取"), msg=why)
   })
@@ -148,7 +163,7 @@ async test "a visual subject kept before targets stands superseded, whatever was
 async test "a flow the ledger binds to no target stands superseded with what to do" {
   with_dir((dir, db) => {
     let root = ledger(dir, db)
-    guard flows_of(db) is [{ standing: Open, target: "ios/iphone", .. }] else {
+    guard flows_standing(db) is [{ standing: Open, target: "ios/iphone", .. }] else {
       fail("a bound, replayed flow was not open")
     }
     let definition = root + "/qa/flows/save/flow.json"
@@ -159,7 +174,7 @@ async test "a flow the ledger binds to no target stands superseded with what to 
         new="",
       ),
     )
-    guard flows_of(db) is [{ standing: Superseded(why), target: "", .. }] else {
+    guard flows_standing(db) is [{ standing: Superseded(why), target: "", .. }] else {
       fail("a flow with no target was not superseded")
     }
     assert_true(why.contains("trot-cli explore --target"), msg=why)
@@ -183,7 +198,12 @@ async test "a flow request reads the ledger once: one git rev-parse" {
     @env.set_env_var("PATH", bin)
     defer @env.set_env_var("PATH", path)
     assert_eq(
-      text(request(db, { "project": "Sky", "flow": "save", "note": "ready" })),
+      text(
+        handle(
+          RequestReview(version=None, project="Sky", flow="save", note="ready"),
+          db~,
+        ),
+      ),
       "{\"changed\":true}",
     )
     let calls = @fs.read_text(dir + "/git.log")

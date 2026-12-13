@@ -190,18 +190,18 @@ async fn track(store : @db.Store) -> Unit {
 /// One pump per canonical store, across servers. SQLite transactions never
 /// span an external command. A stopped server releases the advisory lock.
 pub async fn pump(db : String) -> Unit {
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
-  let path = @fs.realpath(db)
-  let lock = store_lock(path, suffix=".delivery")
-  defer lock.close()
-  let mut ticks = 0
-  while true {
-    drain(store, path)
-    if ticks % 6 == 0 {
-      track(store)
+  opened(db, store => {
+    let path = @fs.realpath(db)
+    let lock = store_lock(path, suffix=".delivery")
+    defer lock.close()
+    let mut ticks = 0
+    while true {
+      drain(store, path)
+      if ticks % 6 == 0 {
+        track(store)
+      }
+      ticks += 1
+      @async.sleep(500)
     }
-    ticks += 1
-    @async.sleep(500)
-  }
+  })
 }

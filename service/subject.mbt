@@ -254,19 +254,23 @@ async fn now(store : @db.Store, subject : Subject) -> Current {
 }
 
 ///|
-/// The subject a browser or agent names: `{"version": id}` or
-/// `{"project": …, "flow": …}`, the flow on the target its ledger binds it
-/// to, with what it is now, read once. One that can take no verdict now is
-/// refused, with what to do.
-async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
-  match json {
-    Object(o) if o.get("version") is Some(Number(n, ..)) =>
+/// The subject a browser or agent names: a version by its ID, else a
+/// project's flow, on the target its ledger binds it to, with what it is
+/// now, read once. One that can take no verdict now is refused, with what
+/// to do.
+async fn named(
+  store : @db.Store,
+  version : Int32?,
+  project : String,
+  flow : String,
+) -> (Subject, Current) {
+  match version {
+    Some(id) =>
       reading(store, tx => {
-        let subject = of_version(tx, n.to_int())
+        let subject = of_version(tx, id)
         (subject, latest(tx, subject))
       })
-    Object(o) if o.get("project") is Some(String(project)) &&
-      o.get("flow") is Some(String(flow)) => {
+    None => {
       let ledger = Ledger::read(
         reading(store, tx => root_of(tx, project)),
         flow,
@@ -274,7 +278,6 @@ async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
       let subject = Flow(project~, flow~, target=ledger.definition.target)
       (subject, ledger.stands(subject))
     }
-    _ => raise Declined("认可对象无效")
   }
 }
 

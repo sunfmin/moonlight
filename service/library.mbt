@@ -122,13 +122,14 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
 }
 
 ///|
-pub async fn image(db : String, digest : String) -> Bytes? raise @db.StoreError {
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
-  store.read(tx => {
+/// The original PNG of `digest`.
+fn image(store : @db.Store, digest : String) -> @core.Answer raise {
+  let png = store.read(tx => {
     match tx.query("SELECT png FROM images WHERE digest=?", [Text(digest)]) {
       [image] => Some(image.blob(0))
       _ => None
     }
   })
+  guard png is Some(png) else { raise Declined("unknown image") }
+  Image(png~)
 }
