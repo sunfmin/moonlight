@@ -40,8 +40,9 @@ fi
 moon build --target native --release
 # The documents, each under its kind and within its budget.
 docfit check
-# Each promise an ADR makes, tied to the test that keeps it.
-truefit contract
+# Every tie truefit judges without the real system: each stand-in against its
+# cases, and each promise an ADR makes tied to the test that keeps it.
+truefit check
 # Each model truefit.toml declares, and the traces that back it, checked
 # here where no promotion stage checks them: no factorium.toml, or one whose
 # `[gate] slow` names no script (`tide-cli help gate`). Both are read as it

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Only an authenticated owner action records a verdict.",
+  "source": "docs/adr/0004-approval.md:9"
+}
