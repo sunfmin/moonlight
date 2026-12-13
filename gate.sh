@@ -4,13 +4,12 @@
 set -eu
 cd "$(dirname "$0")"
 start=$(date +%s)
-# The moon scripts/moon-path names, at the version .moon-version pins,
-# whatever the PATH of the shell that started it: moving it is a change of
-# its own.
+# The toolchain MoonBit's default channel offers now, whatever the PATH of
+# the shell that started it: scripts/moon-path finds or installs it beside
+# any other, and fails unless it prints exactly the pair the channel names.
+# Every step below runs on that one pair, which the gate names first.
 . scripts/moon-path
-want=$(cat .moon-version)
-have=$(moon version)
-[ "$have" = "$want" ] || { echo "gate: moon is '$have', .moon-version pins '$want'" >&2; exit 1; }
+echo "gate: $TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC" >&2
 
 moon fmt --check
 # A warning is an error: a table's missing variant fails here.
