@@ -13,7 +13,15 @@ pub(all) suberror Failed {
 pub let profile : String = "1"
 
 ///|
-let bound_profile : String = "1.2"
+/// The profile a session bound to a target asks for: 1.2, which binds it, or
+/// 1.3 when the target lists the environments it accepts, as an older
+/// provider would ignore them (ADR 0008).
+fn bound_profile(target : Json) -> String {
+  match target {
+    Object(t) if t.get("accept") is Some(_) => "1.3"
+    _ => "1.2"
+  }
+}
 
 ///|
 /// The targets the browser offers beside those a provider's runtimes serve:
@@ -234,7 +242,7 @@ async fn Sessions::connect(
       if session.target is Null {
         profile
       } else {
-        bound_profile
+        bound_profile(session.target)
       },
     ),
   }

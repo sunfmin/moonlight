@@ -186,8 +186,44 @@ test "a version shows its target and actual host, and one of another host or non
   })
   assert_true(pair.contains("/image/compat") && pair.contains("/image/new"))
   assert_true(pair.contains("v3 · iOS · iPhone · 不可认可"), msg=pair)
-  assert_true(pair.contains("Mac 兼容模式（不是该平台的宿主）"))
+  assert_true(pair.contains("Mac 兼容模式（不是真机）"))
   assert_true(pair.contains("v1 · 旧图"))
+  // The same Mac host where its target accepts compatibility: it stands for
+  // the iPhone, named as compatibility mode with its limitations, never as
+  // the device.
+  let accepted : @review.Version = {
+    ..compatible,
+    eligibility: "",
+    observation: {
+      "target": {
+        "platform": "ios",
+        "deviceFamily": "iphone",
+        "accept": ["device", "compatibility"],
+      },
+      "runtime": {
+        "platform": "ios",
+        "deviceFamily": "mac",
+        "environment": "compatibility",
+        "osVersion": "26.2",
+      },
+      "scale": 2,
+      "limitations": ["no-safe-area", "no-software-keyboard"],
+    },
+  }
+  let shown = html({
+    ..gallery,
+    versions: [accepted, ..gallery.versions],
+    focus: Some(4),
+  })
+  assert_true(shown.contains("iOS · iPhone · 兼容模式"), msg=shown)
+  assert_true(
+    shown.contains(
+      "Mac 兼容模式（不是真机） · 2× · 近似：no-safe-area、no-software-keyboard",
+    ),
+    msg=shown,
+  )
+  assert_true(shown.contains("兼容模式的证据，不是真机"))
+  assert_false(shown.contains("不可用于认可"))
 }
 
 ///|

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An agent may ask with the opt-in too; only the owner's passkey gives a verdict, and the environment is in view.",
+  "source": "docs/adr/0008-compatibility-opt-in.md:19",
+  "why": "rationale for the choice, kept by the passkey promises of ADR 0005"
+}

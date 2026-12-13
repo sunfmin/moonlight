@@ -140,3 +140,33 @@ name = "flow-replayed-on-target-device"
 says = "A flow request or verdict counts only while that binding holds and the flow's last replay record names that target and a device runtime of its family."
 source = "docs/adr/0007-platform-provenance.md:21"
 check = ["test a flow not bound to a target, or not last replayed on its target's device, is superseded and refused", "test a flow bound to its target and replayed on its device takes a request and a verdict until its target changes"]
+
+[[promise]]
+name = "compatibility-opt-in"
+says = "A target that lists compatibility is satisfied by a runtime of its platform in another family's compatibility mode."
+source = "docs/adr/0008-compatibility-opt-in.md:9"
+check = ["test an iOS app on a Mac stands for the iPhone only where its target accepts compatibility", "test verify answers each of the protocol's verification fixtures"]
+
+[[promise]]
+name = "no-simulator-opt-in"
+says = "A simulator or a virtual machine never satisfies a target, listed or not."
+source = "docs/adr/0008-compatibility-opt-in.md:9"
+check = ["test an iOS app on a Mac stands for the iPhone only where its target accepts compatibility", "test verify answers each of the protocol's verification fixtures"]
+
+[[promise]]
+name = "opt-in-passed-through"
+says = "The opt-in travels with the target, unchanged, wherever a target goes: a live session's `moonlight:target`, asked on profile 1.3."
+source = "docs/adr/0008-compatibility-opt-in.md:11"
+check = ["test a target that accepts compatibility passes its opt-in through and opens on the Mac's iOS app"]
+
+[[promise]]
+name = "environment-shown"
+says = "Each version names its runtime's environment beside it, with its limitations."
+source = "docs/adr/0008-compatibility-opt-in.md:15"
+check = ["test an iOS app on a Mac stands for the iPhone only where its target accepts compatibility"]
+
+[[promise]]
+name = "compatibility-never-device"
+says = "Compatibility evidence is never shown as device."
+source = "docs/adr/0008-compatibility-opt-in.md:15"
+check = ["test an iOS app on a Mac stands for the iPhone only where its target accepts compatibility"]

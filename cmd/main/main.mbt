@@ -71,7 +71,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. A version stands for its target only when `eligibility` is \"\"; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a device runtime of its family (`moonlight request --help`).",
+        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. A version stands for its target only when `eligibility` is \"\"; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
       )
     Handle =>
       @help.CommandHelp::new(
@@ -141,7 +141,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Hand a platform's captures to Moonlight
           #|
-          #|A producer such as tide-xcode keeps each frame it shows the owner as the profile's Capture, `GET /session/$sid/moonlight/capture` saved as it answers. Offline, ingest each saved capture as a shot whose file ends in `.json` (`moonlight ingest --help`), from the repository the app is built from: the capture's state gives its scenario, variant and target. Live, capture from a session opened for the target. `feedback` answers each version's `target`, `eligibility` ("" when it stands for its target, else the profile's reason) and `observation`. Then run `moonlight request --version <id> --note …` for the eligible ones only. A version of unknown provenance, of another host or mislabeled is history: `request` refuses it and says what to do.
+          #|A producer such as tide-xcode keeps each frame it shows the owner as the profile's Capture, `GET /session/$sid/moonlight/capture` saved as it answers. Offline, ingest each saved capture as a shot whose file ends in `.json` (`moonlight ingest --help`), from the repository the app is built from: the capture's state gives its scenario, variant and target. Live, capture from a session opened for the target. A target stands only on device of its family unless it lists the environments it accepts, `{"platform": "ios", "deviceFamily": "iphone", "accept": ["device", "compatibility"]}`, which its owner chooses; the session passes it through and asks for profile 1.3, and an iOS app on a Mac then stands for it, a simulator or virtual machine never. `feedback` answers each version's `target`, `eligibility` ("" when it stands for its target, else the profile's reason) and `observation`, whose runtime's `environment` says device or compatibility. Then run `moonlight request --version <id> --note …` for the eligible ones only. A version of unknown provenance, of another host or mislabeled is history: `request` refuses it and says what to do.
         ),
         args=[
           @help.Arg::option(
@@ -173,7 +173,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "request",
         group=by_the_agent,
-        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its trot-cli ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a device runtime of its family: else it is refused with what to do, `trot-cli explore --target` to bind it and a replay on its target's host. The request names the flow's target.",
+        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its trot-cli ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a runtime that satisfies it, on device of its family or in a compatibility mode the target accepts: else it is refused with what to do, `trot-cli explore --target` to bind it and a replay on its target's host. The request names the flow's target.",
         args=[
           @help.Arg::option("version", help="Version ID from feedback."),
           @help.Arg::option("project", help="Project of the flow, with --flow."),

@@ -25,3 +25,5 @@ Old images stay as history, labelled as unable to approve. The studio compares a
 ## Consequences
 
 Codex, for Felix, kept old images as history only. Migrating old verdicts by PNG would treat equal pixels as proof of origin. Undo: restore the old history view with new mobile approvals disabled.
+
+Amended by [0008](0008-compatibility-opt-in.md): a target its owner opts in to compatibility is served by an iOS app on a Mac.
