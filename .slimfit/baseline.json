@@ -36,6 +36,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "already deep: Sessions is one small interface (open, find, state, frame, capture, act, targets, list, close) over the whole provider protocol client: profile binding, token checks, runtime and target matching with the compatibility opt-in, scroll deltas and the recording. Its callers (cmd/main/live.mbt, service/sign_in.mbt) see only that; splitting the private helpers out would make shallow modules that share Session state"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/live.mbt",
+      "prod_lines": 628,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "one screen of the browser's model-update-view app: the Live model, its LiveMsg messages, live_update and live_page, with the JS calls only it makes. Every change to the live screen lands here because the screen is one concept; splitting update from view or the platform picker out would spread one screen's state over files without hiding anything"
     }
   ],
   "kept_spans": [
