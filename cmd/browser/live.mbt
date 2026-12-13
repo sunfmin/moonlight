@@ -24,6 +24,13 @@ priv struct Live {
   /// The wheel turned while an action ran, summed, scrolled once it ends:
   /// `{"kind": "scroll", …}`, or null.
   wheel : Json
+  /// The target chosen for the next session, or the one this session is
+  /// bound to: `ios/iphone`, or "" for none (ADR 0007).
+  platform : String
+  /// The runtime the provider renders the session on, `null` when unknown.
+  runtime : Json
+  /// The targets `/live/targets` offers, each available or with its remedy.
+  targets : Array[Json]
 }
 
 ///|
@@ -42,6 +49,9 @@ let no_live : Live = {
   screen: "",
   busy: false,
   wheel: Json::null(),
+  platform: "",
+  runtime: Json::null(),
+  targets: [],
 }
 
 ///|
@@ -64,6 +74,12 @@ priv enum LiveMsg {
   Screen(String)
   Capture
   Export
+  /// The targets and runtimes the providers have.
+  Discovered(String)
+  /// The target chosen for the next session.
+  Platform(String)
+  /// Ends this session, for another platform's.
+  Leave
 }
 
 ///|
@@ -74,9 +90,9 @@ extern "js" fn kept_session() -> String =
 ///|
 /// Opens a live session as the signed-in owner, and keeps it for this tab.
 /// Answers the session's JSON, or `{"error": …}`.
-extern "js" fn open_session() -> @js.Promise[String] =
-  #| async () => {
-  #|   const opened = await fetch('/live', {method: 'POST', headers: {'X-Moonlight': 'live'}, body: '{}'})
+extern "js" fn open_session(body : String) -> @js.Promise[String] =
+  #| async (body) => {
+  #|   const opened = await fetch('/live', {method: 'POST', headers: {'X-Moonlight': 'live'}, body})
   #|   const text = await opened.text()
   #|   if (opened.ok) sessionStorage.setItem('moonlight-live', text)
   #|   else if (opened.status === 404) return JSON.stringify({error: '这个 Moonlight 没有接提供方：用 moonlight serve --provider 启动'})
@@ -86,7 +102,7 @@ extern "js" fn open_session() -> @js.Promise[String] =
 ///|
 /// Resumes this tab's session, or signs the owner in with the passkey and
 /// opens one. Answers the session's JSON, or `{"error": …}`.
-async fn live_open() -> String noraise {
+async fn live_open(body : String) -> String noraise {
   let kept = kept_session()
   if kept != "" {
     return kept
@@ -95,7 +111,7 @@ async fn live_open() -> String noraise {
     _ => "通行密钥不可用"
   }
   guard why == "" else { return ({ "error": why } : Json).stringify() }
-  open_session().wait() catch {
+  open_session(body).wait() catch {
     _ => ({ "error": "无法连接提供方" } : Json).stringify()
   }
 }
@@ -227,6 +243,26 @@ fn transition(before : Json, after : Json) -> String {
 }
 
 ///|
+/// The targets and runtimes of `/live/targets`, or "".
+extern "js" fn discover() -> @js.Promise[String] =
+  #| () => fetch('/live/targets', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
+
+///|
+/// Reads the targets and runtimes into the page.
+fn discovery(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
+  @cmd.perform(t => send(Lived(Discovered(t))), () => {
+    discover().wait() catch {
+      _ => ""
+    }
+  })
+}
+
+///|
+/// Forgets this tab's session, as one ended.
+extern "js" fn forget_session() -> Unit =
+  #| () => sessionStorage.removeItem('moonlight-live')
+
+///|
 fn call(
   l : Live,
   path : String,
@@ -264,11 +300,42 @@ fn live_update(
     )
   }
   match m {
-    Start =>
+    Start => {
+      let body : Json = if l.platform == "" {
+        {}
+      } else {
+        { "target": @review.target_of_key(l.platform) }
+      }
       (
         with_live({ ..l, busy: true, status: "", }),
-        @cmd.perform(t => send(Lived(Opened(t))), live_open),
+        @cmd.perform(t => send(Lived(Opened(t))), () => {
+          live_open(body.stringify())
+        }),
       )
+    }
+    Discovered(body) => {
+      let targets = array(field(parsed(body), "targets"))
+      // The first available target is chosen until the owner chooses.
+      let platform = if l.platform == "" &&
+        targets.search_by(t => field(t, "available") is True) is Some(i) {
+        words(field(targets[i], "key"))
+      } else {
+        l.platform
+      }
+      (with_live({ ..l, targets, platform, }), @cmd.none)
+    }
+    Platform(platform) => (with_live({ ..l, platform, status: "", }), @cmd.none)
+    Leave => {
+      forget_session()
+      let next = { ..no_live, platform: l.platform, targets: l.targets, }
+      (
+        with_live(next),
+        @cmd.batch([
+          call(l, "close", "{}", _ => Platform(l.platform), send),
+          discovery(send),
+        ]),
+      )
+    }
     Opened(body) => {
       let json = parsed(body)
       guard field(json, "id") is String(id) &&
@@ -282,7 +349,15 @@ fn live_update(
         Wall(name) => name
         _ => l.project
       }
-      let l = { ..no_live, id, token, project, }
+      let l = {
+        ..no_live,
+        id,
+        token,
+        project,
+        platform: @review.target_key(field(json, "target")),
+        runtime: field(json, "runtime"),
+        targets: l.targets,
+      }
       (
         with_live(l),
         @cmd.batch([
@@ -295,8 +370,10 @@ fn live_update(
     // While the page shows, the state is read twice a second; a new frame
     // is fetched only when the state names one.
     Poll =>
-      if s.page != Live || l.id == "" {
+      if s.page != Live {
         (s, @cmd.none)
+      } else if l.id == "" {
+        (s, discovery(send))
       } else {
         (
           s,
@@ -330,7 +407,13 @@ fn live_update(
       } else {
         l.status
       }
-      let next = { ..l, state, status, }
+      let next = {
+        ..l,
+        state,
+        status,
+        platform: @review.target_key(field(json, "target")),
+        runtime: field(json, "runtime"),
+      }
       let fetches = []
       if number(field(state, "frame")) != l.shown {
         fetches.push(
@@ -422,6 +505,8 @@ fn live_update(
         ("reload", _) => "已按新代码重载，保留了输入"
         ("reset", _) => "已重置，场景回到起点"
         ("select", _) => "已切换，场景从头开始"
+        ("capture", _) if l.platform == "" =>
+          "已截取为版本；会话没有绑定平台，这张图只作历史，不能认可"
         ("capture", _) => "已截取为版本，可在项目里认可"
         _ => ""
       }
@@ -491,10 +576,15 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.p(
         "在本机的场景提供方上操作 App：切换场景和外观，点按、输入、重载。只有你用通行密钥打开的会话听你的；代理各自开自己的会话。",
       ),
+      @h.p(
+        "选目标平台：会话开在真机运行该平台的提供方上，整个会话不变。没有这样的宿主就不开，模拟器、虚拟机和 Mac 上的兼容模式都不能代替。",
+      ),
+      platforms(l, send),
       say,
       @h.button(
         class="start",
-        disabled=l.busy,
+        disabled=l.busy ||
+          (l.platform != "" && !(field(chosen(l), "available") is True)),
         on_click=send(Lived(Start)),
         "用通行密钥开始",
       ),
@@ -525,6 +615,36 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.span(
         class="identity",
         "\{words(field(l.state, "scenario"))} · \{current} · 第 \{number(field(l.state, "frame"))} 帧",
+      ),
+    ]),
+    @h.div(class="host line", [
+      @h.small(
+        "目标 \{@review.target_label(l.platform)}　实际宿主 " +
+        (match @review.host_label(field(l.state, "observation")) {
+          "" => {
+            let runtime = @review.host_label({ "runtime": l.runtime })
+            if runtime == "" {
+              "未知"
+            } else {
+              runtime
+            }
+          }
+          observed => observed
+        }),
+      ),
+      if l.platform == "" {
+        @h.small(
+          class="ineligible",
+          "未绑定平台：截取只作历史，不能认可",
+        )
+      } else {
+        @h.fragment([])
+      },
+      @h.button(
+        class="leave",
+        disabled=l.busy,
+        on_click=send(Lived(Leave)),
+        "换平台",
       ),
     ]),
     say,
@@ -623,5 +743,54 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         ),
       ]),
     ]),
+  ])
+}
+
+///|
+/// The chosen target's row of `/live/targets`, `null` for none chosen or
+/// one no provider listed.
+fn chosen(l : Live) -> Json {
+  match l.targets.search_by(t => words(field(t, "key")) == l.platform) {
+    Some(i) if l.platform != "" => l.targets[i]
+    _ => Json::null()
+  }
+}
+
+///|
+/// The targets to open a session for, and, for one no runtime serves, why
+/// and what to connect.
+fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  let options = [
+    @h.option(
+      value="",
+      selected=l.platform == "",
+      "不绑定平台（截取只作历史）",
+    ),
+    ..l.targets.map(t => {
+      let key = words(field(t, "key"))
+      @h.option(
+        value=key,
+        selected=key == l.platform,
+        words(field(t, "label")) +
+        (if field(t, "available") is True {
+          "　" + @review.host_label({ "runtime": field(t, "runtime") })
+        } else {
+          "（没有宿主）"
+        }),
+      )
+    }),
+  ]
+  let remedy = match field(chosen(l), "remedy") {
+    String(why) => @h.p(class="remedy", why)
+    _ => @h.fragment([])
+  }
+  @h.div(class="platforms", [
+    @h.select(
+      class="platform",
+      disabled=l.busy,
+      on_change=send.map(key => Lived(Platform(key))),
+      options,
+    ),
+    remedy,
   ])
 }

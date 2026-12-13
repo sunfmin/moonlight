@@ -9,11 +9,16 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {startReferenceProvider} from 'moonlight-protocol/conformance/provider.mjs'
+import {startReferenceProvider,REFERENCE_HOSTS,MAC_ONLY_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
 
-export async function provider(port=0) {
-  return startReferenceProvider({port})
+// The reference provider on `hosts`: by default an iPhone's, an iPad's and a Mac's.
+export async function provider(port=0,options={}) {
+  return startReferenceProvider({port,...options})
 }
+
+const iphone={platform:'ios',deviceFamily:'iphone'}
+const ipad={platform:'ipados',deviceFamily:'ipad'}
+const mac={platform:'macos',deviceFamily:'mac'}
 
 // An agent's handle on one session of a Moonlight server.
 export function agent(url,{id,token}) {
@@ -32,9 +37,9 @@ export function agent(url,{id,token}) {
   return {id,token,call,ok}
 }
 
-export async function open(url) {
-  const r=await fetch(`${url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:'{}'})
-  assert.equal(r.status,200)
+export async function open(url,target) {
+  const r=await fetch(`${url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:JSON.stringify(target?{target}:{})})
+  assert.equal(r.status,200,await r.clone().text())
   const session=await r.json()
   assert.equal(session.role,'agent')
   return agent(url,session)
@@ -171,12 +176,104 @@ async function main() {
     // A closed session is gone for its own token too.
     await a.ok('close',{})
     assert.equal((await a.call('state')).status,404)
+    // A session started without a target captures for none: history only.
+    assert.equal(new (await import('node:sqlite')).DatabaseSync(env.MOONLIGHT_DB)
+      .prepare('SELECT eligibility FROM versions WHERE id=?').get(light.id).eligibility,'target-mismatch')
     console.log(`Live sessions on the reference provider passed in ${Date.now()-started} ms`)
   } finally {
     server.kill()
     await fixture.close()
-    rmSync(cwd,{recursive:true,force:true})
   }
+  await targets(exe,cwd,env,cli)
+  rmSync(cwd,{recursive:true,force:true})
+}
+
+// Sessions bound to a target, each on the provider whose device runtime
+// serves it: a Mac with no iPhone or iPad stops those targets with what to
+// connect, an iPhone's capture stands for its target where the Mac's equal
+// pixels never do, and a provider of profile 1.1 serves no target.
+async function targets(exe,cwd,env,cli) {
+  const started=Date.now()
+  const macOnly=await provider(0,{hosts:MAC_ONLY_HOSTS})
+  const devices=await provider(0,{hosts:REFERENCE_HOSTS.filter(h=>h.runtime.platform!=='macos')})
+  const legacy=await provider(0,{legacy:true})
+  const serve=async (...fixtures)=>{
+    const server=spawn(exe,['serve','--port','0',...fixtures.flatMap(f=>['--provider',f.url])],{cwd,env,stdio:['ignore','pipe','inherit']})
+    const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    return {server,url:JSON.parse(line).url}
+  }
+  const opening=(url,target)=>fetch(`${url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:JSON.stringify({target})})
+    .then(async r=>({status:r.status,json:await r.json()}))
+  let run=await serve(macOnly,legacy)
+  try {
+    // Only the Mac is a device of its own family here: the iPhone and the
+    // iPad stop, naming the runtimes there are and what to connect.
+    const listed=await (await fetch(`${run.url}/live/targets`)).json()
+    const by=k=>listed.targets.find(t=>t.key===k)
+    assert.equal(by('macos/mac').available,true)
+    assert.equal(by('ios/iphone').available,false)
+    assert.match(by('ios/iphone').remedy,/iPhone真机/)
+    assert.match(by('ios/iphone').remedy,/兼容模式（不是该平台的宿主）/)
+    assert.match(by('ios/iphone').remedy,/模拟器、虚拟机、Mac 上的兼容模式/)
+    assert.deepEqual(listed.runtimes.map(r=>r.serves),['macos/mac','',''])
+    const refused=await opening(run.url,iphone)
+    assert.deepEqual([refused.status,refused.json.reason],[409,'target-unavailable'])
+    assert.equal((await opening(run.url,ipad)).json.reason,'target-unavailable')
+    // The Mac's session is bound to the Mac for its life.
+    const m=await open(run.url,mac)
+    const state=await m.ok('state')
+    assert.deepEqual(state.target,mac)
+    assert.equal(state.runtime.environment,'device')
+    const {scenarios:[scene]}=await m.ok('scenarios')
+    const switched=await m.call('select',{scenario:scene.id,target:iphone})
+    assert.deepEqual([switched.status,switched.json.reason],[409,'target-switch'])
+    assert.match(switched.json.error,/新会话/)
+    await m.ok('select',{scenario:scene.id,target:mac})
+    const shot=await m.ok('capture',{project:'Targets',screen:'Sign in'})
+    assert.equal(shot.versions.length,1)
+  } finally {
+    run.server.kill()
+  }
+  run=await serve(devices,macOnly)
+  try {
+    // With an iPhone connected, the iPhone's session opens on it; the Mac's
+    // on the Mac-only host, each its own provider.
+    const p=await open(run.url,iphone)
+    const q=await open(run.url,ipad)
+    const m=await open(run.url,mac)
+    assert.equal((await p.ok('state')).runtime.deviceFamily,'iphone')
+    assert.equal((await q.ok('state')).runtime.deviceFamily,'ipad')
+    assert.equal((await m.ok('state')).runtime.deviceFamily,'mac')
+    await p.ok('capture',{project:'Targets',screen:'Sign in'})
+    await q.ok('capture',{project:'Targets',screen:'Sign in'})
+    const versions=cli('feedback').versions.filter(v=>v.project==='Targets')
+    const of=k=>versions.filter(v=>v.target===k)
+    assert.deepEqual(of('ios/iphone').map(v=>v.eligibility),[''])
+    assert.deepEqual(of('ipados/ipad').map(v=>v.eligibility),[''])
+    assert.deepEqual(of('macos/mac').map(v=>v.eligibility),[''])
+    assert.equal(of('ios/iphone')[0].observation.runtime.environment,'device')
+    // An agent asks the owner about the iPhone's version; the Mac's equal
+    // look never stands for it.
+    const asked=JSON.parse(execFileSync(exe,['request','--version',String(of('ios/iphone')[0].id),'--note','iPhone sign in'],{env,cwd,encoding:'utf8'}))
+    assert.equal(asked.changed,true)
+  } finally {
+    run.server.kill()
+  }
+  run=await serve(legacy)
+  try {
+    // A provider of profile 1.1 serves no target; a session without one is
+    // kept, its captures of unknown provenance.
+    assert.equal((await opening(run.url,iphone)).json.reason,'target-unavailable')
+    const l=await open(run.url)
+    assert.equal((await l.ok('state')).runtime,null)
+    await l.ok('capture',{project:'Legacy',screen:'Sign in'})
+    const kept=cli('feedback').versions.find(v=>v.project==='Legacy')
+    assert.deepEqual([kept.target,kept.eligibility],['','unknown-provenance'])
+  } finally {
+    run.server.kill()
+    await Promise.all([macOnly.close(),devices.close(),legacy.close()])
+  }
+  console.log(`Target-bound live sessions passed in ${Date.now()-started} ms`)
 }
 
 if (import.meta.url===`file://${process.argv[1]}`) await main()

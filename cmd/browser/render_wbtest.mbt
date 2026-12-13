@@ -14,6 +14,21 @@ let current : @review.Version = {
   scenario: "",
   variant: "",
   source: "",
+  target: "ios/iphone",
+  eligibility: "",
+  observation: {
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+    "runtime": {
+      "platform": "ios",
+      "deviceFamily": "iphone",
+      "environment": "device",
+      "osVersion": "26.2",
+    },
+    "textCategory": "large",
+    "bounds": { "x": 0, "y": 0, "width": 390, "height": 844 },
+    "scale": 3,
+    "limitations": [],
+  },
   annotations: [],
 }
 
@@ -28,6 +43,7 @@ let gallery : Model = {
   focus: None,
   theme: 0,
   compare: false,
+  against: 0,
   zoom: false,
   error: "",
   draft: None,
@@ -74,6 +90,85 @@ test "comparison brings the previous revision back beside the current image" {
   assert_false(html(studio).contains("/image/old"))
   let pair = html({ ..studio, compare: true, })
   assert_true(pair.contains("/image/old") && pair.contains("/image/new"))
+}
+
+///|
+test "a version shows its target and actual host, and one of another host or none is labelled history and cannot be approved" {
+  let studio = { ..gallery, focus: Some(current.id), }
+  let page = html(studio)
+  assert_true(
+    page.contains(
+      "目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机 · 3× · 文字 large",
+    ),
+    msg=page,
+  )
+  assert_false(page.contains("不可用于认可"))
+  // The old Mac rendering of the same screen, scenario and variant, kept
+  // before targets: history, its approval closed, never on the wall.
+  let mac : @review.Version = {
+    ..current,
+    id: 3,
+    digest: "mac",
+    revision: 1,
+    submission: 0,
+    target: "",
+    eligibility: "unknown-provenance",
+    observation: Json::null(),
+  }
+  let legacy = html({
+    ..gallery,
+    versions: [..gallery.versions, mac],
+    focus: Some(3),
+  })
+  assert_true(
+    legacy.contains(
+      "不可用于认可：没有平台来源（旧图或旧版提供方），只作历史",
+    ),
+    msg=legacy,
+  )
+  assert_true(
+    legacy.contains(
+      "aria-label=\"认可\" title=\"认可\" class=\"tool approve\" disabled",
+    ),
+  )
+  // A capture that names the iPhone but was drawn in an iOS app on a Mac.
+  let compatible : @review.Version = {
+    ..current,
+    id: 4,
+    digest: "compat",
+    revision: 3,
+    eligibility: "target-mismatch",
+    observation: {
+      "target": { "platform": "ios", "deviceFamily": "iphone" },
+      "runtime": {
+        "platform": "ios",
+        "deviceFamily": "mac",
+        "environment": "compatibility",
+        "osVersion": "26.2",
+      },
+      "scale": 2,
+    },
+  }
+  let wall = html({
+    ..gallery,
+    versions: [compatible, ..gallery.versions, mac],
+  })
+  assert_true(
+    wall.contains("/image/new") && !wall.contains("/image/compat"),
+    msg=wall,
+  )
+  // Side by side with the iPhone's version, each says where it was drawn.
+  let pair = html({
+    ..gallery,
+    versions: [compatible, ..gallery.versions, mac],
+    focus: Some(2),
+    compare: true,
+    against: 4,
+  })
+  assert_true(pair.contains("/image/compat") && pair.contains("/image/new"))
+  assert_true(pair.contains("v3 · iOS · iPhone · 不可认可"), msg=pair)
+  assert_true(pair.contains("Mac 兼容模式（不是该平台的宿主）"))
+  assert_true(pair.contains("v1 · 旧图"))
 }
 
 ///|
@@ -449,4 +544,73 @@ test "the feedback page shows the owner's public key to copy and pin, or that no
   assert_true(shown.contains("复制公钥"), msg=shown)
   assert_true(html({ ..owned, copied: true, }).contains("已复制"))
   assert_true(@review.owner_of({ "owner": Json::null() }) is None)
+}
+
+///|
+test "the live page opens a session only for a target a device serves, says what to connect otherwise, and shows the bound host" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let start = { ..gallery, page: Live, live: no_live, }
+  let targets : Json = {
+    "targets": [
+      {
+        "key": "ios/iphone",
+        "label": "iOS · iPhone",
+        "available": false,
+        "remedy": "没有提供方在iPhone真机上运行iOS · iPhone。请在iPhone真机上启动提供方",
+      },
+      {
+        "key": "macos/mac",
+        "label": "macOS · Mac",
+        "available": true,
+        "runtime": {
+          "platform": "macos",
+          "deviceFamily": "mac",
+          "environment": "device",
+          "osVersion": "26.2",
+        },
+      },
+    ],
+  }
+  let (found, _) = update(start, Lived(Discovered(targets.stringify())), send)
+  assert_eq(found.live.platform, "macos/mac")
+  let page = html(found)
+  assert_true(
+    page.contains("macOS · Mac　macOS 26.2 · Mac 真机"),
+    msg=page,
+  )
+  assert_true(page.contains("iOS · iPhone（没有宿主）"))
+  assert_false(page.contains("class=\"start\" disabled"))
+  // The iPhone has no host here: the session is not opened, and the page
+  // says what to connect.
+  let (iphone, _) = update(found, Lived(Platform("ios/iphone")), send)
+  let stopped = html(iphone)
+  assert_true(
+    stopped.contains("请在iPhone真机上启动提供方"),
+    msg=stopped,
+  )
+  assert_true(stopped.contains("class=\"start\" disabled"))
+  // A session opened for the Mac shows its target and the actual host.
+  let opened : Json = {
+    "id": "live-1",
+    "token": "t",
+    "target": { "platform": "macos", "deviceFamily": "mac" },
+    "runtime": {
+      "platform": "macos",
+      "deviceFamily": "mac",
+      "environment": "device",
+      "osVersion": "26.2",
+    },
+  }
+  let (bound, _) = update(found, Lived(Opened(opened.stringify())), send)
+  let shown = html(bound)
+  assert_true(
+    shown.contains(
+      "目标 macOS · Mac　实际宿主 macOS 26.2 · Mac 真机",
+    ),
+    msg=shown,
+  )
+  assert_true(shown.contains("换平台"))
+  assert_false(shown.contains("未绑定平台"))
+  let (left, _) = update(bound, Lived(Leave), send)
+  assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
 }

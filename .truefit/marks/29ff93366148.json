@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Each `moonlight serve --provider` names a scene provider of the Moonlight Protocol profile, on loopback only, one per host (ADR 0007). Moonlight forwards a fixed set of the profile's commands to it, each for one session.",
+  "source": "docs/adr/0006-live-control.md:7"
+}

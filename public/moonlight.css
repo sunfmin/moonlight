@@ -244,3 +244,15 @@ html:has(.details[open]) {overflow:hidden}
 .owner p {font-size:14px;color:var(--muted)}
 .public-key {display:block;margin:12px 0 6px;padding:12px;border-radius:8px;background:var(--soft);font:12px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;user-select:all}
 .copy {color:var(--positive);font-weight:600}
+/* Where a version was rendered (ADR 0007): its target and actual host, and, for one that cannot stand for its target, a dashed sand rule that says it is history. */
+.provenance {margin:8px 0;line-height:1.5}
+.provenance.ineligible p,.verdict.superseded {border-left:2px dashed var(--sand);padding:2px 0 2px 10px;color:var(--fg)}
+.plate small.ineligible,.live .ineligible {color:var(--fg);background:var(--sand);border-radius:3px;padding:0 6px}
+.against {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.against button {padding:3px 8px;font-size:13px;border-radius:4px;border:1px solid var(--rule)}
+.against .active {background:var(--soft)}
+.platforms {display:grid;gap:10px;max-width:620px;margin:14px 0}
+.platforms select {font:inherit;font-size:14px;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:8px}
+.live .remedy {border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px;color:var(--fg);line-height:1.6}
+.live > .host {gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--rule)}
+.live .leave {border:1px solid var(--rule);border-radius:4px;padding:5px 12px;font-size:13px;margin-left:auto}

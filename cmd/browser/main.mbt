@@ -18,6 +18,9 @@ priv struct Model {
   focus : Int32?
   theme : Int32
   compare : Bool
+  /// The version compared beside the one shown, or 0 for its previous
+  /// revision.
+  against : Int32
   zoom : Bool
   error : String
   draft : Draft?
@@ -60,6 +63,8 @@ priv enum Msg {
   Open(Int32)
   Mode
   Compare
+  /// Compare beside this version: another revision or another host's.
+  Against(Int32)
   Zoom
   Judged(String)
   Charted(String)
@@ -272,6 +277,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     Mode => { ..s, theme: (s.theme + 1) % 3, }
     Zoom => { ..s, zoom: !s.zoom, }
     Compare => { ..s, compare: !s.compare, }
+    Against(id) => { ..s, compare: true, against: id, }
   }
   (next, @cmd.none)
 }
@@ -283,11 +289,20 @@ fn visible(s : Model) -> Array[@review.Version] {
     Stars => s.versions.filter(v => v.favourite)
     Feedback | Projects | Live => s.versions
     Wall(name) => {
-      // The latest version of each screen in each scenario and variant.
+      // The latest version of each screen in each scenario, variant and
+      // target: of a target's, the latest that stands for it (ADR 0007).
       let seen : Map[String, Bool] = Map([])
+      let standing : Map[String, Bool] = Map([])
+      for v in s.versions {
+        if v.eligibility == "" {
+          standing[v.subject().stringify()] = true
+        }
+      }
       s.versions.filter(v => {
         let key = v.subject().stringify()
-        if v.project != name || seen.contains(key) {
+        if v.project != name ||
+          seen.contains(key) ||
+          (v.eligibility != "" && standing.contains(key)) {
           return false
         }
         seen[key] = true
@@ -345,6 +360,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           focus: None,
           theme: 0,
           compare: false,
+          against: 0,
           zoom: false,
           draft: None,
           saving: false,

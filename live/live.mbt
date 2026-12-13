@@ -8,8 +8,17 @@ pub(all) suberror Failed {
 }
 
 ///|
-/// The profile version Moonlight asks for: any 1.x a provider serves.
+/// The profile version Moonlight asks for: any 1.x a provider serves, and
+/// at least 1.2, which binds a session to a target, when it names one.
 pub let profile : String = "1"
+
+///|
+let bound_profile : String = "1.2"
+
+///|
+/// The targets the browser offers beside those a provider's runtimes serve:
+/// the platforms the owner's apps ship on.
+let known_targets : Array[String] = ["ios/iphone", "ipados/ipad", "macos/mac"]
 
 ///|
 /// A provider of the Moonlight Protocol profile, reached on loopback only:
@@ -114,6 +123,18 @@ pub struct Session {
   id : String
   token : String
   role : Role
+  /// The provider whose runtime serves the session's target, for its life.
+  provider : Provider
+  /// The target the session is bound to, `null` for none: it never changes
+  /// (ADR 0007).
+  target : Json
+  /// The runtime the provider answered it renders on, `null` when unknown.
+  mut runtime : Json
+  /// Whether the provider serves the profile's Capture (feature binding).
+  mut binding : Bool
+  /// The latest SceneState seen of the session, which a capture is judged
+  /// against.
+  mut latest : Json
   mut wire : String
   mut scenario : String
   mut variant : Json
@@ -123,16 +144,17 @@ pub struct Session {
 }
 
 ///|
-/// Every live session of one `moonlight serve`, on its one provider.
+/// Every live session of one `moonlight serve`, on the providers it names:
+/// one per host, such as a Mac's and an iPhone's.
 pub struct Sessions {
-  provider : Provider
+  providers : Array[Provider]
   map : Map[String, Session]
   mut next : Int32
 }
 
 ///|
-pub fn Sessions::new(provider : Provider) -> Sessions {
-  { provider, map: Map([]), next: 1, }
+pub fn Sessions::new(providers : Array[Provider]) -> Sessions {
+  { providers, map: Map([]), next: 1, }
 }
 
 ///|
@@ -150,17 +172,45 @@ pub async fn token() -> String noraise {
 }
 
 ///|
-/// A new session of the provider for `role`, on the profile's version.
+/// A new session for `role`, on the profile's version. With a `target`, on
+/// the provider one of whose runtimes satisfies it, bound to it; without
+/// one, on the first provider, and its captures stand for no target. No
+/// other host stands in: without such a runtime it fails with the
+/// profile's `target-unavailable` and what to connect (ADR 0007).
 pub async fn Sessions::open(
   self : Sessions,
   role : Role,
+  target? : Json,
 ) -> Session raise Failed {
+  let target = target.unwrap_or(Json::null())
+  let provider = if target is Null {
+    self.providers[0]
+  } else {
+    let key = @review.target_key(target)
+    guard key != "" else {
+      raise Failed(
+        code="invalid argument",
+        reason="",
+        message="a target needs platform and deviceFamily",
+      )
+    }
+    let runtimes = self.runtimes()
+    match runtimes.search_by(r => @review.satisfies(r.1, target)) {
+      Some(i) => runtimes[i].0
+      None => raise unavailable(key, runtimes.map(r => r.1))
+    }
+  }
   let id = "live-\{self.next}"
   self.next += 1
   let session = {
     id,
     token: token(),
     role,
+    provider,
+    target,
+    runtime: Json::null(),
+    binding: false,
+    latest: Json::null(),
     wire: "",
     scenario: "",
     variant: Json::null(),
@@ -179,16 +229,50 @@ async fn Sessions::connect(
   self : Sessions,
   session : Session,
 ) -> Unit raise Failed {
-  let made = self.provider.call(Post, "/session", body={
-    "capabilities": { "alwaysMatch": { "moonlight:profile": profile } },
-  })
+  let capabilities : Map[String, Json] = {
+    "moonlight:profile": Json::string(
+      if session.target is Null {
+        profile
+      } else {
+        bound_profile
+      },
+    ),
+  }
+  if !(session.target is Null) {
+    capabilities["moonlight:target"] = session.target
+  }
+  let made = session.provider.call(Post, "/session", body={
+    "capabilities": { "alwaysMatch": Json::object(capabilities) },
+  }) catch {
+    Failed(reason="target-unavailable" | "version-skew", ..) =>
+      raise unavailable(@review.target_key(session.target), [])
+    e => raise e
+  }
   guard made is Object(m) && m.get("sessionId") is Some(String(wire)) else {
     raise Failed(code="session not created", reason="", message="no session")
   }
+  let answered = match m.get("capabilities") {
+    Some(Object(c)) => c
+    _ => Map([])
+  }
+  session.runtime = answered.get("moonlight:runtime").unwrap_or(Json::null())
+  session.binding = answered.get("moonlight:features") is Some(Array(fs)) &&
+    fs.contains(Json::string("binding"))
   session.wire = wire
+  // A provider that answers another runtime than the target's own is not
+  // used: the session would stand for nothing it shows.
+  if !(session.target is Null) &&
+    !@review.satisfies(session.runtime, session.target) {
+    ignore(
+      session.provider.call(Delete, "/session/\{wire}") catch {
+        _ => Json::null()
+      },
+    )
+    raise unavailable(@review.target_key(session.target), [session.runtime])
+  }
   if session.scenario != "" {
     ignore(
-      self.provider.call(Post, "/session/\{wire}/moonlight/select", body={
+      session.provider.call(Post, "/session/\{wire}/moonlight/select", body={
         "scenario": session.scenario,
         "variant": session.variant,
       }),
@@ -231,6 +315,7 @@ async fn[T] Sessions::run(
 /// selects again.
 fn Session::shows(self : Session, state : Json) -> Unit {
   guard state is Object(s) else { return }
+  self.latest = state
   if s.get("scenario") is Some(String(scenario)) {
     self.scenario = scenario
   }
@@ -247,12 +332,18 @@ pub async fn Sessions::state(
   session : Session,
 ) -> Json raise Failed {
   let state = self.run(session, wire => {
-    self.provider.call(Get, "/session/\{wire}/moonlight/state")
+    session.provider.call(Get, "/session/\{wire}/moonlight/state")
   })
   session.shows(state)
   let lost = session.lost
   session.lost = ""
-  { "id": session.id, "state": state, "lost": lost }
+  {
+    "id": session.id,
+    "state": state,
+    "lost": lost,
+    "target": session.target,
+    "runtime": session.runtime,
+  }
 }
 
 ///|
@@ -262,7 +353,7 @@ pub async fn Sessions::scenarios(
   session : Session,
 ) -> Json raise Failed {
   self.run(session, wire => {
-    self.provider.call(Get, "/session/\{wire}/moonlight/scenarios")
+    session.provider.call(Get, "/session/\{wire}/moonlight/scenarios")
   })
 }
 
@@ -273,7 +364,7 @@ pub async fn Sessions::inspect(
   session : Session,
 ) -> Json raise Failed {
   self.run(session, wire => {
-    self.provider.call(Get, "/session/\{wire}/moonlight/inspect")
+    session.provider.call(Get, "/session/\{wire}/moonlight/inspect")
   })
 }
 
@@ -290,11 +381,22 @@ pub async fn Sessions::scene(
   guard verb is ("select" | "reset" | "reload") else {
     raise Failed(code="unknown command", reason="", message=verb)
   }
+  // A session keeps its target: another platform is another session, on
+  // the provider that serves it.
+  if body is Object(b) &&
+    b.get("target") is Some(asked) &&
+    @review.target_key(asked) != @review.target_key(session.target) {
+    raise Failed(
+      code="invalid argument",
+      reason="target-switch",
+      message="这个会话的目标是\{@review.target_label(@review.target_key(session.target))}，换成\{@review.target_label(@review.target_key(asked))}要开一个新会话：POST /live {\"target\": …}",
+    )
+  }
   let state = self.run(session, wire => {
     if verb == "select" {
-      self.provider.call(Post, "/session/\{wire}/moonlight/select", body~)
+      session.provider.call(Post, "/session/\{wire}/moonlight/select", body~)
     } else {
-      self.provider.call(Post, "/session/\{wire}/moonlight/\{verb}", body={})
+      session.provider.call(Post, "/session/\{wire}/moonlight/\{verb}", body={})
     }
   })
   session.shows(state)
@@ -311,9 +413,12 @@ pub async fn Sessions::frame(
 ) -> (Bytes, Json) raise Failed {
   for _ in 0..<5 {
     let (before, shot, after) = self.run(session, wire => {
-      let before = self.provider.call(Get, "/session/\{wire}/moonlight/state")
-      let shot = self.provider.call(Get, "/session/\{wire}/screenshot")
-      let after = self.provider.call(Get, "/session/\{wire}/moonlight/state")
+      let before = session.provider.call(
+        Get,
+        "/session/\{wire}/moonlight/state",
+      )
+      let shot = session.provider.call(Get, "/session/\{wire}/screenshot")
+      let after = session.provider.call(Get, "/session/\{wire}/moonlight/state")
       (before, shot, after)
     })
     guard shot is String(data) else { break }
@@ -328,6 +433,123 @@ pub async fn Sessions::frame(
     code="unknown error",
     reason="",
     message="frames kept arriving: no consistent frame",
+  )
+}
+
+///|
+/// The frame to keep as a version: its PNG, the SceneState it was drawn at
+/// and the digest the provider gives, "" when it gives none. A provider of
+/// profile 1.2 answers its Capture, under the session's lock; an older one
+/// a consistent frame, whose state carries no observation.
+pub async fn Sessions::capture(
+  self : Sessions,
+  session : Session,
+) -> (Bytes, Json, String) raise Failed {
+  guard session.binding else {
+    let (png, state) = self.frame(session)
+    return (png, state, "")
+  }
+  let answer = self.run(session, wire => {
+    session.provider.call(Get, "/session/\{wire}/moonlight/capture")
+  })
+  guard @review.capture_parts(answer) is Some(parts) else {
+    raise Failed(code="unknown error", reason="", message="no capture")
+  }
+  parts
+}
+
+///|
+/// Every runtime each provider says it has, by Status: none for one that
+/// does not answer, or serves a profile older than 1.2.
+async fn Sessions::runtimes(self : Sessions) -> Array[(Provider, Json)] noraise {
+  let all = []
+  for provider in self.providers {
+    let status = provider.call(Get, "/status") catch { _ => continue }
+    if status is Object(s) && s.get("moonlight:runtimes") is Some(Array(rs)) {
+      for r in rs {
+        all.push((provider, r))
+      }
+    }
+  }
+  all
+}
+
+///|
+/// The targets a session can be opened for: those the owner's apps ship on
+/// and each a provider's device runtime serves, each with the runtime that
+/// would serve it or why none does; and every runtime the providers have,
+/// with the target it serves, "" for one that serves none (a simulator, a
+/// compatibility mode).
+pub async fn Sessions::targets(self : Sessions) -> Json {
+  let runtimes = self.runtimes()
+  let keys = known_targets.copy()
+  for r in runtimes {
+    if r.1 is Object(o) && o.get("environment") == Some(Json::string("device")) {
+      let key = @review.target_key(r.1)
+      if key != "" && !keys.contains(key) {
+        keys.push(key)
+      }
+    }
+  }
+  let targets = keys.map(key => {
+    let target = @review.target_of_key(key)
+    let row : Map[String, Json] = {
+      "key": Json::string(key),
+      "target": target,
+      "label": Json::string(@review.target_label(key)),
+    }
+    match runtimes.search_by(r => @review.satisfies(r.1, target)) {
+      Some(i) => {
+        row["available"] = Json::boolean(true)
+        row["provider"] = Json::string(runtimes[i].0.base)
+        row["runtime"] = runtimes[i].1
+      }
+      None => {
+        let Failed(message~, ..) = unavailable(key, runtimes.map(r => r.1))
+        row["available"] = Json::boolean(false)
+        row["remedy"] = Json::string(message)
+      }
+    }
+    Json::object(row)
+  })
+  let all = runtimes.map(r => {
+    let serves = @review.target_key(r.1)
+    let row : Json = {
+      "provider": r.0.base,
+      "runtime": r.1,
+      "label": @review.host_label({ "runtime": r.1 }),
+      "serves": if @review.satisfies(r.1, @review.target_of_key(serves)) {
+        serves
+      } else {
+        ""
+      },
+    }
+    row
+  })
+  { "targets": Json::array(targets), "runtimes": Json::array(all) }
+}
+
+///|
+/// Why no session can be opened for the target `key`, and what to connect.
+fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
+  let family = @review.target_label(key)
+    .split(" · ")
+    .last()
+    .map(f => f.to_owned())
+    .unwrap_or(key)
+  let seen = runtimes
+    .map(r => @review.host_label({ "runtime": r }))
+    .filter(l => l != "")
+  Failed(
+    code="session not created",
+    reason="target-unavailable",
+    message="没有提供方在\{family}真机上运行\{@review.target_label(key)}" +
+      (if seen.is_empty() {
+        "，已连接的提供方没有报告支持目标绑定的运行环境（需要协议 1.2）"
+      } else {
+        "：已连接的运行环境是 " + seen.join("；")
+      }) +
+      "。请在\{family}真机上启动提供方，用 moonlight serve --provider 指给它后重开会话；模拟器、虚拟机、Mac 上的兼容模式和其他平台的宿主都不能代替。",
   )
 }
 
@@ -379,9 +601,10 @@ pub async fn Sessions::act(
       self.run(session, wire => {
         let path = "/session/\{wire}/element/\{element}"
         match kind {
-          "click" => self.provider.call(Post, path + "/click", body={})
-          "clear" => self.provider.call(Post, path + "/clear", body={})
-          _ => self.provider.call(Post, path + "/value", body={ "text": text })
+          "click" => session.provider.call(Post, path + "/click", body={})
+          "clear" => session.provider.call(Post, path + "/clear", body={})
+          _ =>
+            session.provider.call(Post, path + "/value", body={ "text": text })
         }
       }),
     )
@@ -525,7 +748,7 @@ async fn Sessions::scroll(
   }
   ignore(
     self.run(session, wire => {
-      self.provider.call(Post, "/session/\{wire}/actions", body={
+      session.provider.call(Post, "/session/\{wire}/actions", body={
         "actions": [
           {
             "type": "wheel",
@@ -688,7 +911,7 @@ pub async fn Sessions::close(
 ) -> Unit noraise {
   self.map.remove(session.id)
   ignore(
-    self.provider.call(Delete, "/session/\{session.wire}") catch {
+    session.provider.call(Delete, "/session/\{session.wire}") catch {
       _ => Json::null()
     },
   )
@@ -708,6 +931,9 @@ pub fn Sessions::list(self : Sessions) -> Json {
         } else {
           "agent"
         },
+        "target": s.target,
+        "runtime": s.runtime,
+        "provider": s.provider.base,
         "scenario": s.scenario,
         "variant": s.variant,
         "actions": s.actions.length(),
@@ -715,5 +941,8 @@ pub fn Sessions::list(self : Sessions) -> Json {
       row
     })
     .collect()
-  { "provider": self.provider.base, "sessions": Json::array(rows) }
+  {
+    "providers": Json::array(self.providers.map(p => Json::string(p.base))),
+    "sessions": Json::array(rows),
+  }
 }

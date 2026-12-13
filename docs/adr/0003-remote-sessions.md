@@ -10,6 +10,6 @@ The owner's session is separate from each agent's. Controls act only on the scen
 
 ## Frames and versions
 
-A live frame is ephemeral and nothing stores it. Only a deliberate capture turns a frame into a version. The capture goes through the existing ingest and keeps the provider's revision, scenario and variant beside the PNG. Annotations and decisions attach to that immutable version, not to a frame.
+A live frame is ephemeral and nothing stores it. Only a deliberate capture turns a frame into a version. The capture goes through the existing ingest and keeps the provider's revision, scenario, variant and observation beside the PNG. A session's target picks its provider, and only a capture on that target's own device can be approved (ADR 0007). Annotations and decisions attach to that immutable version, not to a frame.
 
 Moonlight keeps versions, annotations and owner decisions. Recorded flows and their replay live in the [trot-cli](https://github.com/sunfmin/trot-cli) ledger. Moonlight refers to a flow there and copies none of it.

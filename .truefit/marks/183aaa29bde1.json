@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A session's target picks its provider, and only a capture on that target's own device can be approved (ADR 0007). Annotations and decisions attach to that immutable version, not to a frame.",
+  "source": "docs/adr/0003-remote-sessions.md:13"
+}

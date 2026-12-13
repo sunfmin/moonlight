@@ -1,0 +1,10 @@
+{
+  "tree": "cbb4b59ac4c7d7163a8ec0c29b10991204bc3a00+d1fba762150c532c",
+  "lines": 778,
+  "serves": "moonlight#8",
+  "considered": "reusing live frame()'s state/screenshot path for captures, ingest's PNG path for capture JSON, and keeping one provider in Sessions",
+  "reviewer": "codex:01a26e98-f7d0-7ea3-87e5-b6c4e025fb80:default",
+  "author": "claude-code:d84ee190-20d2-5426-b548-e274df138c85:opus",
+  "cut": "In live/live.mbt and service/ingest.mbt, share Capture decoding while keeping each caller’s validation and error messages. In service/ingest.mbt, store each shot and its optional capture state in one batch and reuse a SceneState observation accessor in service/library.mbt and runtime_of. In service/verdict.mbt, parse each stored request subject once and reuse it for the response and superseded reason. In cmd/browser/live.mbt, reuse one discovery command for Poll and Leave, and use one selected-target lookup for both the Start button and the remedy.",
+  "answer": "Made every cut: review.capture_parts decodes a Capture for live and ingest, review.observation_of serves ingest, library and runtime_of, ingest keeps (shot, capture) in one batch, verdicts parses each request subject once, the browser has one discovery command and one chosen() lookup; the rest is the target binding, verification, UI and its tests the issue asks for."
+}

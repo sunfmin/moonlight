@@ -28,7 +28,7 @@ async fn owner_reply(res : @moonback.Responder, answer : @core.Answer) -> Unit {
 async fn serve(
   db : String,
   assets : Map[String, Bytes],
-  provider? : @live.Provider,
+  providers~ : Array[@live.Provider] = [],
   run : async (@moonback.App) -> Unit,
 ) -> Unit {
   guard !assets.is_empty() else {
@@ -106,8 +106,8 @@ async fn serve(
       owner("/owner", @service.enroll)
       owner("/verdict/propose", @service.propose)
       owner("/verdict", @service.decide)
-      if provider is Some(provider) {
-        live_routes(ctx, db, @live.Sessions::new(provider), {
+      if !providers.is_empty() {
+        live_routes(ctx, db, @live.Sessions::new(providers), {
           nonces: Map([]),
           cookies: Map([]),
         })
@@ -131,19 +131,26 @@ async fn serve(
 }
 
 ///|
-async fn serve_command(db : String, number : String, url : String) -> Unit {
+async fn serve_command(
+  db : String,
+  number : String,
+  urls : Array[String],
+) -> Unit {
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
   }
-  let provider = if url == "" {
-    None
-  } else {
-    Some(@live.Provider::new(url)) catch {
-      Failed(message~, ..) => return finish(@core.Answer::usage(message))
+  let providers = []
+  for url in urls {
+    if url != "" {
+      providers.push(
+        @live.Provider::new(url) catch {
+          Failed(message~, ..) => return finish(@core.Answer::usage(message))
+        },
+      )
     }
   }
-  serve(db, warren_assets(), provider?, app => {
+  serve(db, warren_assets(), providers~, app => {
     @service.reconcile_all(db)
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }

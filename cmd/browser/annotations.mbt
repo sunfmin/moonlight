@@ -74,7 +74,10 @@ fn plate(
   }
   @h.div(class="plate", [
     @h.div(class="paper" + active(current), attrs~, [image(v), ..pins]),
-    @h.small("v\{v.revision}"),
+    @h.small(
+      class=if v.eligibility == "" { "" } else { "ineligible" },
+      "v\{v.revision} · \{origin(v)}",
+    ),
   ])
 }
 

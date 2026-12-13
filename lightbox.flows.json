@@ -41,12 +41,13 @@
       "steps": [
         {"name":"Approve a screen","description":"The owner's passkey signs the version they see.","screen":"studio","state":"approved"},
         {"name":"Review a flow","description":"Read a flow's steps from the project's ledger and its verdict.","screen":"gallery","state":"flows"},
+        {"name":"Compare with an old rendering","description":"See the iPhone's version beside the old Mac image, labelled history that cannot be approved.","screen":"studio","state":"history"},
         {"name":"See what reopened","description":"A new version reopens its approval, with the reason and the next step.","screen":"studio","state":"reopened"}
       ]
     },
     {
       "name": "Drive a live scene",
-      "description": "Sign in with the passkey, drive the provider's scene and capture a frame as a version.",
+      "description": "Choose a target platform, sign in with the passkey, drive the scene on that platform's own host and capture a frame as a version.",
       "steps": [
         {"name":"Drive and capture","description":"Switch the variant, type and tap, reload, then capture the frame.","screen":"live","state":"owner"}
       ]

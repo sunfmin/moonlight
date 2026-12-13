@@ -18,6 +18,14 @@ pub(all) struct Version {
   variant : String
   /// The commit the screen was rendered from, or "" when unknown.
   source : String
+  /// The target its observation names, `ios/iphone`, or "" for none: part
+  /// of its subject (ADR 0007).
+  target : String
+  /// Why it cannot stand for its target, the profile's Reason, or "" when
+  /// it can: fixed when it was kept, as a version never changes.
+  eligibility : String
+  /// The provider's observation of its frame, or `null` when unknown.
+  observation : Json
   annotations : Array[Annotation]
 }
 
@@ -117,6 +125,9 @@ pub(all) enum Standing {
   Approved(String)
   /// The owner approved it before it changed: why, and since when.
   Reopened(String)
+  /// No verdict can be given about it, and requests about it are kept as
+  /// history: why, and what to do (`evidence_required`).
+  Superseded(String)
 }
 
 ///|
@@ -127,6 +138,7 @@ pub fn Version::subject(self : Version) -> Json {
     screen=self.screen,
     scenario=self.scenario,
     variant=self.variant,
+    target=self.target,
   )
 }
 
@@ -138,20 +150,26 @@ pub fn Flow::subject(self : Flow) -> Json {
 
 ///|
 /// A visual subject as a statement signs it and the store keeps it: its
-/// fields in this order, which the signature covers.
+/// fields in this order, which the signature covers. `target` is a target's
+/// key, left out when "", so a subject kept before targets keeps its key.
 pub fn visual_subject(
   project~ : String,
   screen~ : String,
   scenario~ : String,
   variant~ : String,
+  target~ : String = "",
 ) -> Json {
-  {
+  let subject : Map[String, Json] = {
     "kind": "visual",
     "project": project,
     "screen": screen,
     "scenario": scenario,
     "variant": variant,
   }
+  if target != "" {
+    subject["target"] = Json::string(target)
+  }
+  Json::object(subject)
 }
 
 ///|
@@ -170,6 +188,10 @@ pub fn standing(
   verdicts : Array[Verdict],
   requests : Array[Request],
 ) -> Standing {
+  let missing = evidence_required(subject)
+  if missing != "" {
+    return Superseded(missing)
+  }
   let latest = verdicts
     .iter()
     .filter(v => v.verified && v.subject == subject)
