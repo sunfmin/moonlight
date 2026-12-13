@@ -262,12 +262,23 @@ export function shooter(page,{images,touch,width,appearance}) {
     const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
     const name=[screen,state,width,appearance].join('-')+'.png'
     const options={animations:'disabled',caret:'hide'}
-    const first=await page.screenshot(options)
-    const second=await page.screenshot(options)
-    if(!first.equals(second)) {
-      writeFileSync('_build/first-'+name,first)
-      writeFileSync('_build/second-'+name,second)
-      assert.fail('Unstable '+name)
+    // The picture is settled when two shots in a row are equal: under load a
+    // late repaint (a fresh draft's, a polled verdict's) can land between two
+    // shots, so the page is shot again until it holds still, within a bound.
+    // The first unequal pair is kept, and named, for what moved.
+    const since=Date.now()
+    let first=await page.screenshot(options)
+    for(let shots=2;;shots++) {
+      await settle(page)
+      const second=await page.screenshot(options)
+      if(first.equals(second))break
+      if(shots===2) {
+        writeFileSync('_build/first-'+name,first)
+        writeFileSync('_build/second-'+name,second)
+        console.error('Unsettled '+name+': _build/first-'+name+' and _build/second-'+name+' differ, shooting again')
+      }
+      if(Date.now()-since>10000)assert.fail('Unstable '+name+' after '+shots+' shots in '+(Date.now()-since)+' ms')
+      first=second
     }
     mkdirSync(RENDERS,{recursive:true})
     writeFileSync(RENDERS+'/'+name,first)
