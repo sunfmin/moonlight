@@ -130,6 +130,16 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   await steady(page,env.MOONLIGHT_DB,'.notes .verdict.reopened')
   await capture('studio','reopened')
   console.log('Owner enrollment, visual and flow verdicts, requests, forgery and invalidation passed')
+
+  // The owner reads the key to pin from their own screen, and copies it.
+  await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:local})
+  await page.goto(local+'/#page=feedback')
+  await page.waitForSelector('.owner .public-key')
+  assert.equal(await page.innerText('.owner .public-key'),first.owner.public_key)
+  await page.click('.owner .copy')
+  await page.waitForSelector('.owner .copy:text-is("已复制")')
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first.owner.public_key)
+  console.log('Owner public key shown and copied passed')
   await live(page,{url:local,cli,capture})
   console.log('Owner live session on the reference provider, capture and isolation passed')
   await page.close()
