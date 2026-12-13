@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 7994,
-      "test_lines": 3203,
-      "tests": 68,
+      "prod_lines": 8275,
+      "test_lines": 3712,
+      "tests": 81,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 1630,
+      "covered_lines": 1815,
       "uncovered_lines": 195
     }
   },
@@ -38,20 +38,12 @@
       "end": 159,
       "hash": "8bcae477be0c0b71",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/annotation.mbt",
-      "start": 13,
-      "end": 51,
-      "hash": "563e19881e21bd89",
-      "reason": "run through the built program by cmd/main/delivery_wbtest.mbt (only new bound pins queue automatically and explicit send is idempotent, including store mismatch and original bytes) and tests/delivery.mjs (version, coordinates, text and PNG)"
     }
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 658,
-      "test_seconds": 5.999
+      "uncovered_lines": 599,
+      "test_seconds": 5.154
     }
   }
 }

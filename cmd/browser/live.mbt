@@ -245,12 +245,7 @@ fn live_update(
   }
   match m {
     Start => {
-      // The chosen row's target, which carries the opt-in where it needs it.
-      let body : Json = match chosen(l) {
-        _ if l.platform == "" => {}
-        Some({ target, .. }) if target is Object(_) => { "target": target }
-        _ => { "target": @review.target_of_key(l.platform) }
-      }
+      let body = start_body(l)
       (
         with_live({ ..l, busy: true, status: "", }),
         @cmd.perform(t => send(Lived(Opened(t))), () => {
@@ -665,6 +660,18 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ]),
     ]),
   ])
+}
+
+///|
+/// The body of the request that opens a session: the chosen row's target,
+/// which carries the opt-in where it needs it (ADR 0008); the chosen key's
+/// target for a row no provider listed; none for none chosen.
+fn start_body(l : Live) -> Json {
+  match chosen(l) {
+    _ if l.platform == "" => {}
+    Some({ target, .. }) if target is Object(_) => { "target": target }
+    _ => { "target": @review.target_of_key(l.platform) }
+  }
 }
 
 ///|
