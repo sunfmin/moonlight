@@ -391,6 +391,44 @@ test "a live scene says what each state change did and drops a lost session" {
 }
 
 ///|
+test "a request is shown only on its own subject, and an empty note adds no words" {
+  let studio = { ..gallery, focus: Some(current.id), }
+  let other : Json = { ..current, screen: "Hill", }.subject()
+  let elsewhere = html({
+    ..studio,
+    requests: [{ subject: other, note: "hill", at: "2026-01-03T00:00:00Z", }],
+  })
+  assert_true(elsewhere.contains("尚未认可"), msg=elsewhere)
+  let bare = html({
+    ..studio,
+    requests: [
+      { subject: current.subject(), note: "", at: "2026-01-03T00:00:00Z", },
+    ],
+  })
+  assert_true(
+    bare.contains("代理请求认可。只有主人能认可。"),
+    msg=bare,
+  )
+}
+
+///|
+test "a wheel turned during an action scrolls once it ends, one action at a time" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let busy = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", busy: true, },
+  }
+  let (queued, _) = update(busy, Lived(Wheel(10.0, 20.0, 0.0, 3.0)), send)
+  assert_true(queued.live.wheel is Object(_))
+  // The action ends: the queued scroll is sent as the next one.
+  let (scrolling, _) = update(queued, Lived(Done("act", "{}")), send)
+  assert_eq((scrolling.live.busy, scrolling.live.wheel), (true, Json::null()))
+  let (idle, _) = update(scrolling, Lived(Done("act", "{}")), send)
+  assert_false(idle.live.busy)
+}
+
+///|
 test "the feedback page shows the owner's public key to copy and pin, or that none is enrolled" {
   let inbox = { ..gallery, page: Feedback, }
   assert_true(html(inbox).contains("尚未登记主人"))

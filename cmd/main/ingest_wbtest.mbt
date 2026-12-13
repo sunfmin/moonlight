@@ -175,6 +175,28 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
   assert_eq(wrong, "")
   assert_true(reason.contains("注册信息不符"), msg=reason)
   assert_eq(ingest("coast", ["--repo", dir + "/coast"]), ("coast", ""))
+  // A shot kept outside the named repository renders that repository's
+  // revision, not the one of the directory it was written to.
+  @fs.mkdir(dir + "/shots")
+  @fs.mkdir(dir + "/shots/.git")
+  @fs.write_binary(
+    dir + "/shots/lake.png",
+    @base64.decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
+    ),
+  )
+  assert_eq(ingest("shots", ["--repo", dir + "/coast"]), ("coast", ""))
+  guard @service.handle(Feedback, db~) is Receipt(body~) &&
+    @json.parse(body) is Object(library) &&
+    library.get("versions") is Some(rows) else {
+    fail("missing library")
+  }
+  let versions : Array[@review.Version] = @json.from_json(rows)
+  assert_true(
+    versions.iter().any(v => v.source.has_prefix(dir + "/coast")) &&
+    !versions.iter().any(v => v.source.contains("/shots")),
+    msg=body,
+  )
   let (conflict, why) = ingest("atlas", [])
   assert_eq(conflict, "")
   assert_true(why.contains("--repo"), msg=why)

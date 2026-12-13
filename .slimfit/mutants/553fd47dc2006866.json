@@ -1,0 +1,40 @@
+{
+  "tree": "d36121944304a047f34096ea06e14bd706768226+998af4083cdc7a49",
+  "picker": "codex:01a26e3f-e208-71e0-b1bd-a4d079c0b053:default",
+  "author": "claude-code:0ec80836-dcd6-5ea8-8446-e9c03ab06103:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:428:10: replace verb == \"act\" && l.wheel is Object(_) with false in live_update [m-00ca53cca81390a8]",
+        "why": "The browser test sends an isolated wheel event, so it can pass even if completing an action drops wheel input queued while that action was busy.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "live/live.mbt:320:8: replace frame_of(before) == frame_of(after) with true in Sessions::frame [m-4c9b23c6252b6f7b]",
+        "why": "The capture tests take stable screenshots and may never require a retry when the provider advances between the two state reads.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/ingest.mbt:98:26: replace repo != \"\" with false in ingest [m-2f7b89b1777d973d]",
+        "why": "The explicit repository can still be bound correctly while the recorded source revision comes from the PNG's directory.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "review/model.mbt:193:54: replace && with || in standing [m-a5168ee549708968]",
+        "why": "The request fixtures may miss a newer request appearing on a different subject's open review.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/main.mbt:395:35: replace value(args, \"version\") is \"\" with false in main [m-a17ceedbbb22fa13]",
+        "why": "The CLI test requests review by version ID, leaving the flow request path without an assertion that it works when --version is omitted.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 2675
+}

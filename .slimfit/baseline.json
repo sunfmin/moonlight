@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 4373,
-      "test_lines": 1173,
-      "tests": 39,
+      "prod_lines": 6998,
+      "test_lines": 2235,
+      "tests": 54,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 769,
+      "covered_lines": 1357,
       "uncovered_lines": 195
     }
   },
@@ -41,14 +41,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "start": 283,
-      "end": 352,
-      "hash": "8accb13a6d5e30dc",
-      "reason": "run through the built program by cmd/main/main_wbtest.mbt (version, help, refusals, doctor, changes and export), ingest_wbtest.mbt (batch retries and handling), delivery_wbtest.mbt (only new bound pins queue automatically), and tests/sources.mjs (--repo)"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/annotation.mbt",
       "start": 13,
       "end": 51,
@@ -58,8 +50,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 417,
-      "test_seconds": 3.094
+      "uncovered_lines": 618,
+      "test_seconds": 17.088
     }
   }
 }

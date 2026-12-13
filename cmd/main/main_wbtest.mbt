@@ -178,3 +178,18 @@ async test "a store that cannot be opened is refused bad_store; a cursor not han
     assert_eq(run(["db", "nosuch", "--db", db]).0, 2)
   })
 }
+
+///|
+async test "request without --version asks for the review of a project's flow" {
+  with_store(db => {
+    let exe = binary()
+    let asked = ["request", "--project", "Sky", "--flow", "save", "--db", db]
+    let (code, out, err) = run([..asked, "--note", "ready"], exe~)
+    assert_eq(code, 0, msg=out + err)
+    let listed = run(["verdicts", "--db", db], exe~).1
+    assert_true(
+      listed.contains("\"flow\":\"save\"") && listed.contains("\"ready\""),
+      msg=listed,
+    )
+  })
+}
