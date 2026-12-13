@@ -1,23 +1,31 @@
 ///|
-/// Native store errors include local paths. Keep them off the review routes.
-async fn reply(
+/// Sends `answer`: a PNG as itself, any other answer as its JSON. A refusal
+/// of the request itself answers `declined` with its reason, for the owner
+/// or agent to read; the store's own refusal answers 500 with no body, as
+/// its message names a local path.
+async fn render(
   res : @moonback.Responder,
   answer : @core.Answer,
-  failure : Int32,
+  declined~ : Int32 = 409,
 ) -> Unit {
-  if answer is Refused(..) {
-    return res.send_void(status=failure)
+  match answer {
+    Image(png~) => {
+      let writer = res.respond(headers={
+        "Content-Type": "image/png",
+        "Cache-Control": "private, max-age=31536000, immutable",
+      })
+      writer.write(png)
+    }
+    Refused(faults~, ..) if faults
+      .iter()
+      .any(f => f.code is (BadStore | StoreNewer)) => res.send_void(status=500)
+    _ =>
+      res.send_json(
+        ToJson::to_json(answer),
+        status=if answer is Refused(..) { declined } else { 200 },
+        headers={ "Cache-Control": "no-store" },
+      )
   }
-  res.send_json(ToJson::to_json(answer), headers={ "Cache-Control": "no-store" })
-}
-
-///|
-/// An owner's refusal says why, for the owner to read: it names no path.
-async fn owner_reply(res : @moonback.Responder, answer : @core.Answer) -> Unit {
-  let status = if answer is Refused(..) { 409 } else { 200 }
-  res.send_json(ToJson::to_json(answer), status~, headers={
-    "Cache-Control": "no-store",
-  })
 }
 
 ///|
@@ -65,9 +73,8 @@ async fn serve(
       ctx.add_middleware(
         @static.from_assets(assets, rewrite_trailing_slash_index=true),
       )
-      ctx.get("/library", (_, res) => {
-        reply(res, @service.handle(Feedback, db~), 500)
-      })
+      let ask = (request : @core.Request) => @service.handle(request, db~)
+      ctx.get("/library", (_, res) => render(res, ask(Feedback)))
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
           return res.send_void(status=403)
@@ -75,24 +82,14 @@ async fn serve(
         let body = req.body.json() catch {
           _ => return res.send_void(status=400)
         }
-        reply(res, @service.review(db, body), 400)
+        render(res, ask(Review(edit=body.stringify())), declined=400)
       })
-      ctx.get("/verdicts", (_, res) => reply(res, @service.verdicts(db), 500))
-      ctx.get("/flows", (_, res) => {
-        let flows = @service.flows(db) catch {
-          _ => return res.send_void(status=500)
-        }
-        res.send_json(flows, headers={ "Cache-Control": "no-store" })
-      })
-      ctx.get("/owner", (_, res) => {
-        let state = @service.owner_state(db) catch {
-          _ => return res.send_void(status=500)
-        }
-        res.send_json(state, headers={ "Cache-Control": "no-store" })
-      })
+      ctx.get("/verdicts", (_, res) => render(res, ask(Verdicts)))
+      ctx.get("/flows", (_, res) => render(res, ask(Flows)))
+      ctx.get("/owner", (_, res) => render(res, ask(Owner)))
       // The owner's ceremonies: enroll once, then propose a verdict and post
       // it signed by the passkey. Nothing else here records a verdict.
-      let owner = (path : String, action : async (String, Json) -> @core.Answer) => {
+      let owner = (path : String, request : (String) -> @core.Request) => {
         ctx.post(path, (req, res) => {
           guard req.headers.get("x-moonlight") == Some("owner") else {
             return res.send_void(status=403)
@@ -100,12 +97,12 @@ async fn serve(
           let body = req.body.json() catch {
             _ => return res.send_void(status=400)
           }
-          owner_reply(res, action(db, body))
+          render(res, ask(request(body.stringify())))
         })
       }
-      owner("/owner", @service.enroll)
-      owner("/verdict/propose", @service.propose)
-      owner("/verdict", @service.decide)
+      owner("/owner", registration => Enroll(registration~))
+      owner("/verdict/propose", proposal => Propose(proposal~))
+      owner("/verdict", verdict => Decide(verdict~))
       if !providers.is_empty() {
         live_routes(ctx, db, @live.Sessions::new(providers), {
           nonces: Map([]),
@@ -113,14 +110,8 @@ async fn serve(
         })
       }
       ctx.get("/image/:digest", (req, res) => {
-        guard @service.image(db, req.params["digest"].to_owned()) is Some(png) else {
-          return res.send_void(status=404)
-        }
-        let writer = res.respond(headers={
-          "Content-Type": "image/png",
-          "Cache-Control": "private, max-age=31536000, immutable",
-        })
-        writer.write(png)
+        let digest = req.params["digest"].to_owned()
+        render(res, ask(Image(digest~)), declined=404)
       })
     })
     defer app.close()

@@ -1,7 +1,9 @@
 ///|
-/// Answers every command: the one function the binary carries a `Request` to.
-/// It opens the store at `db` on this machine, migrating it, answers the
-/// request from it, and holds nothing after. A read answers in one
+/// Answers every command, from argv and from HTTP: the one function the
+/// binary carries a `Request` to. It opens the store at `db` on this
+/// machine, migrating it, refuses when `expected` names another store's
+/// identity, answers the request from it, and holds nothing after. Every
+/// refusal is mapped here, once (`refused`). A read answers in one
 /// transaction (`store.read`), a write in one `BEGIN IMMEDIATE` transaction
 /// that records each change (`store.write`).
 pub async fn handle(
@@ -10,63 +12,109 @@ pub async fn handle(
   expected~ : String = "",
   repo~ : String = "",
 ) -> @core.Answer {
-  with_store(db, store => {
+  opened(db, store => {
     if expected != "" && store.read(identity) != expected {
       return @core.Answer::usage("wrong store")
     }
-    match request {
-      Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
-        ingest(store, db, project, shots, dry_run, repo, scenario~, variant~)
-      Feedback => Receipt(body=library(store).stringify())
-      Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
-      Doctor => Doctor(findings=[])
-      Changes(since~) => {
-        let (changes, cursor) = store.changes(since)
-        Changes(
-          changes=FixedArray::from_array(
-            changes.map(change => change.stringify()),
-          ),
-          cursor~,
-        )
-      }
-      Db(Export) => {
-        let dump = store.dump()
-        if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
-          for table in ["sources", "deliveries"] {
-            if tables.get(table) is Some(Array(rows)) {
-              for row in rows {
-                if row is Object(fields) {
-                  fields.remove("root")
-                  fields.remove("origin")
-                }
-              }
-            }
-          }
-        }
-        Exported(store=dump.stringify())
-      }
-    }
-  })
-}
-
-///|
-async fn with_store(
-  db : String,
-  body : async (@db.Store) -> @core.Answer raise @db.StoreError,
-) -> @core.Answer {
-  try {
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
-    body(store)
-  } catch {
+    answer(store, request, db, repo)
+  }) catch {
     error => refused(error, db)
   }
 }
 
 ///|
-/// The answer refusing for `error`, the store at `db`.
-fn refused(error : @db.StoreError, db : String) -> @core.Answer {
+/// The answer to `request`, from `store` at `db`: a refusal of the request
+/// itself raised as `Declined`, the store's as its `StoreError`.
+async fn answer(
+  store : @db.Store,
+  request : @core.Request,
+  db : String,
+  repo : String,
+) -> @core.Answer {
+  match request {
+    Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
+      ingest(store, db, project, shots, dry_run, repo, scenario~, variant~)
+    Feedback => Receipt(body=library(store).stringify())
+    Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
+    Doctor => Doctor(findings=[])
+    Changes(since~) => {
+      let (changes, cursor) = store.changes(since)
+      Changes(
+        changes=FixedArray::from_array(
+          changes.map(change => change.stringify()),
+        ),
+        cursor~,
+      )
+    }
+    Db(Export) => {
+      let dump = store.dump()
+      if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
+        for table in ["sources", "deliveries"] {
+          if tables.get(table) is Some(Array(rows)) {
+            for row in rows {
+              if row is Object(fields) {
+                fields.remove("root")
+                fields.remove("origin")
+              }
+            }
+          }
+        }
+      }
+      Exported(store=dump.stringify())
+    }
+    Bind(project~, checkout~) => bind(store, db, project, checkout)
+    Annotation(id~, png~) => annotation(store, id, png)
+    Verdicts => verdicts(store)
+    RequestReview(version~, project~, flow~, note~) =>
+      request_review(store, version, project, flow, note)
+    Review(edit~) => review(store, db, body(edit))
+    Flows => Receipt(body=flows(store).stringify())
+    Owner => Receipt(body=owner_state(store).stringify())
+    Enroll(registration~) => enroll(store, body(registration))
+    Propose(proposal~) => propose(store, body(proposal))
+    Decide(verdict~) => decide(store, body(verdict))
+    Image(digest~) => image(store, digest)
+    SignInChallenge(nonce~) => sign_in_challenge(store, nonce)
+    SignIn(nonce~, assertion~) => sign_in(store, nonce, body(assertion))
+    Capture(project~, screen~, png~, state~, digest~, latest~) =>
+      capture(
+        store,
+        db,
+        project,
+        screen,
+        png,
+        body(state),
+        digest~,
+        latest=body(latest),
+      )
+  }
+}
+
+///|
+/// A request's JSON field, as JSON: `null` when it is not JSON, for the
+/// command to refuse as it refuses any other invalid body.
+fn body(text : String) -> Json {
+  @json.parse(text) catch {
+    _ => Json::null()
+  }
+}
+
+///|
+/// Opens the store at `db`, migrated, for `body`, and closes it after: the
+/// one place the store is opened, for `handle` and for the background tasks.
+async fn[T] opened(db : String, body : async (@db.Store) -> T) -> T {
+  let store = @db.open(db, migrations=@core.migrations)
+  defer store.close()
+  body(store)
+}
+
+///|
+/// The answer refusing for `error`, the store at `db`: a `Declined` request
+/// as a usage refusal, its reason for whoever asked; a store's error as
+/// itself; anything else as the store's failure.
+fn refused(error : Error, db : String) -> @core.Answer {
   match error {
+    Declined(why) => @core.Answer::usage(why)
     @db.Newer(version~, known~) =>
       @core.Answer::refuse(
         StoreNewer,
@@ -83,11 +131,16 @@ fn refused(error : @db.StoreError, db : String) -> @core.Answer {
       @core.Answer::usage(
         "`\{since}` is not a cursor `\{@core.binary}` handed out",
       )
-    @db.Failed(why) =>
-      @core.Answer::refuse(
-        BadStore,
-        "the store `\{db}` cannot be opened, read or written: \{why}",
-        "check its directory is writable, or point `--db` at another file",
-      )
+    @db.Failed(why) => store_failed(why, db)
+    other => store_failed(other.to_string(), db)
   }
+}
+
+///|
+fn store_failed(why : String, db : String) -> @core.Answer {
+  @core.Answer::refuse(
+    BadStore,
+    "the store `\{db}` cannot be opened, read or written: \{why}",
+    "check its directory is writable, or point `--db` at another file",
+  )
 }

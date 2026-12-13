@@ -75,7 +75,7 @@ fn client(
 
 ///|
 async fn Passkey::enrollment(self : Passkey, db : String) -> Json {
-  guard owner_state(db) is Object(state) &&
+  guard owner_of(db) is Object(state) &&
     state.get("statement") is Some(String(statement)) else {
     fail("no enrollment statement")
   }
@@ -236,6 +236,58 @@ async fn shot(
 }
 
 ///|
+/// Each command these tests ask, as the binary asks it: through `handle`.
+async fn proposed(db : String, json : Json) -> @core.Answer {
+  handle(Propose(proposal=json.stringify()), db~)
+}
+
+///|
+async fn decided(db : String, json : Json) -> @core.Answer {
+  handle(Decide(verdict=json.stringify()), db~)
+}
+
+///|
+async fn enrolled(db : String, json : Json) -> @core.Answer {
+  handle(Enroll(registration=json.stringify()), db~)
+}
+
+///|
+async fn judged(db : String) -> @core.Answer {
+  handle(Verdicts, db~)
+}
+
+///|
+/// `moonlight request --version <id>`.
+fn version_request(id : Int32) -> @core.Request {
+  RequestReview(version=Some(id), project="", flow="", note="")
+}
+
+///|
+/// A receipt's JSON, `null` for any other answer.
+async fn received(db : String, request : @core.Request) -> Json {
+  match handle(request, db~) {
+    Receipt(body~) => @json.parse(body) catch { _ => Json::null() }
+    _ => Json::null()
+  }
+}
+
+///|
+async fn owner_of(db : String) -> Json {
+  received(db, Owner)
+}
+
+///|
+async fn flows_of(db : String) -> Json {
+  received(db, Flows)
+}
+
+///|
+/// Whether `json` signs the owner in over `nonce`'s statement.
+async fn signs_in(db : String, nonce : String, json : Json) -> Bool {
+  handle(SignIn(nonce~, assertion=json.stringify()), db~) is Receipt(..)
+}
+
+///|
 fn text(answer : @core.Answer) -> String {
   ToJson::to_json(answer).stringify()
 }
@@ -243,7 +295,7 @@ fn text(answer : @core.Answer) -> String {
 ///|
 /// The statement `propose` answers for `json`.
 async fn statement(db : String, json : Json) -> String {
-  guard propose(db, json) is Receipt(body~) &&
+  guard proposed(db, json) is Receipt(body~) &&
     @json.parse(body) is Object(o) &&
     o.get("statement") is Some(String(statement)) else {
     fail("no statement for \{json.stringify()}")
@@ -254,7 +306,7 @@ async fn statement(db : String, json : Json) -> String {
 ///|
 /// Each verdict as `verdicts` lists it: (decision, verified, current, reason).
 async fn listed(db : String) -> Array[(String, Bool, Bool, String)] {
-  guard verdicts(db) is Receipt(body~) &&
+  guard judged(db) is Receipt(body~) &&
     @json.parse(body) is Object(o) &&
     o.get("verdicts") is Some(Array(rows)) else {
     fail("no verdicts")
@@ -283,16 +335,16 @@ async test "only the enrolled owner's passkey records a verdict and a forged or 
   with_dir((dir, db) => {
     let version = shot(db, dir, png(b'\x00'))
     assert_true(
-      text(propose(db, { "decision": "approve", "version": 1 })).contains(
+      text(proposed(db, { "decision": "approve", "version": 1 })).contains(
         "请先登记主人",
       ),
     )
     let owner = Passkey::new(dir, "owner")
     let agent = Passkey::new(dir, "agent")
-    assert_eq(text(enroll(db, owner.enrollment(db))), "{\"changed\":true}")
+    assert_eq(text(enrolled(db, owner.enrollment(db))), "{\"changed\":true}")
     // The first enrollment holds: an agent's key cannot replace the owner's.
     assert_true(
-      text(enroll(db, agent.enrollment(db))).contains("主人已登记"),
+      text(enrolled(db, agent.enrollment(db))).contains("主人已登记"),
     )
     let approve = statement(db, { "decision": "approve", "version": 1 })
     // Signed by another key under the owner's credential, or without
@@ -301,12 +353,12 @@ async test "only the enrolled owner's passkey records a verdict and a forged or 
     if forged is Object(o) {
       o["credential"] = "owner"
     }
-    assert_true(text(decide(db, forged)).contains("签名无效"))
-    assert_true(text(decide(db, agent.sign(approve))).contains("不是主人"))
+    assert_true(text(decided(db, forged)).contains("签名无效"))
+    assert_true(text(decided(db, agent.sign(approve))).contains("不是主人"))
     assert_true(
-      text(decide(db, owner.sign(approve, flags=b'\x01'))).contains("验证"),
+      text(decided(db, owner.sign(approve, flags=b'\x01'))).contains("验证"),
     )
-    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
+    assert_eq(text(decided(db, owner.sign(approve))), "{\"changed\":true}")
     assert_eq(listed(db), [("approve", true, true, "")])
     // A row an agent writes into the store itself verifies as nothing.
     let store = @db.open(db, migrations=@core.migrations)
@@ -327,10 +379,10 @@ async test "only the enrolled owner's passkey records a verdict and a forged or 
 async test "a new version reopens its visual approval while an equal image or another variant keeps it" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     ignore(shot(db, dir, png(b'\x00'), variant="en"))
     let approve = statement(db, { "decision": "approve", "version": 1 })
-    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
+    assert_eq(text(decided(db, owner.sign(approve))), "{\"changed\":true}")
     // The same bytes in the same variant reuse the version; in another
     // variant they are a version of a subject of their own.
     guard shot(db, dir, png(b'\x00'), variant="en") is Object(same) else {
@@ -349,14 +401,14 @@ async test "a new version reopens its visual approval while an equal image or an
     ])
     // The statement signed before the new version is stale now.
     let late = owner.sign(approve)
-    assert_true(text(decide(db, late)).contains("已过时"))
+    assert_true(text(decided(db, late)).contains("已过时"))
     let again = statement(db, { "decision": "approve", "version": 3 })
-    assert_eq(text(decide(db, owner.sign(again))), "{\"changed\":true}")
+    assert_eq(text(decided(db, owner.sign(again))), "{\"changed\":true}")
     // Replaying the first signature after a later verdict is refused too.
     ignore(shot(db, dir, png(b'\x00'), variant="en"))
     let reopen = statement(db, { "decision": "reopen", "version": 4 })
-    assert_eq(text(decide(db, owner.sign(reopen))), "{\"changed\":true}")
-    assert_true(text(decide(db, owner.sign(reopen))).contains("已过时"))
+    assert_eq(text(decided(db, owner.sign(reopen))), "{\"changed\":true}")
+    assert_true(text(decided(db, owner.sign(reopen))).contains("已过时"))
   })
 }
 
@@ -429,7 +481,7 @@ async fn replay(root : String, target : Json, runtime : Json) -> Unit {
 ///|
 /// The requests `verdicts` lists: (note, superseded).
 async fn asked(db : String) -> Array[(String, String)] {
-  guard verdicts(db) is Receipt(body~) &&
+  guard judged(db) is Receipt(body~) &&
     @json.parse(body) is Object(o) &&
     o.get("requests") is Some(Array(rows)) else {
     fail("no verdicts")
@@ -448,10 +500,15 @@ async fn asked(db : String) -> Array[(String, String)] {
 async test "a flow bound to its target and replayed on its device takes a request and a verdict until its target changes" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     let root = ledger(dir, db)
-    let flow : Json = { "project": "Sky", "flow": "save", "note": "ready" }
-    assert_eq(text(request(db, flow)), "{\"changed\":true}")
+    let flow : @core.Request = RequestReview(
+      version=None,
+      project="Sky",
+      flow="save",
+      note="ready",
+    )
+    assert_eq(text(handle(flow, db~)), "{\"changed\":true}")
     assert_eq(asked(db), [("ready", "")])
     let approve : Json = {
       "decision": "approve",
@@ -460,7 +517,7 @@ async test "a flow bound to its target and replayed on its device takes a reques
     }
     let signed = statement(db, approve)
     assert_true(signed.contains("\"target\":\"ios/iphone\""), msg=signed)
-    assert_eq(text(decide(db, owner.sign(signed))), "{\"changed\":true}")
+    assert_eq(text(decided(db, owner.sign(signed))), "{\"changed\":true}")
     assert_eq(listed(db), [("approve", true, true, "")])
     // The ledger binds the flow to the iPad now: the iPhone verdict and
     // request stand no more, with why.
@@ -485,8 +542,13 @@ async test "a flow bound to its target and replayed on its device takes a reques
 async test "a flow not bound to a target, or not last replayed on its target's device, is superseded and refused" {
   with_dir((dir, db) => {
     let root = ledger(dir, db)
-    let flow : Json = { "project": "Sky", "flow": "save" }
-    assert_eq(text(request(db, flow)), "{\"changed\":true}")
+    let flow : @core.Request = RequestReview(
+      version=None,
+      project="Sky",
+      flow="save",
+      note="",
+    )
+    assert_eq(text(handle(flow, db~)), "{\"changed\":true}")
     // A request kept before flows had targets, as TodoTide's were.
     let store = @db.open(db, migrations=@core.migrations)
     store.write(dry_run=false, tx => {
@@ -497,7 +559,7 @@ async test "a flow not bound to a target, or not last replayed on its target's d
     |> ignore
     store.close()
     let refused = (remedy : String) => {
-      let answer = text(request(db, flow))
+      let answer = text(handle(flow, db~))
       assert_true(answer.contains(remedy), msg=answer)
       guard asked(db) is [("", now), ("legacy", legacy)] else {
         fail("requests changed")
@@ -546,10 +608,10 @@ async test "a flow not bound to a target, or not last replayed on its target's d
 async test "an equal image with a changed route or outcome reopens only the flow approval" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     ignore(shot(db, dir, png(b'\x00')))
     let root = ledger(dir, db)
-    guard flows(db) is Object(listing) &&
+    guard flows_of(db) is Object(listing) &&
       listing.get("flows") is Some(Array([Object(save)])) &&
       save.get("steps") is Some(Array(steps)) else {
       fail("no flows")
@@ -563,11 +625,11 @@ async test "an equal image with a changed route or outcome reopens only the flow
     }
     let visual : Json = { "decision": "approve", "version": 1 }
     assert_eq(
-      text(decide(db, owner.sign(statement(db, visual)))),
+      text(decided(db, owner.sign(statement(db, visual)))),
       "{\"changed\":true}",
     )
     assert_eq(
-      text(decide(db, owner.sign(statement(db, flow)))),
+      text(decided(db, owner.sign(statement(db, flow)))),
       "{\"changed\":true}",
     )
     // An unrelated path and the flow's own labels keep both verdicts.
@@ -604,7 +666,7 @@ async test "an equal image with a changed route or outcome reopens only the flow
     )
     assert_true(
       text(
-        propose(db, { "decision": "approve", "project": "Sky", "flow": "../x" }),
+        proposed(db, { "decision": "approve", "project": "Sky", "flow": "../x" }),
       ).contains("trot-cli"),
     )
   })
@@ -615,13 +677,23 @@ async test "an agent's proposal is kept as a request and records no verdict" {
   with_dir((dir, db) => {
     ignore(shot(db, dir, png(b'\x00')))
     assert_eq(
-      text(request(db, { "version": 1, "note": "ready for review" })),
+      text(
+        handle(
+          RequestReview(
+            version=Some(1),
+            project="",
+            flow="",
+            note="ready for review",
+          ),
+          db~,
+        ),
+      ),
       "{\"changed\":true}",
     )
     assert_true(
-      text(request(db, { "version": 9 })).contains("没有这个版本"),
+      text(handle(version_request(9), db~)).contains("没有这个版本"),
     )
-    guard verdicts(db) is Receipt(body~) && @json.parse(body) is Object(o) else {
+    guard judged(db) is Receipt(body~) && @json.parse(body) is Object(o) else {
       fail("no verdicts")
     }
     assert_eq(o.get("verdicts"), Some([]))
@@ -718,11 +790,11 @@ async test "only the owner's passkey signs in for live control" {
     let owner = Passkey::new(dir, "owner")
     let agent = Passkey::new(dir, "agent")
     let statement = sign_in_statement("n1")
-    assert_false(attests(db, statement, owner.sign(statement)))
-    ignore(enroll(db, owner.enrollment(db)))
-    assert_true(attests(db, statement, owner.sign(statement)))
-    assert_false(attests(db, sign_in_statement("n2"), owner.sign(statement)))
-    assert_false(attests(db, statement, agent.sign(statement)))
+    assert_false(signs_in(db, "n1", owner.sign(statement)))
+    ignore(enrolled(db, owner.enrollment(db)))
+    assert_true(signs_in(db, "n1", owner.sign(statement)))
+    assert_false(signs_in(db, "n2", owner.sign(statement)))
+    assert_false(signs_in(db, "n1", agent.sign(statement)))
   })
 }
 
@@ -740,10 +812,10 @@ async test "verdicts answers the owner's public key, whose SHA-256 is its finger
   with_dir((dir, db) => {
     ignore(shot(db, dir, png(b'\x00')))
     let owner = Passkey::new(dir, "owner")
-    assert_eq(text(enroll(db, owner.enrollment(db))), "{\"changed\":true}")
+    assert_eq(text(enrolled(db, owner.enrollment(db))), "{\"changed\":true}")
     let approve = statement(db, { "decision": "approve", "version": 1 })
-    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
-    guard verdicts(db) is Receipt(body~) &&
+    assert_eq(text(decided(db, owner.sign(approve))), "{\"changed\":true}")
+    guard judged(db) is Receipt(body~) &&
       @json.parse(body) is Object(answer) &&
       answer.get("owner") is Some(Object(fields) as enrolled) &&
       fields.get("key") is Some(String(fingerprint)) &&
@@ -817,7 +889,7 @@ async fn library_versions(db : String) -> Array[(Int32, String, String)] {
 async test "only a capture on the target's own device stands for it, whatever its pixels" {
   with_dir((dir, db) => {
     let owner = Passkey::new(dir, "owner")
-    ignore(enroll(db, owner.enrollment(db)))
+    ignore(enrolled(db, owner.enrollment(db)))
     let pixels = png(b'\x00')
     // The same pixels from a Mac, an iOS app on an Apple silicon Mac, a
     // simulator, a session without a target, a PNG alone and a capture
@@ -878,13 +950,13 @@ async test "only a capture on the target's own device stands for it, whatever it
     // None of them is asked about, proposed or made current.
     for id in 1..<=7 {
       assert_true(
-        text(propose(db, { "decision": "approve", "version": id })).contains(
+        text(proposed(db, { "decision": "approve", "version": id })).contains(
           "认可",
         ),
       )
       assert_true(
-        text(request(db, { "version": id })).contains("只作历史") ||
-        text(request(db, { "version": id })).contains("不能用于认可"),
+        text(handle(version_request(id), db~)).contains("只作历史") ||
+        text(handle(version_request(id), db~)).contains("不能用于认可"),
       )
     }
     // The iPhone's own capture of the same pixels is a version of its own,
@@ -896,7 +968,7 @@ async test "only a capture on the target's own device stands for it, whatever it
     let id = n.to_int()
     assert_eq(id, 8)
     let approve = statement(db, { "decision": "approve", "version": id })
-    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
+    assert_eq(text(decided(db, owner.sign(approve))), "{\"changed\":true}")
     // A Mac capture afterwards neither replaces nor reopens it.
     ignore(
       shot(
@@ -910,11 +982,11 @@ async test "only a capture on the target's own device stands for it, whatever it
     // A statement the owner signs, edited to cover another host's version
     // or a subject without a target, is refused.
     let forged = approve.replace(old="\"version\":8", new="\"version\":1")
-    assert_true(text(decide(db, owner.sign(forged))).contains("已过时"))
+    assert_true(text(decided(db, owner.sign(forged))).contains("已过时"))
     let untargeted = approve.replace(old=",\"target\":\"ios/iphone\"", new="")
     assert_true(untargeted != approve)
     assert_true(
-      text(decide(db, owner.sign(untargeted))).contains("只作历史"),
+      text(decided(db, owner.sign(untargeted))).contains("只作历史"),
     )
   })
 }
@@ -942,8 +1014,8 @@ async test "a request about an image without provenance is kept as history, supe
     })
     |> ignore
     store.close()
-    assert_true(text(request(db, { "version": 1 })).contains("只作历史"))
-    guard verdicts(db) is Receipt(body~) &&
+    assert_true(text(handle(version_request(1), db~)).contains("只作历史"))
+    guard judged(db) is Receipt(body~) &&
       @json.parse(body) is Object(o) &&
       o.get("requests") is Some(Array([Object(asked)])) else {
       fail("no requests")
@@ -1034,6 +1106,6 @@ async test "an iOS app on a Mac stands for the iPhone only where its target acce
       "compatibility",
     )
     // It can be asked about, as the owner chose for this target.
-    assert_false(text(request(db, { "version": 1 })).contains("只作历史"))
+    assert_false(text(handle(version_request(1), db~)).contains("只作历史"))
   })
 }

@@ -228,3 +228,19 @@ async test "request without --version asks for the review of a project's flow, b
     )
   })
 }
+
+///|
+/// A review edit, posted as `POST /review` posts it: through `handle`.
+async fn edited(db : String, edit : Json) -> @core.Answer {
+  @service.handle(Review(edit=edit.stringify()), db~)
+}
+
+///|
+/// `bind`, or `unbind` with no checkout, as the binary asks it.
+async fn bound(
+  db : String,
+  project : String,
+  checkout : String?,
+) -> @core.Answer {
+  @service.handle(Bind(project~, checkout~), db~)
+}
