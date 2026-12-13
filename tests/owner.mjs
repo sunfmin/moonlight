@@ -15,7 +15,8 @@ async function passkey(page) {
     hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
 }
 
-// A project whose source repository holds one flow of a trot-cli ledger.
+// A project whose source repository holds one flow of a trot-cli ledger,
+// bound to the iPhone and last replayed, green, on one.
 function ledger(cwd,file) {
   const root=join(cwd,'atlas-repo')
   mkdirSync(join(root,'qa/flows/save'),{recursive:true})
@@ -23,8 +24,12 @@ function ledger(cwd,file) {
   const flow={kind:'trot-cli.flow',version:1,name:'save',title:'Save a trail',description:'Edit a trail and keep it',
     engine:'scene',script:'e2e/save.spec.ts',steps:[
       {name:'Edit the trail',description:'Type a new name',screen:'editor',state:'draft'},
-      {name:'Save',description:'The trail is kept',screen:'editor',state:'saved'}]}
+      {name:'Save',description:'The trail is kept',screen:'editor',state:'saved'}],
+    target:{platform:'ios',deviceFamily:'iphone'}}
   writeFileSync(join(root,'qa/flows/save/flow.json'),JSON.stringify(flow))
+  writeFileSync(join(root,'qa/flows/save/replay.json'),JSON.stringify({kind:'trot-cli.replay',version:1,
+    commit:'ef817f8',verdict:'green',findings:[],pictures:[],target:flow.target,
+    runtime:{platform:'ios',deviceFamily:'iphone',environment:'device',osVersion:'26.0'}}))
   const script=join(root,'e2e/save.spec.ts')
   writeFileSync(script,"await $('~save').click(); await expect($('~status')).toHaveText('Saved')\n")
   const db=new DatabaseSync(file)

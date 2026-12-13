@@ -134,3 +134,9 @@ name = "capture-on-target-device"
 says = "A session's target picks its provider, and only a capture on that target's own device can be approved (ADR 0007)."
 source = "docs/adr/0003-remote-sessions.md:13"
 check = ["test a session for a target opens only on a device of that target, and keeps it", "test only a capture on the target's own device stands for it, whatever its pixels"]
+
+[[promise]]
+name = "flow-replayed-on-target-device"
+says = "A flow request or verdict counts only while that binding holds and the flow's last replay record names that target and a device runtime of its family."
+source = "docs/adr/0007-platform-provenance.md:21"
+check = ["test a flow not bound to a target, or not last replayed on its target's device, is superseded and refused", "test a flow bound to its target and replayed on its device takes a request and a verdict until its target changes"]

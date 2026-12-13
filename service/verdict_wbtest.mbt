@@ -365,9 +365,11 @@ async fn ledger(dir : String, db : String) -> String {
       #|{"kind": "trot-cli.flow", "version": 1, "name": "save", "title": "Save a draft",
       #| "description": "Edit and save", "engine": "scene", "script": "e2e/save.spec.ts",
       #| "steps": [{"name": "Edit", "description": "Type", "screen": "editor", "state": "draft"},
-      #|           {"name": "Save", "description": "Saved", "screen": "editor", "state": "saved"}]}
+      #|           {"name": "Save", "description": "Saved", "screen": "editor", "state": "saved"}],
+      #| "target": {"platform": "ios", "deviceFamily": "iphone"}}
     ),
   )
+  replay(root, { "platform": "ios", "deviceFamily": "iphone" }, iphone)
   @fs.mkdir(root + "/e2e")
   @fs.write_text(
     root + "/e2e/save.spec.ts",
@@ -382,6 +384,155 @@ async fn ledger(dir : String, db : String) -> String {
   |> ignore
   store.close()
   root
+}
+
+///|
+/// An iPhone, on device, as a replay's provider observes it.
+let iphone : Json = {
+  "platform": "ios",
+  "deviceFamily": "iphone",
+  "environment": "device",
+  "osVersion": "26.0",
+}
+
+///|
+/// Writes the save flow's last replay record, green, as `trot-cli replay`
+/// does: `target` and `runtime` left out when `null`.
+async fn replay(root : String, target : Json, runtime : Json) -> Unit {
+  let record : Map[String, Json] = {
+    "kind": "trot-cli.replay",
+    "version": 1,
+    "commit": "ef817f8",
+    "verdict": "green",
+    "findings": [],
+    "pictures": [],
+  }
+  if target != Json::null() {
+    record["target"] = target
+  }
+  if runtime != Json::null() {
+    record["runtime"] = runtime
+  }
+  @fs.write_text(
+    root + "/qa/flows/save/replay.json",
+    Json::object(record).stringify(),
+  )
+}
+
+///|
+/// The requests `verdicts` lists: (note, superseded).
+async fn asked(db : String) -> Array[(String, String)] {
+  guard verdicts(db) is Receipt(body~) &&
+    @json.parse(body) is Object(o) &&
+    o.get("requests") is Some(Array(rows)) else {
+    fail("no verdicts")
+  }
+  rows.map(row => {
+    guard row is Object(r) &&
+      r.get("note") is Some(String(note)) &&
+      r.get("superseded") is Some(String(why)) else {
+      panic()
+    }
+    (note, why)
+  })
+}
+
+///|
+async test "a flow bound to its target and replayed on its device takes a request and a verdict until its target changes" {
+  with_dir((dir, db) => {
+    let owner = Passkey::new(dir, "owner")
+    ignore(enroll(db, owner.enrollment(db)))
+    let root = ledger(dir, db)
+    let flow : Json = { "project": "Sky", "flow": "save", "note": "ready" }
+    assert_eq(text(request(db, flow)), "{\"changed\":true}")
+    assert_eq(asked(db), [("ready", "")])
+    let approve : Json = {
+      "decision": "approve",
+      "project": "Sky",
+      "flow": "save",
+    }
+    let signed = statement(db, approve)
+    assert_true(signed.contains("\"target\":\"ios/iphone\""), msg=signed)
+    assert_eq(text(decide(db, owner.sign(signed))), "{\"changed\":true}")
+    assert_eq(listed(db), [("approve", true, true, "")])
+    // The ledger binds the flow to the iPad now: the iPhone verdict and
+    // request stand no more, with why.
+    let definition = root + "/qa/flows/save/flow.json"
+    @fs.write_text(
+      definition,
+      @fs.read_text(definition).replace(old="\"iphone\"", new="\"ipad\""),
+    )
+    guard listed(db) is [("approve", true, false, why)] else {
+      fail("the verdict stood after its target changed")
+    }
+    assert_true(
+      why.contains("目标平台从iOS · iPhone变为iOS · iPad"),
+      msg=why,
+    )
+    guard asked(db) is [("ready", why)] else { fail("no request") }
+    assert_true(why.contains("目标平台"), msg=why)
+  })
+}
+
+///|
+async test "a flow not bound to a target, or not last replayed on its target's device, is superseded and refused" {
+  with_dir((dir, db) => {
+    let root = ledger(dir, db)
+    let flow : Json = { "project": "Sky", "flow": "save" }
+    assert_eq(text(request(db, flow)), "{\"changed\":true}")
+    // A request kept before flows had targets, as TodoTide's were.
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO requests(subject,note) VALUES(?,'legacy')", [
+        Text(@review.flow_subject(project="Sky", flow="save").stringify()),
+      ])
+    })
+    |> ignore
+    store.close()
+    let refused = (remedy : String) => {
+      let answer = text(request(db, flow))
+      assert_true(answer.contains(remedy), msg=answer)
+      guard asked(db) is [("", now), ("legacy", legacy)] else {
+        fail("requests changed")
+      }
+      assert_true(answer.contains(now), msg="\{answer} / \{now}")
+      assert_true(legacy.contains("trot-cli explore --target"), msg=legacy)
+      now
+    }
+    let ios : Json = { "platform": "ios", "deviceFamily": "iphone" }
+    let mac : Json = { "platform": "macos", "deviceFamily": "mac" }
+    let runtime = (target : Json, environment : String) => {
+      guard target is Object(t) else { return Json::null() }
+      let r = t.copy()
+      r["environment"] = Json::string(environment)
+      Json::object(r)
+    }
+    // A record of another target, of none, or of no device runtime of the
+    // family counts for nothing.
+    for
+      case in [
+        (mac, iphone),
+        (Json::null(), Json::null()),
+        (ios, Json::null()),
+        (ios, runtime(mac, "device")),
+        (ios, runtime(ios, "simulator")),
+      ] {
+      replay(root, case.0, case.1)
+      assert_true(refused("trot-cli replay").contains("iOS · iPhone"))
+    }
+    // A flow the ledger binds to no target.
+    let definition = root + "/qa/flows/save/flow.json"
+    let original = @fs.read_text(definition)
+    @fs.write_text(
+      definition,
+      original.replace(
+        old=",\n \"target\": {\"platform\": \"ios\", \"deviceFamily\": \"iphone\"}",
+        new="",
+      ),
+    )
+    assert_true(!@fs.read_text(definition).contains("target"))
+    ignore(refused("trot-cli explore --target"))
+  })
 }
 
 ///|

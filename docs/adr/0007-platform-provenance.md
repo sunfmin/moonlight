@@ -16,7 +16,9 @@ Equal pixels prove nothing about where they were drawn. Another runtime's captur
 
 ## Verdicts
 
-A visual subject names its target, and its statement names the runtime that rendered the version. About a subject without a target, or an ineligible version, the service takes no proposal, verdict or request, so a forged one is refused too. Requests kept before targets stay, answered as superseded. Flow approvals keep their own scope (ADR 0004).
+A visual subject names its target, and its statement names the runtime that rendered the version. About a subject without a target, or an ineligible version, the service takes no proposal, verdict or request, so a forged one is refused too. Requests kept before targets stay, answered as superseded.
+
+A flow subject names the target its trot-cli ledger binds it to. A flow request or verdict counts only while that binding holds and the flow's last replay record names that target and a device runtime of its family. Else a request is superseded, or refused, with what to do: bind the flow with `trot-cli explore --target` and replay it on its target's host. A changed target reopens earlier verdicts. Older flow requests and verdicts stay as history. Flow approvals otherwise keep their scope (ADR 0004).
 
 Old images stay as history, labelled as unable to approve. The studio compares a version beside any rendering of its screen, scenario and variant, each plate saying where it was drawn.
 

@@ -101,6 +101,10 @@ pub(all) struct Flow {
   project : String
   flow : String
   title : String
+  /// The target the ledger binds it to, `ios/iphone`, or "" for none.
+  target : String
+  /// Why it can take no verdict now, and what to do, or "" when it can.
+  superseded : String
   steps : Array[Step]
 }
 
@@ -145,7 +149,7 @@ pub fn Version::subject(self : Version) -> Json {
 ///|
 /// The subject a flow's verdict is about, as the server signs it.
 pub fn Flow::subject(self : Flow) -> Json {
-  flow_subject(project=self.project, flow=self.flow)
+  flow_subject(project=self.project, flow=self.flow, target=self.target)
 }
 
 ///|
@@ -173,9 +177,23 @@ pub fn visual_subject(
 }
 
 ///|
-/// A flow subject as a statement signs it and the store keeps it.
-pub fn flow_subject(project~ : String, flow~ : String) -> Json {
-  { "kind": "flow", "project": project, "flow": flow }
+/// A flow subject as a statement signs it and the store keeps it: `target`
+/// is the key of the target its ledger binds it to, left out when "", so a
+/// subject kept before flows had targets keeps its key.
+pub fn flow_subject(
+  project~ : String,
+  flow~ : String,
+  target~ : String = "",
+) -> Json {
+  let subject : Map[String, Json] = {
+    "kind": "flow",
+    "project": project,
+    "flow": flow,
+  }
+  if target != "" {
+    subject["target"] = Json::string(target)
+  }
+  Json::object(subject)
 }
 
 ///|

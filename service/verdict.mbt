@@ -2,7 +2,8 @@
 /// What a verdict or a request is about. A visual subject is a screen in one
 /// scenario and variant on one target, `ios/iphone`, or "" for none, which
 /// no verdict covers (ADR 0007); a flow subject is a flow of the project's trot-cli
-/// ledger, which Moonlight reads and never copies (ADR 0003).
+/// ledger, which Moonlight reads and never copies (ADR 0003), on the target
+/// the ledger binds it to, or "" for none, which no verdict covers either.
 priv enum Subject {
   Visual(
     project~ : String,
@@ -11,7 +12,7 @@ priv enum Subject {
     variant~ : String,
     target~ : String,
   )
-  Flow(project~ : String, flow~ : String)
+  Flow(project~ : String, flow~ : String, target~ : String)
 }
 
 ///|
@@ -20,7 +21,8 @@ impl ToJson for Subject with fn to_json(self) {
   match self {
     Visual(project~, screen~, scenario~, variant~, target~) =>
       @review.visual_subject(project~, screen~, scenario~, variant~, target~)
-    Flow(project~, flow~) => @review.flow_subject(project~, flow~)
+    Flow(project~, flow~, target~) =>
+      @review.flow_subject(project~, flow~, target~)
   }
 }
 
@@ -35,6 +37,11 @@ fn Subject::parse(json : Json) -> Subject raise Declined {
       _ => raise Declined("认可对象无效")
     }
   }
+  let target = match o.get("target") {
+    None => ""
+    Some(String(key)) if key != "" => key
+    _ => raise Declined("认可对象无效")
+  }
   match o.get("kind") {
     Some(String("visual")) =>
       Visual(
@@ -42,13 +49,9 @@ fn Subject::parse(json : Json) -> Subject raise Declined {
         screen=text("screen"),
         scenario=text("scenario"),
         variant=text("variant"),
-        target=match o.get("target") {
-          None => ""
-          Some(String(key)) if key != "" => key
-          _ => raise Declined("认可对象无效")
-        },
+        target~,
       )
-    Some(String("flow")) => Flow(project~, flow=text("flow"))
+    Some(String("flow")) => Flow(project~, flow=text("flow"), target~)
     _ => raise Declined("认可对象无效")
   }
 }
@@ -126,12 +129,49 @@ fn latest(tx : @db.Tx, subject : Subject) -> Current raise {
 }
 
 ///|
-/// What `subject` is now, read from the store or the ledger.
+/// What `subject` is now, read from the store or the ledger. A flow stands
+/// only on the target the ledger binds it to now, replayed on that target's
+/// device (`replayed`); else it is refused with what to do (ADR 0007).
 async fn now(store : @db.Store, subject : Subject) -> Current {
   match subject {
     Visual(..) => reading(store, tx => latest(tx, subject))
-    Flow(project~, flow~) =>
-      flow_now(reading(store, tx => root_of(tx, project)), flow)
+    Flow(project~, flow~, target~) => {
+      let (current, bound, missing) = flow_now(
+        reading(store, tx => root_of(tx, project)),
+        flow,
+      )
+      guard bound != "" else { raise Declined(missing) }
+      let legacy = @review.evidence_required(ToJson::to_json(subject))
+      guard legacy == "" else { raise Declined(legacy) }
+      guard bound == target else {
+        raise Declined(
+          "流程的目标平台从\{@review.target_label(target)}变为\{@review.target_label(bound)}：请在新目标的宿主上重放后再认可",
+        )
+      }
+      guard missing == "" else { raise Declined(missing) }
+      current
+    }
+  }
+}
+
+///|
+/// What `subject` is now, or why it can take no verdict, read once per
+/// listing: `currents` keeps each subject's answer by its key.
+async fn cached(
+  store : @db.Store,
+  currents : Map[String, Result[Current, String]],
+  subject : Subject,
+) -> Result[Current, String] {
+  match currents.get(subject.key()) {
+    Some(current) => current
+    None => {
+      let current : Result[Current, String] = Ok(now(store, subject)) catch {
+        Declined(why) => Err(why)
+        _ => Err("无法读取当前内容")
+      }
+      currents[subject.key()] = current
+      current
+    }
   }
 }
 
@@ -183,15 +223,24 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
 
 ///|
 /// The subject a browser or agent names: `{"version": id}` or
-/// `{"project": …, "flow": …}`.
-fn target(tx : @db.Tx, json : Json) -> Subject raise {
-  match json {
+/// `{"project": …, "flow": …}`, the flow on the target its ledger binds it
+/// to, with what it is now. One that can take no verdict now is refused,
+/// with what to do.
+async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
+  let subject = match json {
     Object(o) if o.get("version") is Some(Number(n, ..)) =>
-      of_version(tx, n.to_int())
+      reading(store, tx => of_version(tx, n.to_int()))
     Object(o) if o.get("project") is Some(String(project)) &&
-      o.get("flow") is Some(String(flow)) => Flow(project~, flow~)
+      o.get("flow") is Some(String(flow)) => {
+      let (_, target, _) = flow_now(
+        reading(store, tx => root_of(tx, project)),
+        flow,
+      )
+      Flow(project~, flow~, target~)
+    }
     _ => raise Declined("认可对象无效")
   }
+  (subject, now(store, subject))
 }
 
 ///|
@@ -204,8 +253,7 @@ pub async fn propose(db : String, json : Json) -> @core.Answer {
       o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
       raise Declined("认可决定无效")
     }
-    let subject = reading(store, tx => target(tx, json))
-    let current = now(store, subject)
+    let (subject, current) = named(store, json)
     reading(store, tx => {
       guard owner(tx) is Object(who) &&
         who.get("credential") is Some(credential) else {
@@ -298,8 +346,8 @@ pub async fn request(db : String, json : Json) -> @core.Answer {
       Object(o) if o.get("note") is Some(String(note)) => note
       _ => ""
     }
+    let (subject, _) = named(store, json)
     writing(store, tx => {
-      let subject = target(tx, json)
       let id = tx.query(
         "INSERT INTO requests(subject,note) VALUES(?,?) RETURNING id",
         [Text(subject.key()), Text(note)],
@@ -331,23 +379,38 @@ pub async fn verdicts(db : String) -> @core.Answer {
         "SELECT id,subject,statement,credential,authenticator,client,signature,at FROM verdicts ORDER BY id",
         [],
       )
-      let asked = tx
-        .query("SELECT id,subject,note,at FROM requests ORDER BY id", [])
-        .map(r => {
-          let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
-          let json : Json = {
-            "id": r.int(0),
-            "subject": subject,
-            "note": r.text(2),
-            "at": r.text(3),
-            "superseded": @review.evidence_required(subject),
-          }
-          json
-        })
+      let asked = tx.query(
+        "SELECT id,subject,note,at FROM requests ORDER BY id",
+        [],
+      )
       (rows, keys, asked)
     })
+    let currents : Map[String, Result[Current, String]] = Map([])
+    let requests : Array[Json] = []
+    for r in asked {
+      let subject = @json.parse(r.text(1)) catch { _ => Json::null() }
+      // A flow stands only as its ledger and replay hold it now.
+      let superseded = match @review.evidence_required(subject) {
+        "" =>
+          match (Some(Subject::parse(subject)) catch { _ => None }) {
+            Some(Flow(..) as flow) =>
+              match cached(store, currents, flow) {
+                Err(why) => why
+                Ok(_) => ""
+              }
+            _ => ""
+          }
+        missing => missing
+      }
+      requests.push({
+        "id": r.int(0),
+        "subject": subject,
+        "note": r.text(2),
+        "at": r.text(3),
+        "superseded": superseded,
+      })
+    }
     let chain : Map[String, String] = Map([])
-    let currents : Map[String, Current] = Map([])
     let list = []
     for row in rows {
       let text = row.text(2)
@@ -376,17 +439,9 @@ pub async fn verdicts(db : String) -> @core.Answer {
         _ => None
       }
       let stale = match subject {
-        Some(subject) if subject.key() == subject_key => {
-          let current = match currents.get(subject_key) {
-            Some(current) => Some(current)
-            None =>
-              (Some(now(store, subject)) catch { _ => None }).map(c => {
-                currents[subject_key] = c
-                c
-              })
-          }
-          match current {
-            Some(current) =>
+        Some(subject) if subject.key() == subject_key =>
+          match cached(store, currents, subject) {
+            Ok(current) =>
               reading(store, tx => {
                 reason(
                   tx,
@@ -394,9 +449,8 @@ pub async fn verdicts(db : String) -> @core.Answer {
                   current.covers,
                 )
               })
-            None => "无法读取当前内容"
+            Err(why) => why
           }
-        }
         _ => "认可对象无效"
       }
       let json : Json = {
@@ -420,7 +474,11 @@ pub async fn verdicts(db : String) -> @core.Answer {
       list.push(json)
     }
     let owner = reading(store, tx => owner(tx))
-    let answer : Json = { "owner": owner, "verdicts": list, "requests": asked }
+    let answer : Json = {
+      "owner": owner,
+      "verdicts": list,
+      "requests": requests,
+    }
     Receipt(body=answer.stringify())
   })
 }

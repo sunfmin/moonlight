@@ -205,13 +205,18 @@ pub fn host_label(observation : Json) -> String {
 
 ///|
 /// Why no verdict can be asked or given about `subject`, or "" when one can:
-/// a visual subject needs a target, since only a version observed on that
-/// target's own host stands for it (ADR 0007). A flow needs none.
+/// a visual or flow subject needs a target, since only a version observed,
+/// or a flow replayed, on that target's own host stands for it (ADR 0007).
 pub fn evidence_required(subject : Json) -> String {
   match subject {
-    Object(o) if o.get("kind") == Some(Json::string("visual")) &&
-      o.get("target") is None =>
-      "这张图没有平台来源，只作历史：请在目标平台的宿主上重新截取后再请求认可"
+    Object(o) if o.get("target") is None =>
+      match o.get("kind") {
+        Some(String("visual")) =>
+          "这张图没有平台来源，只作历史：请在目标平台的宿主上重新截取后再请求认可"
+        Some(String("flow")) =>
+          "这个流程请求没有目标平台，只作历史：请用 trot-cli explore --target 绑定流程，并在目标平台的宿主上重放后再请求认可"
+        _ => ""
+      }
     _ => ""
   }
 }

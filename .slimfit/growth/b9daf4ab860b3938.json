@@ -1,0 +1,10 @@
+{
+  "tree": "e6f366d92caadb961409687a97173e5254bab50f+d1fba762150c532c",
+  "lines": 109,
+  "serves": "moonlight#10",
+  "considered": "review's satisfies/target_key/target_label (reused for the replay check and messages), evidence_required (extended to flows rather than a second legacy check), the verdict listing's current-state cache (now shared with requests via cached), now() (named returns its result so propose reads the ledger once)",
+  "reviewer": "codex:01a26f03-2d48-7d40-998e-dbcc5bd0c40a:default",
+  "author": "claude-code:985bb6ab-0a5b-555b-a851-87418b2012ff:opus",
+  "cut": "In service/verdict.mbt, share the cached current-state lookup and error handling between flow request supersession and verdict listing, and let propose reuse the validated flow snapshot from named instead of rereading the ledger. In service/verdict_wbtest.mbt, run the invalid replay fixtures through one loop that keeps every case and its remedy assertions.",
+  "answer": "Did all three: one cached() serves both request supersession and verdict listing; named() returns (Subject, Current) so propose no longer rereads the ledger; the five invalid replay fixtures run in one loop asserting the remedy each."
+}

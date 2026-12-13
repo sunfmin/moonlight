@@ -180,10 +180,45 @@ async test "a store that cannot be opened is refused bad_store; a cursor not han
 }
 
 ///|
-async test "request without --version asks for the review of a project's flow" {
+async test "request without --version asks for the review of a project's flow, bound to its target and replayed there" {
   with_store(db => {
     let exe = binary()
+    let root = db.replace(old="/moonlight.db", new="/repo")
+    @fs.mkdir(root + "/qa/flows/save", recursive=true)
+    let flow = root + "/qa/flows/save/flow.json"
+    let unbound =
+      #|{"kind": "trot-cli.flow", "version": 1, "name": "save", "title": "Save",
+      #| "description": "Save", "engine": "scene", "script": null,
+      #| "steps": [{"name": "Save", "description": "Saved", "screen": "editor", "state": "saved"}]
+    @fs.write_text(flow, unbound + "}")
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO sources(project,root) VALUES('Sky',?)", [
+        Text(root),
+      ])
+    })
+    |> ignore
+    store.close()
     let asked = ["request", "--project", "Sky", "--flow", "save", "--db", db]
+    let (code, out, _) = run([..asked, "--note", "ready"], exe~)
+    assert_eq(code, 2, msg=out)
+    assert_true(out.contains("trot-cli explore --target"), msg=out)
+    @fs.write_text(
+      flow,
+      unbound +
+      ", \"target\": {\"platform\": \"ios\", \"deviceFamily\": \"iphone\"}}",
+    )
+    let (code, out, _) = run([..asked, "--note", "ready"], exe~)
+    assert_eq(code, 2, msg=out)
+    assert_true(out.contains("trot-cli replay"), msg=out)
+    @fs.write_text(
+      root + "/qa/flows/save/replay.json",
+      (
+        #|{"kind": "trot-cli.replay", "version": 1, "commit": "ef817f8", "verdict": "green",
+        #| "findings": [], "pictures": [], "target": {"platform": "ios", "deviceFamily": "iphone"},
+        #| "runtime": {"platform": "ios", "deviceFamily": "iphone", "environment": "device", "osVersion": "26.0"}}
+      ),
+    )
     let (code, out, err) = run([..asked, "--note", "ready"], exe~)
     assert_eq(code, 0, msg=out + err)
     let listed = run(["verdicts", "--db", db], exe~).1
