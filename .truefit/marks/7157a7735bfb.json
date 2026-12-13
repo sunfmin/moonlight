@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The target platform picks the host at every stage, development included.",
+  "source": "docs/adr/0007-platform-provenance.md:3"
+}

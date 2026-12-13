@@ -10,6 +10,11 @@
 - A **binding** assigns a project's new annotations to a local Factorium checkout.
 - A **receipt** links one delivered annotation to the review issue it created or joined.
 - A **live session** is one browser's connection to a provider's scene. The owner's session and each agent's are separate.
+- A **target** is the platform and device family a session or version is for, such as iOS on iPhone, as the profile names it. A visual subject names its target.
+- A **runtime** is the host that actually rendered a frame, as the provider observes it: platform, device family, environment and OS version. Only a runtime on device of the target's own family serves the target. A simulator, a virtual machine and an iOS app on a Mac in compatibility mode never do.
+- An **observation** is the provenance of a frame: its target, runtime, text category, bounds, scale and limitations.
+- A version is **eligible** when its observation satisfies its target by the profile's rule. Any other version is **history**: kept, shown with what is known of its host, never approved. One without an observation has **unknown provenance**.
+- A request about a subject without a target is **superseded**: kept as a record, answered with what to do.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.

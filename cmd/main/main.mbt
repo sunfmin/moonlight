@@ -133,7 +133,15 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Live scenes
           #|
-          #|With `--provider http://127.0.0.1:PORT`, the 现场 page drives a Moonlight Protocol scene provider on loopback, such as the app's Studio host or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
+          #|With `--provider http://127.0.0.1:PORT`, repeated for each host, the 现场 page drives Moonlight Protocol scene providers on loopback, such as the app's iOS and Mac hosts or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
+          #|
+          #|## Targets
+          #|
+          #|The target platform picks the host, development included. Open a session with `-d '{"target": {"platform": "ios", "deviceFamily": "iphone"}}'` (`ipados`/`ipad`, `macos`/`mac`): it opens on the provider whose runtime, by its Status, is that platform on a device of that family, and keeps it for its life. No other host stands in, nor a simulator, a virtual machine or an iOS app on a Mac in compatibility mode: without one it answers 409 with `reason` `target-unavailable` and, in `error`, the runtimes there are and what to connect. `GET /live/targets` lists each target with `available` and its `runtime`, or its `remedy`. A `select` naming another target answers `target-switch`: open another session for it. `state` answers the session's `target` and `runtime`. A session without a target captures history only.
+          #|
+          #|## Hand a platform's captures to Moonlight
+          #|
+          #|A producer such as tide-xcode keeps each frame it shows the owner as the profile's Capture, `GET /session/$sid/moonlight/capture` saved as it answers. Offline, run `moonlight ingest TodoTide --shot List=list.capture.json` for each, from the repository the app is built from: the capture's state gives its scenario, variant and target. Live, capture from a session opened for the target. `feedback` answers each version's `target`, `eligibility` ("" when it stands for its target, else the profile's reason) and `observation`. Then run `moonlight request --version <id> --note …` for the eligible ones only. A version of unknown provenance, of another host or mislabeled is history: `request` refuses it and says what to do.
         ),
         args=[
           @help.Arg::option(
@@ -156,7 +164,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Read the owner's verdicts, each with what it covers and whether it still does, and the agents' requests.
           #|
-          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant"}` or `{"kind": "flow", "project", "flow"}`. `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. `current` is false once a new version replaces the covered one, or the flow's steps or script change in the trot-cli ledger. `reason` then says which.
+          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant", "target"}` or `{"kind": "flow", "project", "flow"}`; a visual subject without `target`, kept before targets, is history and takes no new verdict. A visual verdict's `covers` names the version, its digest and the `runtime` that rendered it. A request is `{"id", "subject", "note", "at", "superseded"}`, `superseded` saying why and what to do when its subject can take no verdict, else "". `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. `current` is false once a new version replaces the covered one, or the flow's steps or script change in the trot-cli ledger. `reason` then says which.
           #|
           #|Trust a verdict only when `verified` is true and `owner.key` equals the fingerprint you pinned. `verified` means the enrolled owner's passkey signed `evidence.statement` and the chain of `previous` statements holds. `owner.public_key` is the passkey's public key, base64 DER SubjectPublicKeyInfo, and `owner.key` is its SHA-256. The owner sees the same key in the browser, under 反馈, with a button that copies it: pin it there, not from an agent. To check a verdict yourself with the pinned key, verify the ECDSA P-256 SHA-256 `evidence.signature` over the bytes of `evidence.authenticator` followed by SHA-256 of the bytes of `evidence.client`, each base64; with openssl: `base64 -d` the key to `key.der`, the signature to `sig`, write that message to `msg`, then `openssl dgst -sha256 -verify key.der -keyform DER -signature sig msg`. The challenge in `client` must be the base64url SHA-256 of `statement`.
         ),
@@ -165,7 +173,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "request",
         group=by_the_agent,
-        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser.",
+        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do.",
         args=[
           @help.Arg::option("version", help="Version ID from feedback."),
           @help.Arg::option("project", help="Project of the flow, with --flow."),
@@ -198,14 +206,14 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "ingest",
         group=by_the_agent,
-        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. Matching current versions are reused. After validation, identify the Git origin from the PNGs or --repo and, for a repository `factorium checkout list` lacks, run `factorium checkout add <name> <root> --base <default branch> --proving proving`, which puts it under Factorium; a new note retries it. To keep a repository out of Factorium, such as a generated fixture, run `moonlight unbind <project>` before its first ingest: --repo then records the root, for its flows, and registers nothing. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
+        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. A shot ending in `.json` is the Moonlight Protocol's Capture, kept with its state and observation and judged by the profile's rule against its target (`moonlight serve --help`, Targets); its own state names its scenario and variant, which --scenario and --variant set for a PNG. A PNG alone has unknown provenance and is never approved. Matching current versions are reused, only when their runtime and evidence match too. After validation, identify the Git origin from the PNGs or --repo and, for a repository `factorium checkout list` lacks, run `factorium checkout add <name> <root> --base <default branch> --proving proving`, which puts it under Factorium; a new note retries it. To keep a repository out of Factorium, such as a generated fixture, run `moonlight unbind <project>` before its first ingest: --repo then records the root, for its flows, and registers nothing. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
         args=[
           @help.Arg::positional("project", help="Project name."),
           @help.Arg::option(
             "shot",
             repeatable=true,
-            value_name="SCREEN=PNG",
-            help="One named local PNG. Repeat for each screen.",
+            value_name="SCREEN=PNG|CAPTURE.json",
+            help="One named local PNG, or a profile Capture as JSON. Repeat for each screen.",
           ),
           @help.Arg::option(
             "repo",

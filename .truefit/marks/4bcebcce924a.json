@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "An iOS app on a Mac, in compatibility mode, never serves an iPhone.",
+  "source": "docs/adr/0007-platform-provenance.md:9"
+}

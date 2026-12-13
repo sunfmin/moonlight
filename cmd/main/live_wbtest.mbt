@@ -35,10 +35,46 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
     wrapped
   }
   @moonback.App(ctx => {
-    ctx.post("/session", (_, res) => {
+    // A Mac, on which an iOS app runs only in compatibility mode.
+    let mac : Json = {
+      "platform": "macos",
+      "deviceFamily": "mac",
+      "environment": "device",
+      "osVersion": "26.2",
+    }
+    let compatible : Json = {
+      "platform": "ios",
+      "deviceFamily": "mac",
+      "environment": "compatibility",
+      "osVersion": "26.2",
+    }
+    ctx.get("/status", (_, res) => {
+      res.send_json(
+        value({
+          "ready": true,
+          "message": "ready",
+          "moonlight:provider": "stub",
+          "moonlight:profiles": ["1.2"],
+          "moonlight:runtimes": [mac, compatible],
+        }),
+      )
+    })
+    ctx.post("/session", (req, res) => {
       next += 1
       clicks["s\{next}"] = 0
-      res.send_json(value({ "sessionId": "s\{next}", "capabilities": {} }))
+      let asked = (req.body.json() catch { _ => Json::null() })
+        .stringify()
+        .contains("moonlight:target")
+      res.send_json(
+        value({
+          "sessionId": "s\{next}",
+          "capabilities": if asked {
+            { "moonlight:runtime": mac }
+          } else {
+            {}
+          },
+        }),
+      )
     })
     let state = (id : String) => {
       let json : Json = {
@@ -260,5 +296,54 @@ async test "a scroll names its container as changed only when what it shows move
       fail(record.stringify())
     }
     assert_eq(outcome.get("changed"), Some(["list"]))
+  })
+}
+
+///|
+async test "a session for a target opens only on a device of that target, and keeps it" {
+  with_live((url, _, _) => {
+    // An iOS app on this Mac, in compatibility mode, never serves the
+    // iPhone: no session opens, and the answer says what to connect.
+    let (refused, why) = live_call(url, "", "/live", body={
+      "target": { "platform": "ios", "deviceFamily": "iphone" },
+    })
+    guard why is Object(w) && w.get("error") is Some(String(message)) else {
+      fail(why.stringify())
+    }
+    assert_eq((refused, w.get("reason")), (409, Some("target-unavailable")))
+    assert_true(message.contains("iPhone真机"), msg=message)
+    assert_true(
+      message.contains("兼容模式（不是该平台的宿主）"),
+      msg=message,
+    )
+    // The Mac serves the Mac, for the session's life: another target is
+    // another session.
+    let (opened, session) = live_call(url, "", "/live", body={
+      "target": { "platform": "macos", "deviceFamily": "mac" },
+    })
+    guard session is Object(o) &&
+      o.get("id") is Some(String(id)) &&
+      o.get("token") is Some(String(token)) else {
+      fail(session.stringify())
+    }
+    assert_eq(opened, 200)
+    let (switched, answer) = live_call(url, token, "/live/\{id}/select", body={
+      "scenario": "demo",
+      "target": { "platform": "ios", "deviceFamily": "iphone" },
+    })
+    guard answer is Object(a) else { fail(answer.stringify()) }
+    assert_eq((switched, a.get("reason")), (409, Some("target-switch")))
+    let (_, listed) = live_call(url, "", "/live/targets")
+    guard listed is Object(l) && l.get("targets") is Some(Array(targets)) else {
+      fail(listed.stringify())
+    }
+    let available = targets.filter_map(t => {
+      match t {
+        Object(t) if t.get("available") is Some(True) =>
+          t.get("key").map(k => k.stringify())
+        _ => None
+      }
+    })
+    assert_eq(available, ["\"macos/mac\""])
   })
 }

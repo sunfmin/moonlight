@@ -82,7 +82,7 @@ check = ["test only the enrolled owner's passkey records a verdict and a forged 
 
 [[promise]]
 name = "loopback-provider"
-says = "`moonlight serve --provider` names one scene provider of the Moonlight Protocol profile, on loopback only."
+says = "Each `moonlight serve --provider` names a scene provider of the Moonlight Protocol profile, on loopback only, one per host (ADR 0007)."
 source = "docs/adr/0006-live-control.md:7"
 check = ["test only a provider on loopback is accepted and at its port alone"]
 
@@ -103,3 +103,34 @@ name = "secure-text-unrecorded"
 says = "Text typed into a secure control never enters a recording."
 source = "docs/adr/0006-live-control.md:11"
 check = ["test a recording keeps no text typed into a secure control"]
+
+# The promises of platform provenance.
+[[promise]]
+name = "target-picks-host"
+says = "The target platform picks the host at every stage, development included."
+source = "docs/adr/0007-platform-provenance.md:3"
+check = ["test a session for a target opens only on a device of that target, and keeps it"]
+
+[[promise]]
+name = "compatibility-serves-no-iphone"
+says = "An iOS app on a Mac, in compatibility mode, never serves an iPhone."
+source = "docs/adr/0007-platform-provenance.md:9"
+check = ["test a session for a target opens only on a device of that target, and keeps it", "test verify answers each of the protocol's verification fixtures"]
+
+[[promise]]
+name = "legacy-unknown-provenance"
+says = "A PNG alone, and every older version, has unknown provenance."
+source = "docs/adr/0007-platform-provenance.md:13"
+check = ["test only a capture on the target's own device stands for it, whatever its pixels", "test a request about an image without provenance is kept as history, superseded"]
+
+[[promise]]
+name = "approve-on-target-device"
+says = "Only a version observed on the target's own device is approved (ADR 0007)."
+source = "docs/adr/0004-approval.md:7"
+check = ["test only a capture on the target's own device stands for it, whatever its pixels"]
+
+[[promise]]
+name = "capture-on-target-device"
+says = "A session's target picks its provider, and only a capture on that target's own device can be approved (ADR 0007)."
+source = "docs/adr/0003-remote-sessions.md:13"
+check = ["test a session for a target opens only on a device of that target, and keeps it", "test only a capture on the target's own device stands for it, whatever its pixels"]
