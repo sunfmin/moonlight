@@ -7,8 +7,9 @@ import assert from 'node:assert/strict'
 import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
 
 // A verdict's state reaches the page by its poll of /verdicts, whose every
-// read checks each signature with openssl: on a loaded host one read takes
-// seconds (moonlight#21), so a wait for it has 30 s, the rest the 10 s default.
+// read checks each signature with openssl: on a loaded host (load 45 to 200,
+// 2026-12-13) one read took 1 to 8 s, so a wait for it has 30 s, the rest
+// the 10 s default.
 const polled={timeout:30000}
 
 await main(import.meta,async t=>{
