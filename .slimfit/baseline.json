@@ -80,6 +80,14 @@
       "reason": "run through the built program by tests/fixture.mjs, which every browser scenario (tests/browser, navigation, render, owner, delivery, live, sources .mjs) uses: it starts 'moonlight serve --port 0 --provider <url>' and reads the address line this prints; a bad port or provider is the binary's usage refusal"
     }
   ],
+  "kept_levels": [
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 599.0,
+      "reason": "the rise came with 7,376 lines of features across moonlight#2-#17: remote live sessions and their provider client (live/), owner passkey verdicts, platform provenance and the compatibility opt-in (review/provenance, service/verdict, subject). What stays uncovered is mostly code only the built program or a real provider runs (cmd/main, service effects through handle, live's HTTP calls), asserted by the tests that start the binary and by tests/*.mjs; the largest spans are kept as such"
+    }
+  ],
   "measured": {
     "moonbit": {
       "uncovered_lines": 599,
