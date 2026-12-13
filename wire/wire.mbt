@@ -143,11 +143,14 @@ pub fn variants_of(scenarios : Json) -> Array[Variant] {
 
 ///|
 /// A target a session can be opened for, as `/live/targets` lists it: its
-/// key and label, and the runtime that serves it or why none does.
+/// key and label, the target to open it with (the opt-in included where a
+/// compatibility runtime serves it), and the runtime that serves it or why
+/// none does.
 #derive(Eq)
 pub(all) struct Target {
   key : String
   label : String
+  target : Json
   available : Bool
   runtime : Json
   remedy : String
@@ -159,6 +162,7 @@ pub fn targets_of(answer : Json) -> Array[Target] {
   array(field(answer, "targets")).map(t => {
     key: words(field(t, "key")),
     label: words(field(t, "label")),
+    target: field(t, "target"),
     available: field(t, "available") is True,
     runtime: field(t, "runtime"),
     remedy: words(field(t, "remedy")),

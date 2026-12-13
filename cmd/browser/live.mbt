@@ -185,9 +185,11 @@ fn transition(before : @wire.State, after : @wire.State) -> String {
 }
 
 ///|
-/// The targets and runtimes of `/live/targets`, or "".
+/// The targets and runtimes of `/live/targets`, or "": a target an iOS app
+/// on a Mac serves in compatibility mode among them, as the owner opted in
+/// (ADR 0008).
 extern "js" fn discover() -> @js.Promise[String] =
-  #| () => fetch('/live/targets', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
+  #| () => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
 
 ///|
 /// Reads the targets and runtimes into the page.
@@ -243,10 +245,11 @@ fn live_update(
   }
   match m {
     Start => {
-      let body : Json = if l.platform == "" {
-        {}
-      } else {
-        { "target": @review.target_of_key(l.platform) }
+      // The chosen row's target, which carries the opt-in where it needs it.
+      let body : Json = match chosen(l) {
+        _ if l.platform == "" => {}
+        Some({ target, .. }) if target is Object(_) => { "target": target }
+        _ => { "target": @review.target_of_key(l.platform) }
       }
       (
         with_live({ ..l, busy: true, status: "", }),

@@ -488,8 +488,13 @@ async fn Sessions::runtimes(self : Sessions) -> Array[(Provider, Json)] noraise 
 /// and each a provider's device runtime serves, each with the runtime that
 /// would serve it or why none does; and every runtime the providers have,
 /// with the target it serves, "" for one that serves none (a simulator, a
-/// compatibility mode).
-pub async fn Sessions::targets(self : Sessions) -> Json {
+/// compatibility mode). A target no device serves is served in an
+/// environment `accept` names (`compatibility`) where a runtime of it does:
+/// its row's `target` then carries the opt-in, which opens that session.
+pub async fn Sessions::targets(
+  self : Sessions,
+  accept~ : Array[String] = [],
+) -> Json {
   let runtimes = self.runtimes()
   let keys = known_targets.copy()
   for r in runtimes {
@@ -501,13 +506,27 @@ pub async fn Sessions::targets(self : Sessions) -> Json {
     }
   }
   let targets = keys.map(key => {
-    let target = @review.target_of_key(key)
+    let device = @review.target_of_key(key)
+    let served = match runtimes.search_by(r => @review.satisfies(r.1, device)) {
+      Some(i) => Some((device, i))
+      None if device is Object(d) && !accept.is_empty() => {
+        let opted = Map::from_iter(d.iter())
+        opted["accept"] = Json::array(
+          ["device", ..accept].map(e => Json::string(e)),
+        )
+        let opted = Json::object(opted)
+        runtimes
+        .search_by(r => @review.satisfies(r.1, opted))
+        .map(i => (opted, i))
+      }
+      None => None
+    }
     let row : Map[String, Json] = {
       "key": Json::string(key),
-      "target": target,
+      "target": served.map(s => s.0).unwrap_or(device),
       "label": Json::string(@review.target_label(key)),
     }
-    match runtimes.search_by(r => @review.satisfies(r.1, target)) {
+    match served.map(s => s.1) {
       Some(i) => {
         row["available"] = Json::boolean(true)
         row["provider"] = Json::string(runtimes[i].0.base)

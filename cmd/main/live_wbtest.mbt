@@ -387,3 +387,54 @@ async test "a target that accepts compatibility passes its opt-in through and op
     assert_eq(runtime.get("environment"), Some("compatibility"))
   })
 }
+
+///|
+/// The rows of `/live/targets` at `path`, by key.
+async fn listed_targets(url : String, path : String) -> Map[String, Json] {
+  let (_, listed) = live_call(url, "", path)
+  guard listed is Object(l) && l.get("targets") is Some(Array(targets)) else {
+    fail(listed.stringify())
+  }
+  let rows : Map[String, Json] = Map([])
+  for t in targets {
+    if t is Object(o) && o.get("key") is Some(String(key)) {
+      rows[key] = t
+    }
+  }
+  rows
+}
+
+///|
+async test "the targets list a target available in compatibility mode only when asked for the opt-in" {
+  with_live((url, _, _) => {
+    let plain = listed_targets(url, "/live/targets")
+    guard plain.get("ios/iphone") is Some(Object(iphone)) else {
+      fail(Json::object(plain).stringify())
+    }
+    assert_eq(iphone.get("available"), Some(false))
+    let opted = listed_targets(url, "/live/targets?accept=compatibility")
+    guard opted.get("ios/iphone") is Some(Object(iphone)) &&
+      iphone.get("runtime") is Some(Object(runtime)) &&
+      iphone.get("target") is Some(target) else {
+      fail(Json::object(opted).stringify())
+    }
+    assert_eq(iphone.get("available"), Some(true))
+    assert_eq(runtime.get("environment"), Some("compatibility"))
+    // A target a device serves is still served by it, device only.
+    guard opted.get("macos/mac") is Some(Object(mac)) &&
+      mac.get("runtime") is Some(Object(on_mac)) else {
+      fail(Json::object(opted).stringify())
+    }
+    assert_eq(on_mac.get("environment"), Some("device"))
+    assert_eq(mac.get("target"), Some(@review.target_of_key("macos/mac")))
+    // The row's target, opt-in and all, opens the session it promises.
+    let (opened, session) = live_call(url, "", "/live", body={
+      "target": target,
+    })
+    guard session is Object(o) && o.get("runtime") is Some(Object(served)) else {
+      fail(session.stringify())
+    }
+    assert_eq(opened, 200)
+    assert_eq(served.get("environment"), Some("compatibility"))
+  })
+}
