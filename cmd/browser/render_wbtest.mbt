@@ -689,3 +689,45 @@ test "the live page opens a session only for a target a device serves, says what
   let (left, _) = update(bound, Lived(Leave), send)
   assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
 }
+
+///|
+test "the wheel scrolls the app only over a scroll container's frame as the provider gave it" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", },
+  }
+  let inspection : Json = {
+    "controls": [
+      {
+        "element": "e-feed",
+        "semanticId": "feed",
+        "rect": { "x": 10.5, "y": 100, "width": 300, "height": 400 },
+        "traits": ["scrollable"],
+      },
+    ],
+  }
+  let (shown, _) = update(live, Lived(Inspected(inspection.stringify())), send)
+  // The server's scroll judges this point outside the list (live/live.mbt).
+  assert_true(@wire.scroll_container(shown.live.controls, 10.2, 200.0) is None)
+  assert_true(
+    @wire.scroll_container(shown.live.controls, 10.5, 200.0) is Some(_),
+  )
+}
+
+///|
+test "the wheels turned during an action are summed into one scroll" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let busy = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", busy: true, },
+  }
+  let (once, _) = update(busy, Lived(Wheel(10.0, 20.0, 1.0, 3.0)), send)
+  let (twice, _) = update(once, Lived(Wheel(10.0, 20.0, 0.0, 4.0)), send)
+  assert_eq(
+    twice.live.wheel.stringify(),
+    "{\"kind\":\"scroll\",\"x\":10,\"y\":20,\"dx\":1,\"dy\":7}",
+  )
+}
