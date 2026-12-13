@@ -1,0 +1,10 @@
+{
+  "tree": "d2d3bf7ac419b02160edb5d072ef4b989796d3fc+d1fba762150c532c",
+  "lines": 67,
+  "serves": "moonlight#5",
+  "considered": "reusing verdicts_of to also return the owner (changes its callers' tuple); reusing the Passkey openssl helper for the refused check (it fails the test on a nonzero exit, which the refusal needs); putting the key in the existing studio verdict line instead of a panel (the issue asks for a panel with a copy button)",
+  "reviewer": "codex:01a26e42-040d-7a63-9bca-ab50034d9145:default",
+  "author": "claude-code:016efe1f-7e03-59bd-8892-352eba306bd6:opus",
+  "cut": "In cmd/browser/feedback.mbt and cmd/browser/main.mbt, return the clipboard promise directly and map success and failure once in the existing command handler. In service/verdict_wbtest.mbt, bind the enrolled JSON and its fields in one pattern and reuse the OpenSSL argument list for both verification runs. In cmd/browser/render_wbtest.mbt, parse the enrolled owner once and reuse the model for the copied state. In tests/owner.mjs, remove the SHA-256 check and its import because service/verdict_wbtest.mbt already checks the same fingerprint against the exported key.",
+  "answer": "Made every cut: the clipboard promise now rejects and the handler's catch maps failure once; the wbtest binds owner in one pattern and shares one openssl argument list; the render test reuses one owned model; owner.mjs lost its SHA-256 check and import. What remains is the owner type and parser, the panel, the copy message, and the acceptance test the issue asks for."
+}

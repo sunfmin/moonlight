@@ -31,6 +31,9 @@ priv struct Model {
   minute : Int32
   verdicts : Array[@review.Verdict]
   requests : Array[@review.Request]
+  owner : @review.Owner?
+  /// The owner's public key was just copied.
+  copied : Bool
   flows : Array[@review.Flow]
   /// An owner's ceremony is in progress: one at a time.
   signing : Bool
@@ -62,6 +65,8 @@ priv enum Msg {
   Charted(String)
   Decide(String, String)
   Decided(String)
+  Copy(String)
+  Copied(Bool)
   Lived(LiveMsg)
 }
 
@@ -116,10 +121,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       }
     Refresh => return (s, fetch_library(send))
     Judged(body) => {
-      let (verdicts, requests) = @review.verdicts_of(@json.parse(body)) catch {
+      let json = @json.parse(body) catch { _ => return (s, @cmd.none) }
+      let (verdicts, requests) = @review.verdicts_of(json) catch {
         _ => return (s, @cmd.none)
       }
-      { ..s, verdicts, requests, }
+      { ..s, verdicts, requests, owner: @review.owner_of(json), }
     }
     Charted(body) => {
       let flows : Array[@review.Flow] = try {
@@ -145,6 +151,21 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         }),
       )
     }
+    Copy(text) =>
+      return (
+        s,
+        @cmd.perform(ok => send(Copied(ok)), () => {
+          copy(text).wait() catch {
+            _ => false
+          }
+        }),
+      )
+    Copied(ok) =>
+      if ok {
+        { ..s, copied: true, }
+      } else {
+        { ..s, error: "复制失败，请手动选中公钥", }
+      }
     Lived(m) => return live_update(s, m, send)
     Navigate(Live) => {
       let (model, cmd) = go({ ..s, page: Live, focus: None, selected: 0, })
@@ -337,6 +358,8 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           error: "",
           verdicts: [],
           requests: [],
+          owner: None,
+          copied: false,
           flows: [],
           signing: false,
           live: no_live,

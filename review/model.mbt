@@ -234,6 +234,27 @@ pub fn verdicts_of(json : Json) -> (Array[Verdict], Array[Request]) raise {
 }
 
 ///|
+/// The enrolled owner as `verdicts` answers it: the public key a consumer
+/// pins, base64 DER SubjectPublicKeyInfo, and its SHA-256 fingerprint.
+#derive(Eq)
+pub(all) struct Owner {
+  key : String
+  public_key : String
+}
+
+///|
+/// The owner in a `verdicts` answer, or `None` before one is enrolled.
+pub fn owner_of(json : Json) -> Owner? {
+  guard json is Object(o) &&
+    o.get("owner") is Some(Object(owner)) &&
+    owner.get("key") is Some(String(key)) &&
+    owner.get("public_key") is Some(String(public_key)) else {
+    return None
+  }
+  Some({ key, public_key, })
+}
+
+///|
 /// A profile Variant as a version's variant: its locale, appearance and
 /// size, the words the browser shows.
 pub fn variant_label(variant : Json) -> String {

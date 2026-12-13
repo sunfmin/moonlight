@@ -41,6 +41,8 @@ let gallery : Model = {
   minute: 0,
   verdicts: [],
   requests: [],
+  owner: None,
+  copied: false,
   flows: [],
   signing: false,
   live: no_live,
@@ -386,4 +388,27 @@ test "a live scene says what each state change did and drops a lost session" {
   assert_eq(gone.live.id, "")
   assert_true(html(gone).contains("会话已结束，场景状态已丢失"))
   assert_true(html(gone).contains("用通行密钥开始"))
+}
+
+///|
+test "the feedback page shows the owner's public key to copy and pin, or that none is enrolled" {
+  let inbox = { ..gallery, page: Feedback, }
+  assert_true(html(inbox).contains("尚未登记主人"))
+  let answer : Json = {
+    "owner": {
+      "credential": "c",
+      "key": "ab12",
+      "public_key": "MFkwEwYH",
+      "enrolled": "2026-01-01T00:00:00Z",
+    },
+    "verdicts": [],
+    "requests": [],
+  }
+  let owned = { ..inbox, owner: @review.owner_of(answer), }
+  let shown = html(owned)
+  assert_true(shown.contains("MFkwEwYH"), msg=shown)
+  assert_true(shown.contains("SHA-256 ab12"), msg=shown)
+  assert_true(shown.contains("复制公钥"), msg=shown)
+  assert_true(html({ ..owned, copied: true, }).contains("已复制"))
+  assert_true(@review.owner_of({ "owner": Json::null() }) is None)
 }

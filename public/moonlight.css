@@ -239,3 +239,8 @@ html:has(.details[open]) {overflow:hidden}
 .console input {flex:1;width:0;min-width:0;border-bottom:1px solid var(--rule);padding:6px 0;font-size:14px}
 .console .export {justify-self:start}
 @media(max-width:820px){.stage {grid-template-columns:1fr}.console {position:static}}
+.owner {border-top:1px solid var(--rule);margin-top:40px;padding-top:22px}
+.owner h2 {font:normal 21px var(--book);margin-bottom:8px}
+.owner p {font-size:14px;color:var(--muted)}
+.public-key {display:block;margin:12px 0 6px;padding:12px;border-radius:8px;background:var(--soft);font:12px/1.5 ui-monospace,Menlo,monospace;word-break:break-all;user-select:all}
+.copy {color:var(--positive);font-weight:600}
