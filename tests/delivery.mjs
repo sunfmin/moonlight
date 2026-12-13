@@ -1,8 +1,18 @@
+// Delivery of notes to the tracker, its stand-in on PATH: a missing CLI
+// and a retry, receipts lost between the tracker and the store, two servers
+// on one store, each tab's toast, dialog and sheet.
 import {rmSync,readFileSync,writeFileSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
-import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import {main,draw,loseReceipts} from './fixture.mjs'
+
+// No path to a real tracker even if the stand-in is absent; a store whose
+// path needs quoting.
+await main(import.meta,async t=>{
+  await draw(t)
+  await delivery(t)
+},{db:"reviewer's store.db"})
 
 async function pin(page,text) {
   await page.click('.add')
@@ -27,9 +37,8 @@ async function filter(page,label,count) {
   await page.waitForFunction(n=>document.querySelectorAll('.feedback-row').length===n,count)
 }
 
-export async function delivery({cwd,cli,env,start,stop,open,images}) {
-  // No path to a real tracker even if the stand-in is absent.
-  env.MOONLIGHT_DB=join(cwd,"reviewer's store.db")
+async function delivery(t) {
+  const {cwd,cli,env,start,stop,open,images}=t
   const read=()=>JSON.parse(readFileSync(env.FACTORIUM_DB))
   const write=tickets=>writeFileSync(env.FACTORIUM_DB,JSON.stringify(tickets))
   const notes=()=>cli('feedback').versions.flatMap(v=>v.annotations)
@@ -129,18 +138,14 @@ export async function delivery({cwd,cli,env,start,stop,open,images}) {
   await page.getByText('已关闭，待回复').first().waitFor()
   assert.equal(notes().filter(n=>n.response==='').length,3)
   // Stop exactly between tracker acceptance and SQLite receipt commit.
-  function sql(query) {
-    const db=new DatabaseSync(env.MOONLIGHT_DB)
-    try {db.exec(query)} finally {db.close()}
-  }
-  sql("CREATE TRIGGER interrupt BEFORE UPDATE OF issue ON deliveries BEGIN SELECT RAISE(ABORT,'lost receipt'); END")
+  const resume=loseReceipts(t)
   await pin(page,'After close')
   for(let i=0;i<100 && read().length<4;i++)await wait(100)
   assert.equal(read().length,4)
   await Promise.all([page.close(),mobile.close()])
   await stop()
   assert.equal(notes().at(-1).status,'pending')
-  sql('DROP TRIGGER interrupt')
+  resume()
   await start()
   const reopened=await open(1280)
   await reopened.locator('.leaf').first().click()
