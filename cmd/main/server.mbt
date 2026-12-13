@@ -28,6 +28,7 @@ async fn owner_reply(res : @moonback.Responder, answer : @core.Answer) -> Unit {
 async fn serve(
   db : String,
   assets : Map[String, Bytes],
+  provider? : @live.Provider,
   run : async (@moonback.App) -> Unit,
 ) -> Unit {
   guard !assets.is_empty() else {
@@ -105,6 +106,12 @@ async fn serve(
       owner("/owner", @service.enroll)
       owner("/verdict/propose", @service.propose)
       owner("/verdict", @service.decide)
+      if provider is Some(provider) {
+        live_routes(ctx, db, @live.Sessions::new(provider), {
+          nonces: Map([]),
+          cookies: Map([]),
+        })
+      }
       ctx.get("/image/:digest", (req, res) => {
         guard @service.image(db, req.params["digest"].to_owned()) is Some(png) else {
           return res.send_void(status=404)
@@ -124,12 +131,19 @@ async fn serve(
 }
 
 ///|
-async fn serve_command(db : String, number : String) -> Unit {
+async fn serve_command(db : String, number : String, url : String) -> Unit {
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
   }
-  serve(db, warren_assets(), app => {
+  let provider = if url == "" {
+    None
+  } else {
+    Some(@live.Provider::new(url)) catch {
+      Failed(message~, ..) => return finish(@core.Answer::usage(message))
+    }
+  }
+  serve(db, warren_assets(), provider?, app => {
     @service.reconcile_all(db)
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }

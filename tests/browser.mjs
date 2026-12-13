@@ -8,6 +8,7 @@ import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {centers,mark,anchored} from './checks.mjs'
 import {screenshot} from './fixture.mjs'
+import {provider} from './live.mjs'
 
 const cwd = mkdtempSync(join(tmpdir(),'moonlight-'))
 const exe = join(cwd,'moonlight')
@@ -16,6 +17,8 @@ const env = {...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,"tracker.json"),MOONL
 function cli(...args) {
   return JSON.parse(execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000}))
 }
+// The Moonlight Protocol's reference provider stands in for an app's scenes.
+const fixture=await provider()
 const servers=[]
 let browser, url
 async function stop() {
@@ -27,7 +30,7 @@ async function stop() {
   }
 }
 async function start() {
-  const server=spawn(exe,['serve','--port','0'],{cwd,env,stdio:['ignore','pipe','inherit']})
+  const server=spawn(exe,['serve','--port','0','--provider',fixture.url],{cwd,env,stdio:['ignore','pipe','inherit']})
   servers.push(server)
   const [data]=await once(server.stdout,'data',{signal:AbortSignal.timeout(10000)})
   url=JSON.parse(data).url
@@ -196,5 +199,6 @@ try {
 } finally {
   await stop()
   await browser?.close()
+  await fixture.close()
   rmSync(cwd,{recursive:true,force:true})
 }

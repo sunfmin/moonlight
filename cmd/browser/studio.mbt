@@ -46,6 +46,7 @@ fn studio(
           Today => "← 手记"
           Projects => "← 项目"
           Wall(_) => "← 展览"
+          Live => "← 现场"
         },
       ),
       @h.div(class="steps", [

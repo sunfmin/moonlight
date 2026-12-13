@@ -46,6 +46,11 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
           },
         ],
       ),
+      @h.button(
+        class=active(s.page == Live),
+        on_click=send(Navigate(Live)),
+        "现场",
+      ),
     ]),
     @h.button(class="mode", title="切换外观", on_click=send(Mode), [
       @h.span(label),

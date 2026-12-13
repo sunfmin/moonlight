@@ -43,6 +43,7 @@ let gallery : Model = {
   requests: [],
   flows: [],
   signing: false,
+  live: no_live,
 }
 
 ///|
@@ -329,4 +330,60 @@ test "a project's flows show their steps and the owner's verdict on each" {
       "需要重新认可：动作或预期结果变了。范围：流程 Save a draft。",
     ),
   )
+}
+
+///|
+test "a live scene says what each state change did and drops a lost session" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", },
+  }
+  let state = (generation : Int32, frame : Int32) => {
+    let scene : Json = {
+      "state": {
+        "scenario": "moonlight.conformance",
+        "variant": {
+          "locale": "en",
+          "appearance": "light",
+          "width": 390,
+          "height": 844,
+        },
+        "generation": generation,
+        "frame": frame,
+      },
+      "lost": "",
+    }
+    scene.stringify()
+  }
+  let (first, _) = update(live, Lived(Stated(state(1, 1))), send)
+  assert_eq(first.live.status, "")
+  assert_true(
+    html(first).contains(
+      "moonlight.conformance · en light 390×844 · 第 1 帧",
+    ),
+  )
+  // A new generation the owner did not ask for is the provider's reload.
+  let (reloaded, _) = update(first, Lived(Stated(state(2, 2))), send)
+  assert_true(reloaded.live.status.contains("重载"))
+  // A reconnection says once that the scene's state was lost.
+  let lost : Json = {
+    "state": { "generation": 1, "frame": 1 },
+    "lost": "场景已回到起点，之前的输入已丢失",
+  }
+  let (again, _) = update(reloaded, Lived(Stated(lost.stringify())), send)
+  assert_eq(
+    again.live.status,
+    "场景已回到起点，之前的输入已丢失",
+  )
+  // A session the server no longer has ends here too, with its reason.
+  let ended : Json = {
+    "error": "会话已结束，场景状态已丢失",
+    "ended": true,
+  }
+  let (gone, _) = update(again, Lived(Stated(ended.stringify())), send)
+  assert_eq(gone.live.id, "")
+  assert_true(html(gone).contains("会话已结束，场景状态已丢失"))
+  assert_true(html(gone).contains("用通行密钥开始"))
 }

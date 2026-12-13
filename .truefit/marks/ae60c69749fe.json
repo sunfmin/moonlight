@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`moonlight serve --provider` names one scene provider of the Moonlight Protocol profile, on loopback only.",
+  "source": "docs/adr/0006-live-control.md:7"
+}

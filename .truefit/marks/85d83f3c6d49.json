@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every call on the session carries that token, and the token opens only its own session.",
+  "source": "docs/adr/0006-live-control.md:9"
+}

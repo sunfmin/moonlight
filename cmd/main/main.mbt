@@ -126,12 +126,21 @@ impl @help.Command for Command with fn help(self) {
           #|## Forward from another Rex client
           #|
           #|Run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label and the last port with the server's actual port. Keep both listeners on loopback.
+          #|
+          #|## Live scenes
+          #|
+          #|With `--provider http://127.0.0.1:PORT`, the 现场 page drives a Moonlight Protocol scene provider on loopback, such as the app's Studio host or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
         ),
         args=[
           @help.Arg::option(
             "port",
             default="47127",
             help="Local port, or 0 for a free port.",
+          ),
+          @help.Arg::option(
+            "provider",
+            default="",
+            help="A loopback scene provider of the Moonlight Protocol, such as `http://127.0.0.1:4723`.",
           ),
         ],
       )
@@ -379,7 +388,8 @@ async fn main {
             response=value(args, "response"),
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
-        Serve => return serve_command(db, value(args, "port"))
+        Serve =>
+          return serve_command(db, value(args, "port"), value(args, "provider"))
         Verdicts => return finish(@service.verdicts(db))
         Request => {
           let subject : Json = if value(args, "version") is "" {

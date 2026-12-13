@@ -43,21 +43,18 @@ says = "For older projects accept only a unique exact repository name confirmed 
 source = "docs/adr/0002-annotation-delivery.md:5"
 check = ["test older stores accept only a unique repository of the exact name"]
 
-# The promises of the live session, decided before it is built: each is kept
-# until its end, when the change that builds it names the test that keeps it.
+# The promises of the live session.
 [[promise]]
 name = "scene-scoped-controls"
 says = "Controls act only on the scene of their own session."
 source = "docs/adr/0003-remote-sessions.md:9"
-kept = "No live session is built yet: nothing sends a control to a scene."
-kept_until = "2027-03-31"
+check = ["test an action reaches only the scene of the session whose token sent it"]
 
 [[promise]]
 name = "deliberate-capture"
 says = "Only a deliberate capture turns a frame into a version."
 source = "docs/adr/0003-remote-sessions.md:13"
-kept = "No live session is built yet: only ingest makes a version."
-kept_until = "2027-03-31"
+check = ["test a frame is shown and forgotten until a capture keeps it as a version"]
 
 [[promise]]
 name = "owner-verdict"
@@ -82,3 +79,27 @@ name = "owner-passkey"
 says = "A verdict counts only when the enrolled key's signature verifies and its chain of previous statements holds."
 source = "docs/adr/0005-owner-passkey.md:9"
 check = ["test only the enrolled owner's passkey records a verdict and a forged or edited one never verifies"]
+
+[[promise]]
+name = "loopback-provider"
+says = "`moonlight serve --provider` names one scene provider of the Moonlight Protocol profile, on loopback only."
+source = "docs/adr/0006-live-control.md:7"
+check = ["test only a provider on loopback is accepted and at its port alone"]
+
+[[promise]]
+name = "session-token"
+says = "Every call on the session carries that token, and the token opens only its own session."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test an action reaches only the scene of the session whose token sent it"]
+
+[[promise]]
+name = "owner-lists-sessions"
+says = "Only the owner lists the sessions."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test an action reaches only the scene of the session whose token sent it"]
+
+[[promise]]
+name = "secure-text-unrecorded"
+says = "Text typed into a secure control never enters a recording."
+source = "docs/adr/0006-live-control.md:11"
+check = ["test a recording keeps no text typed into a secure control"]

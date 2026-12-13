@@ -9,7 +9,11 @@ export function shooter(page,{dir,images,settle,touch,width,appearance}) {
   return async function capture(screen,state) {
     await page.mouse.move(0,0)
     await settle(page)
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),screen)
+    // Names what sticks out past the viewport, when anything does.
+    const wide=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth?'':
+      [...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth)
+        .map(e=>e.tagName+'.'+e.className).slice(-5).join(' '))
+    assert.equal(wide,'',screen)
     const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
     const name=[screen,state,width,appearance].join('-')+'.png'
     const options={animations:'disabled',caret:'hide'}

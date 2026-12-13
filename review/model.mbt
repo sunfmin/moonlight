@@ -209,3 +209,29 @@ pub fn verdicts_of(json : Json) -> (Array[Verdict], Array[Request]) raise {
   })
   (verdicts, requests)
 }
+
+///|
+/// A profile Variant as a version's variant: its locale, appearance and
+/// size, the words the browser shows.
+pub fn variant_label(variant : Json) -> String {
+  match variant {
+    String(text) => text
+    Object(v) => {
+      let field = (key : String) => {
+        match v.get(key) {
+          Some(String(s)) => s
+          Some(Number(n, ..)) => n.to_int().to_string()
+          _ => ""
+        }
+      }
+      [
+        field("locale"),
+        field("appearance"),
+        field("width") + "×" + field("height"),
+      ]
+      .filter(p => p != "" && p != "×")
+      .join(" ")
+    }
+    _ => ""
+  }
+}

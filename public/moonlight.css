@@ -220,3 +220,22 @@ html:has(.details[open]) {overflow:hidden}
 .flow ol {margin:10px 0;padding-left:22px;display:grid;gap:4px}
 .flow li small {margin-left:12px}
 .flow .verdict {color:var(--muted)}
+.live {padding:0 var(--margin) 72px}
+.live > h2,.live > .line h2 {font:600 21px var(--book);letter-spacing:.14em;margin:0}
+.live > .line,.live > h2 {border-bottom:1px solid;padding:28px 0 14px}
+.live > p {max-width:620px;line-height:1.6;color:var(--muted)}
+.live .status {color:var(--fg);border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px}
+.live .start,.console .export,.console form button,.console .line button {border:1px solid var(--rule);border-radius:4px;padding:7px 14px;font-size:13px}
+.stage {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:40px;margin-top:24px;align-items:start}
+.scene {background:var(--soft);overflow:auto;max-height:calc(100vh - 220px);padding:28px;display:grid;justify-items:center}
+.screen {cursor:crosshair;box-shadow:0 10px 30px #0002;background:var(--bg)}
+.screen img {max-width:none;max-height:none;image-rendering:pixelated;height:auto}
+.console {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;position:sticky;top:24px}
+.console select {font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:6px;flex:1;min-width:0}
+.controls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.control {width:100%;display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule);text-align:left}
+.control.active {color:var(--positive)}
+.console form {display:flex;gap:8px}
+.console input {flex:1;width:0;min-width:0;border-bottom:1px solid var(--rule);padding:6px 0;font-size:14px}
+.console .export {justify-self:start}
+@media(max-width:820px){.stage {grid-template-columns:1fr}.console {position:static}}

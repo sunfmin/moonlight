@@ -1,0 +1,158 @@
+// Live scenes against the Moonlight Protocol's reference provider: two
+// agents' sessions side by side, each held by its own token, a deliberate
+// capture, the recording for trot-cli, and a provider restart that loses
+// the scene and says so. The owner's session, behind the passkey, is driven
+// in the browser by live-owner in owner.mjs.
+import {spawn,execFileSync} from 'node:child_process'
+import {mkdtempSync,realpathSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join,resolve} from 'node:path'
+import {once} from 'node:events'
+import assert from 'node:assert/strict'
+import {startReferenceProvider} from 'moonlight-protocol/conformance/provider.mjs'
+
+export async function provider(port=0) {
+  return startReferenceProvider({port})
+}
+
+// An agent's handle on one session of a Moonlight server.
+export function agent(url,{id,token}) {
+  const call=async (path,body)=>{
+    const r=await fetch(`${url}/live/${id}/${path}`,body===undefined
+      ?{headers:{'X-Moonlight-Live':token}}
+      :{method:'POST',body:JSON.stringify(body),headers:{'X-Moonlight':'live','X-Moonlight-Live':token,'Content-Type':'application/json'}})
+    const text=await r.text()
+    return {status:r.status,json:text?JSON.parse(text):null}
+  }
+  const ok=async (path,body)=>{
+    const {status,json}=await call(path,body)
+    assert.equal(status,200,`${path}: ${JSON.stringify(json)}`)
+    return json
+  }
+  return {id,token,call,ok}
+}
+
+export async function open(url) {
+  const r=await fetch(`${url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:'{}'})
+  assert.equal(r.status,200)
+  const session=await r.json()
+  assert.equal(session.role,'agent')
+  return agent(url,session)
+}
+
+async function main() {
+  const exe=resolve(process.argv[2])
+  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'moonlight-live-')))
+  const env={...process.env,HOME:cwd,XDG_DATA_HOME:cwd,MOONLIGHT_DB:join(cwd,'review.db')}
+  const cli=(...args)=>JSON.parse(execFileSync(exe,args,{env,cwd,encoding:'utf8'}))
+  let fixture=await provider()
+  const port=new URL(fixture.url).port
+  const started=Date.now()
+
+  // A provider that is not on loopback is refused before anything listens.
+  const refused=spawn(exe,['serve','--port','0','--provider','http://example.com:80'],{cwd,env,stdio:['ignore','pipe','pipe']})
+  const [code]=await once(refused,'exit')
+  assert.notEqual(code,0)
+
+  const server=spawn(exe,['serve','--port','0','--provider',fixture.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  try {
+    const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    const url=JSON.parse(line).url
+
+    // Two agents, each its own session of the provider.
+    const [a,b]=await Promise.all([open(url),open(url)])
+    assert.notEqual(a.id,b.id)
+    const [sa,sb]=await Promise.all([a.ok('state'),b.ok('state')])
+    assert.notEqual(sa.state.session,sb.state.session)
+    assert.equal(sa.state.scenario,'moonlight.conformance')
+    const {scenarios:[scene]}=await a.ok('scenarios')
+    const dark=scene.variants.find(v=>v.appearance==='dark')
+
+    // A token reaches only its own session; nobody lists sessions but the owner.
+    assert.equal((await agent(url,{id:b.id,token:a.token}).call('state')).status,404)
+    assert.equal((await agent(url,{id:a.id,token:''}).call('state')).status,404)
+    assert.equal((await fetch(`${url}/live`)).status,403)
+    // A write without the header, or from another origin, is refused.
+    assert.equal((await fetch(`${url}/live/${a.id}/act`,{method:'POST',headers:{'X-Moonlight-Live':a.token},body:'{}'})).status,403)
+    assert.equal((await fetch(`${url}/live/${a.id}/act`,{method:'POST',headers:{'X-Moonlight':'live','X-Moonlight-Live':a.token,Origin:'http://evil.example'},body:'{}'})).status,403)
+    // No route forwards a path the caller names.
+    assert.equal((await a.call('../../status')).status,404)
+
+    // Each agent acts in its own scene at once; neither sees the other's.
+    await Promise.all([
+      a.ok('act',{kind:'type',semanticId:'name',text:'Ada'}),
+      b.ok('select',{scenario:scene.id,variant:dark}),
+    ])
+    const typed=await a.ok('act',{kind:'type',semanticId:'secret',text:'hunter2'})
+    assert.deepEqual(typed.action,{kind:'type',semanticId:'secret',redacted:true})
+    assert.deepEqual(typed.outcome.changed,['secret'])
+    // A tap at a point acts on the control there.
+    const tap=await a.ok('act',{kind:'click',x:100,y:240})
+    assert.equal(tap.action.semanticId,'submit')
+    assert.deepEqual(tap.outcome.changed,['status','submit'])
+    const status=c=>c.controls.find(x=>x.semanticId==='status').value
+    assert.equal(status(await a.ok('inspect')),'Signed in as Ada')
+    assert.equal(status(await b.ok('inspect')),'')
+    assert.deepEqual((await b.ok('state')).state.variant,dark)
+    // An action on no control is refused with the profile's reason.
+    const missing=await a.call('act',{kind:'click',semanticId:'nothing'})
+    assert.equal(missing.status,409)
+    assert.equal(missing.json.reason,'missing-target')
+
+    // The recording is the profile's ActionRecords, the secret never in it.
+    const recording=await a.ok('recording')
+    assert.equal(recording.kind,'moonlight.recording')
+    assert.equal(recording.scenario,'moonlight.conformance')
+    assert.deepEqual(recording.actions.map(r=>r.action.semanticId),['name','secret','submit'])
+    assert(!JSON.stringify(recording).includes('hunter2'))
+
+    // A frame is shown, not kept; a capture keeps it with its state.
+    const frame=await fetch(`${url}/live/${a.id}/frame`,{headers:{'X-Moonlight-Live':a.token}})
+    assert.equal(frame.headers.get('content-type'),'image/png')
+    assert.equal(frame.headers.get('cache-control'),'no-store')
+    const shown=Number(frame.headers.get('x-moonlight-frame'))
+    assert.equal(cli('feedback').versions.length,0)
+    const captured=await a.ok('capture',{project:'Reference',screen:'Sign in'})
+    assert.equal(captured.versions.length,1)
+    const darkShot=await b.ok('capture',{project:'Reference',screen:'Sign in'})
+    const versions=cli('feedback').versions
+    assert.equal(versions.length,2)
+    const light=versions.find(v=>v.id===captured.versions[0].id)
+    assert.equal(light.scenario,'moonlight.conformance')
+    assert.equal(light.variant,'en light 390×844')
+    assert.equal(versions.find(v=>v.id===darkShot.versions[0].id).variant,'zh-Hans dark 390×844')
+    const provenance=JSON.parse(new (await import('node:sqlite')).DatabaseSync(env.MOONLIGHT_DB)
+      .prepare('SELECT provenance FROM versions WHERE id=?').get(light.id).provenance)
+    assert.equal(provenance.session,sa.state.session)
+    assert(provenance.frame>=shown)
+
+    // Reload keeps what was typed; reset starts the scenario again.
+    await a.ok('reload',{})
+    assert.equal(status(await a.ok('inspect')),'Signed in as Ada')
+    await a.ok('reset',{})
+    assert.equal(status(await a.ok('inspect')),'')
+
+    // The provider restarts: the scene is lost, said once, and the session
+    // goes on at its scenario's start in the variant it showed.
+    await b.ok('act',{kind:'type',semanticId:'name',text:'Bo'})
+    await fixture.close()
+    fixture=await provider(port)
+    const lost=await b.ok('state')
+    assert.match(lost.lost,/状态.*丢失|丢失/)
+    assert.deepEqual(lost.state.variant,dark)
+    assert.equal((await b.ok('state')).lost,'')
+    const name=c=>c.controls.find(x=>x.semanticId==='name').value
+    assert.equal(name(await b.ok('inspect')),'')
+
+    // A closed session is gone for its own token too.
+    await a.ok('close',{})
+    assert.equal((await a.call('state')).status,404)
+    console.log(`Live sessions on the reference provider passed in ${Date.now()-started} ms`)
+  } finally {
+    server.kill()
+    await fixture.close()
+    rmSync(cwd,{recursive:true,force:true})
+  }
+}
+
+if (import.meta.url===`file://${process.argv[1]}`) await main()

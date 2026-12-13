@@ -129,7 +129,70 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
   assert.match(await page.innerText('.notes .verdict'),/需要重新认可：新版本 r\d+ 取代了认可的 r\d+。范围：Lake。/)
   await steady(page,env.MOONLIGHT_DB,'.notes .verdict.reopened')
   await capture('studio','reopened')
-  await page.close()
   console.log('Owner enrollment, visual and flow verdicts, requests, forgery and invalidation passed')
+  await live(page,{url:local,cli,capture})
+  console.log('Owner live session on the reference provider, capture and isolation passed')
+  await page.close()
   return manifest
+}
+
+// The owner's live session: signed in with the passkey, it drives the
+// reference provider's scene, captures a frame, and stays out of reach of
+// an agent's session and token.
+async function live(page,{url,cli,capture}) {
+  await page.goto(url)
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.click('.live .start')
+  await page.waitForSelector('.screen img')
+  await page.waitForSelector('.control')
+  const session=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('moonlight-live')))
+  assert.equal(session.role,'owner')
+  const call=(path,body,token=session.token,id=session.id)=>page.evaluate(async ([path,body,token,id])=>{
+    const r=await fetch(`/live/${id}/${path}`,body?{method:'POST',body,headers:{'X-Moonlight':'live','X-Moonlight-Live':token}}:{headers:{'X-Moonlight-Live':token}})
+    return {status:r.status,json:await r.json().catch(()=>null)}
+  },[path,body,token,id])
+
+  // Another variant, a field typed into, and a tap on the image's button.
+  await page.selectOption('.variants',{index:1})
+  await page.waitForFunction(()=>document.querySelector('.identity')?.textContent.includes('zh-Hans dark'))
+  await page.getByRole('button',{name:/姓名/}).click()
+  await page.fill('.type input','Ada')
+  await page.click('.type button')
+  await page.waitForFunction(()=>document.querySelector('.type input').value==='')
+  const box=await page.locator('.screen').boundingBox()
+  await page.mouse.click(box.x+100*box.width/390,box.y+240*box.height/844)
+  let status
+  for (let i=0;i<50 && status!=='已登录：Ada';i++) {
+    const {json}=await call('inspect')
+    status=json.controls.find(c=>c.semanticId==='status').value
+    await page.waitForTimeout(100)
+  }
+  assert.equal(status,'已登录：Ada')
+
+  // Reload keeps the text and says so; the frame is shown, never kept.
+  await page.click('.console .reload')
+  await page.waitForSelector('.live .status')
+  assert.match(await page.innerText('.live .status'),/重载/)
+  const before=cli('feedback').versions.length
+  await page.fill('.capture input >> nth=0','Reference')
+  await page.fill('.capture input >> nth=1','Sign in')
+  await page.click('.capture button')
+  await page.waitForFunction(()=>document.querySelector('.live .status')?.textContent.includes('已截取'))
+  const versions=cli('feedback').versions
+  assert.equal(versions.length,before+1)
+  const shot=versions.find(v=>v.project==='Reference')
+  assert.equal(shot.variant,'zh-Hans dark 390×844')
+  assert.equal(shot.scenario,'moonlight.conformance')
+
+  // An agent's session is its own: it cannot read the owner's, the owner's
+  // token is no use without the owner's browser, and only the owner lists.
+  const agent=await (await fetch(`${url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:'{}'})).json()
+  assert.equal(agent.role,'agent')
+  assert.equal((await call('state',undefined,agent.token)).status,404)
+  assert.equal((await fetch(`${url}/live/${session.id}/state`,{headers:{'X-Moonlight-Live':session.token}})).status,404)
+  assert.equal((await fetch(`${url}/live`)).status,403)
+  const listed=await page.evaluate(async ()=>(await fetch('/live')).json())
+  assert.deepEqual(listed.sessions.map(s=>s.role).sort(),['agent','owner'])
+  assert(!JSON.stringify(listed).includes(session.token))
+  await capture('live','owner')
 }

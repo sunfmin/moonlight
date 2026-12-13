@@ -6,6 +6,7 @@ priv enum Page {
   Stars
   Feedback
   Wall(String)
+  Live
 }
 
 ///|
@@ -33,6 +34,7 @@ priv struct Model {
   flows : Array[@review.Flow]
   /// An owner's ceremony is in progress: one at a time.
   signing : Bool
+  live : Live
 }
 
 ///|
@@ -60,6 +62,7 @@ priv enum Msg {
   Charted(String)
   Decide(String, String)
   Decided(String)
+  Lived(LiveMsg)
 }
 
 ///|
@@ -141,6 +144,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
           }
         }),
       )
+    }
+    Lived(m) => return live_update(s, m, send)
+    Navigate(Live) => {
+      let (model, cmd) = go({ ..s, page: Live, focus: None, selected: 0, })
+      return (model, @cmd.batch([cmd, send(Lived(Poll))]))
     }
     Decided(why) =>
       return ({ ..s, signing: false, error: why, }, fetch_library(send))
@@ -252,7 +260,7 @@ fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today => s.versions.filter(v => today(v.submitted))
     Stars => s.versions.filter(v => v.favourite)
-    Feedback | Projects => s.versions
+    Feedback | Projects | Live => s.versions
     Wall(name) => {
       // The latest version of each screen in each scenario and variant.
       let seen : Map[String, Bool] = Map([])
@@ -286,6 +294,7 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       mast(s, send),
       match s.page {
         Feedback => inbox(s, send)
+        Live => live_page(s, send)
         Wall(name) => wall(s, rows, name, send)
         _ => journal(s, rows, send)
       },
@@ -330,6 +339,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           requests: [],
           flows: [],
           signing: false,
+          live: no_live,
         },
         @cmd.batch([
           send(Tick),

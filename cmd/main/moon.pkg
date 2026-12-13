@@ -12,6 +12,7 @@ import {
   "moonlight/help",
   "moonlight/output",
   "moonlight/service",
+  "moonlight/live",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/async/stdio",
