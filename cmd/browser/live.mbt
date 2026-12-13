@@ -5,14 +5,13 @@
 priv struct Live {
   id : String
   token : String
-  /// The SceneState last read: provider, session, scenario, variant,
-  /// generation, revision and frame.
-  state : Json
+  /// The SceneState last read: scenario, variant, generation and frame.
+  state : @wire.State
   /// The frame shown, an object URL of this tab, and the number it is.
   frame : String
   shown : Int32
-  controls : Array[Json]
-  variants : Array[Json]
+  controls : Array[@wire.Control]
+  variants : Array[@wire.Variant]
   /// What changed the scene, said until the next change: a reload, a
   /// reset, a lost scene, a refusal.
   status : String
@@ -30,14 +29,14 @@ priv struct Live {
   /// The runtime the provider renders the session on, `null` when unknown.
   runtime : Json
   /// The targets `/live/targets` offers, each available or with its remedy.
-  targets : Array[Json]
+  targets : Array[@wire.Target]
 }
 
 ///|
 let no_live : Live = {
   id: "",
   token: "",
-  state: Json::null(),
+  state: @wire.no_state,
   frame: "",
   shown: 0,
   controls: [],
@@ -160,23 +159,6 @@ extern "js" fn wheel_fractions(e : @dom.WheelEvent) -> FixedArray[Double] =
   #| }
 
 ///|
-/// Whether a scroll container of the scene is under a point of it.
-fn scrollable_at(controls : Array[Json], x : Double, y : Double) -> Bool {
-  controls
-  .iter()
-  .any(c => {
-    let r = field(c, "rect")
-    let (rx, ry) = (number(field(r, "x")), number(field(r, "y")))
-    let (w, h) = (number(field(r, "width")), number(field(r, "height")))
-    array(field(c, "traits")).contains(Json::string("scrollable")) &&
-    x >= rx.to_double() &&
-    x < (rx + w).to_double() &&
-    y >= ry.to_double() &&
-    y < (ry + h).to_double()
-  })
-}
-
-///|
 /// Hands the recording to the owner as a file, for trot-cli.
 extern "js" fn save_recording(
   id : String,
@@ -192,54 +174,14 @@ extern "js" fn save_recording(
   #|   })
 
 ///|
-fn field(json : Json, key : String) -> Json {
-  match json {
-    Object(o) => o.get(key).unwrap_or(Json::null())
-    _ => Json::null()
-  }
-}
-
-///|
-fn number(json : Json) -> Int32 {
-  match json {
-    Number(n, ..) => n.to_int()
-    _ => 0
-  }
-}
-
-///|
-fn words(json : Json) -> String {
-  match json {
-    String(s) => s
-    _ => ""
-  }
-}
-
-///|
-fn array(json : Json) -> Array[Json] {
-  match json {
-    Array(a) => a
-    _ => []
-  }
-}
-
-///|
-fn parsed(body : String) -> Json {
-  @json.parse(body) catch {
-    _ => Json::null()
-  }
-}
-
-///|
 /// What a new state says changed in the scene since the one shown: a new
 /// generation from elsewhere is a reload by the provider, which makes the
 /// shown controls stale.
-fn transition(before : Json, after : Json) -> String {
-  let was = number(field(before, "generation"))
-  if was == 0 || was == number(field(after, "generation")) {
+fn transition(before : @wire.State, after : @wire.State) -> String {
+  if before.generation == 0 || before.generation == after.generation {
     return ""
   }
-  "场景已重载（第 \{number(field(after, "generation"))} 代），控件已刷新"
+  "场景已重载（第 \{after.generation} 代），控件已刷新"
 }
 
 ///|
@@ -314,11 +256,11 @@ fn live_update(
       )
     }
     Discovered(body) => {
-      let targets = array(field(parsed(body), "targets"))
+      let targets = @wire.targets_of(@wire.parsed(body))
       // The first available target is chosen until the owner chooses.
       let platform = if l.platform == "" &&
-        targets.search_by(t => field(t, "available") is True) is Some(i) {
-        words(field(targets[i], "key"))
+        targets.iter().find_first(t => t.available) is Some(t) {
+        t.key
       } else {
         l.platform
       }
@@ -337,11 +279,10 @@ fn live_update(
       )
     }
     Opened(body) => {
-      let json = parsed(body)
-      guard field(json, "id") is String(id) &&
-        field(json, "token") is String(token) else {
+      let opened = @wire.answer_of(body)
+      guard opened.id != "" && opened.token != "" else {
         return (
-          with_live({ ..l, busy: false, status: words(field(json, "error")), }),
+          with_live({ ..l, busy: false, status: opened.error, }),
           @cmd.none,
         )
       }
@@ -351,11 +292,11 @@ fn live_update(
       }
       let l = {
         ..no_live,
-        id,
-        token,
+        id: opened.id,
+        token: opened.token,
         project,
-        platform: @review.target_key(field(json, "target")),
-        runtime: field(json, "runtime"),
+        platform: @review.target_key(opened.target),
+        runtime: opened.runtime,
         targets: l.targets,
       }
       (
@@ -384,21 +325,14 @@ fn live_update(
         )
       }
     Stated(body) => {
-      let json = parsed(body)
-      if field(json, "ended") is True {
-        return (
-          with_live({ ..no_live, status: words(field(json, "error")), }),
-          @cmd.none,
-        )
+      let stated = @wire.answer_of(body)
+      if stated.ended {
+        return (with_live({ ..no_live, status: stated.error, }), @cmd.none)
       }
-      let state = field(json, "state")
-      guard state is Object(_) else {
-        return (
-          with_live({ ..l, status: words(field(json, "error")), }),
-          @cmd.none,
-        )
+      guard stated.state is Some(state) else {
+        return (with_live({ ..l, status: stated.error, }), @cmd.none)
       }
-      let lost = words(field(json, "lost"))
+      let lost = stated.lost
       let changed = transition(l.state, state)
       let status = if lost != "" {
         lost
@@ -411,11 +345,11 @@ fn live_update(
         ..l,
         state,
         status,
-        platform: @review.target_key(field(json, "target")),
-        runtime: field(json, "runtime"),
+        platform: @review.target_key(stated.target),
+        runtime: stated.runtime,
       }
       let fetches = []
-      if number(field(state, "frame")) != l.shown {
+      if state.frame != l.shown {
         fetches.push(
           @cmd.perform(url => send(Lived(Framed(url))), () => {
             live_frame(l.id, l.token, l.frame).wait() catch {
@@ -427,57 +361,45 @@ fn live_update(
       if lost != "" || changed != "" {
         fetches.push(call(l, "inspect", "", t => Inspected(t), send))
       }
-      (
-        with_live({ ..next, shown: number(field(state, "frame")), }),
-        @cmd.batch(fetches),
-      )
+      (with_live({ ..next, shown: state.frame, }), @cmd.batch(fetches))
     }
     Framed(url) => (with_live({ ..l, frame: url, }), @cmd.none)
     Inspected(body) =>
       (
-        with_live({ ..l, controls: array(field(parsed(body), "controls")), }),
+        with_live({ ..l, controls: @wire.controls_of(@wire.parsed(body)), }),
         @cmd.none,
       )
-    Listed(body) => {
-      let variants : Array[Json] = []
-      for scenario in array(field(parsed(body), "scenarios")) {
-        for variant in array(field(scenario, "variants")) {
-          variants.push({
-            "scenario": field(scenario, "id"),
-            "title": field(scenario, "title"),
-            "variant": variant,
-          })
-        }
-      }
-      (with_live({ ..l, variants, }), @cmd.none)
-    }
+    Listed(body) =>
+      (
+        with_live({ ..l, variants: @wire.variants_of(@wire.parsed(body)), }),
+        @cmd.none,
+      )
     Act(id) => {
       // A text field clicked becomes where typing goes.
       let typing = l.controls
         .iter()
-        .any(c => {
-          words(field(c, "semanticId")) == id &&
-          array(field(c, "traits")).contains(Json::string("textField"))
-        })
+        .any(c => c.semantic == id && c.has("textField"))
       act({ ..l, target: if typing { id } else { l.target }, }, {
         "kind": "click",
         "semanticId": id,
       })
     }
-    Tap(x, y) => {
-      let variant = field(l.state, "variant")
+    Tap(x, y) =>
       act(l, {
         "kind": "click",
-        "x": x * number(field(variant, "width")).to_double(),
-        "y": y * number(field(variant, "height")).to_double(),
+        "x": x * l.state.width,
+        "y": y * l.state.height,
       })
-    }
     // A scroll goes as whole scene points; what turns while an action runs
     // is summed and sent once it ends.
     Wheel(x, y, dx, dy) => {
-      let queued = if l.busy { l.wheel } else { Json::null() }
-      let dx = number(field(queued, "dx")) + dx.round().to_int()
-      let dy = number(field(queued, "dy")) + dy.round().to_int()
+      let (qx, qy) = match l.wheel {
+        Object({ "dx": Number(qx, ..), "dy": Number(qy, ..), .. }) if l.busy =>
+          (qx.to_int(), qy.to_int())
+        _ => (0, 0)
+      }
+      let dx = qx + dx.round().to_int()
+      let dy = qy + dy.round().to_int()
       let body : Json = { "kind": "scroll", "x": x, "y": y, "dx": dx, "dy": dy }
       if l.busy {
         (with_live({ ..l, wheel: body, }), @cmd.none)
@@ -489,7 +411,7 @@ fn live_update(
     }
     Scene(verb, index) => {
       let body : Json = if verb == "select" && l.variants.get(index) is Some(v) {
-        { "scenario": field(v, "scenario"), "variant": field(v, "variant") }
+        { "scenario": v.scenario, "variant": v.variant }
       } else {
         {}
       }
@@ -499,9 +421,8 @@ fn live_update(
       )
     }
     Done(verb, body) => {
-      let json = parsed(body)
-      let status = match (verb, field(json, "error")) {
-        (_, String(why)) => "未执行：" + why
+      let status = match (verb, @wire.answer_of(body).error) {
+        (_, why) if why != "" => "未执行：" + why
         ("reload", _) => "已按新代码重载，保留了输入"
         ("reset", _) => "已重置，场景回到起点"
         ("select", _) => "已切换，场景从头开始"
@@ -584,27 +505,26 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.button(
         class="start",
         disabled=l.busy ||
-          (l.platform != "" && !(field(chosen(l), "available") is True)),
+          (l.platform != "" && !(chosen(l) is Some({ available: true, .. }))),
         on_click=send(Lived(Start)),
         "用通行密钥开始",
       ),
     ])
   }
-  let variant = field(l.state, "variant")
+  let variant = l.state.variant
   let current = @review.variant_label(variant)
   let attrs = @h.Attrs::build()
   attrs.on_click(e => send(Lived(Tap(fraction(e, true), fraction(e, false)))))
   |> ignore
   // The wheel over a scroll container scrolls it in the app; elsewhere the
   // browser pans the frame.
-  let (width, height) = (
-    number(field(variant, "width")).to_double(),
-    number(field(variant, "height")).to_double(),
-  )
+  let (width, height) = (l.state.width, l.state.height)
   attrs.on_wheel(e => {
     let f = wheel_fractions(e)
     let (x, y) = (f[0] * width, f[1] * height)
-    guard scrollable_at(l.controls, x, y) else { return @cmd.none }
+    guard @wire.scroll_container(l.controls, x, y) is Some(_) else {
+      return @cmd.none
+    }
     e.prevent_default()
     send(Lived(Wheel(x, y, f[2] * width, f[3] * height)))
   })
@@ -614,13 +534,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.h2("现场"),
       @h.span(
         class="identity",
-        "\{words(field(l.state, "scenario"))} · \{current} · 第 \{number(field(l.state, "frame"))} 帧",
+        "\{l.state.scenario} · \{current} · 第 \{l.state.frame} 帧",
       ),
     ]),
     @h.div(class="host line", [
       @h.small(
         "目标 \{@review.target_label(l.platform)}　实际宿主 " +
-        (match @review.host_label(field(l.state, "observation")) {
+        (match @review.host_label(l.state.observation) {
           "" => {
             let runtime = @review.host_label({ "runtime": l.runtime })
             if runtime == "" {
@@ -656,11 +576,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
           if l.frame == "" {
             @h.div(class="empty", "载入画面…")
           } else {
-            @h.img(
-              src=l.frame,
-              alt="现场画面",
-              width=number(field(variant, "width")),
-            )
+            @h.img(src=l.frame, alt="现场画面", width=width.to_int())
           },
         ]),
       ]),
@@ -669,12 +585,15 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
           @h.select(
             class="variants",
             disabled=l.busy,
-            on_change=send.map(i => Lived(Scene("select", number(parsed(i))))),
+            on_change=send.map(i => {
+              let index = if @wire.parsed(i) is Number(n, ..) { n } else { 0 }
+              Lived(Scene("select", index.to_int()))
+            }),
             l.variants.mapi((i, v) => {
-              let label = "\{words(field(v, "title"))} · \{@review.variant_label(field(v, "variant"))}"
+              let label = "\{v.title} · \{@review.variant_label(v.variant)}"
               @h.option(
                 value=i.to_string(),
-                selected=field(v, "variant") == variant,
+                selected=v.variant == variant,
                 label,
               )
             }),
@@ -695,14 +614,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.ul(
           class="controls",
           l.controls.map(c => {
-            let id = words(field(c, "semanticId"))
-            let traits = array(field(c, "traits"))
+            let id = c.semantic
             @h.li([
               @h.button(
                 class="control" + active(id == l.target),
-                disabled=l.busy || traits.contains(Json::string("disabled")),
+                disabled=l.busy || c.has("disabled"),
                 on_click=send(Lived(Act(id))),
-                [@h.span(words(field(c, "label"))), @h.small(id)],
+                [@h.span(c.label), @h.small(id)],
               ),
             ])
           }),
@@ -747,13 +665,11 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
-/// The chosen target's row of `/live/targets`, `null` for none chosen or
-/// one no provider listed.
-fn chosen(l : Live) -> Json {
-  match l.targets.search_by(t => words(field(t, "key")) == l.platform) {
-    Some(i) if l.platform != "" => l.targets[i]
-    _ => Json::null()
-  }
+/// The chosen target's row of `/live/targets`, none for none chosen or one
+/// no provider listed.
+fn chosen(l : Live) -> @wire.Target? {
+  guard l.platform != "" else { return None }
+  l.targets.iter().find_first(t => t.key == l.platform)
 }
 
 ///|
@@ -767,21 +683,20 @@ fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       "不绑定平台（截取只作历史）",
     ),
     ..l.targets.map(t => {
-      let key = words(field(t, "key"))
       @h.option(
-        value=key,
-        selected=key == l.platform,
-        words(field(t, "label")) +
-        (if field(t, "available") is True {
-          "　" + @review.host_label({ "runtime": field(t, "runtime") })
+        value=t.key,
+        selected=t.key == l.platform,
+        t.label +
+        (if t.available {
+          "　" + @review.host_label({ "runtime": t.runtime })
         } else {
           "（没有宿主）"
         }),
       )
     }),
   ]
-  let remedy = match field(chosen(l), "remedy") {
-    String(why) => @h.p(class="remedy", why)
+  let remedy = match chosen(l) {
+    Some({ remedy: why, .. }) if why != "" => @h.p(class="remedy", why)
     _ => @h.fragment([])
   }
   @h.div(class="platforms", [

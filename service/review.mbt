@@ -45,63 +45,59 @@ fn respond(
 }
 
 ///|
-pub async fn review(db : String, json : Json) -> @core.Answer {
+async fn review(store : @db.Store, db : String, json : Json) -> @core.Answer {
   let edit : @review.Edit = @json.from_json(json) catch {
-    _ => return @core.Answer::usage("invalid review")
+    _ => raise Declined("invalid review")
   }
-  with_store(db, store => {
-    let lock = store_lock(db)
-    defer lock.close()
-    // Only a valid, new pin or a deliberate send may initiate registration.
-    let projects = store.read(tx => {
-      let rows = match edit {
-        Pin(version, x, y, text, token) => {
-          guard x >= 0 &&
-            y >= 0 &&
-            x <= 1 &&
-            y <= 1 &&
-            text.trim() != "" &&
-            text.length() <= 500 &&
-            token != "" else {
-            return []
-          }
-          tx.query(
-            "SELECT project,EXISTS(SELECT 1 FROM annotations WHERE token=?) FROM history WHERE id=?",
-            [Text(token), Int(version)],
-          )
+  let lock = store_lock(db)
+  defer lock.close()
+  // Only a valid, new pin or a deliberate send may initiate registration.
+  let projects = store.read(tx => {
+    let rows = match edit {
+      Pin(version, x, y, text, token) => {
+        guard x >= 0 &&
+          y >= 0 &&
+          x <= 1 &&
+          y <= 1 &&
+          text.trim() != "" &&
+          text.length() <= 500 &&
+          token != "" else {
+          return []
         }
-        Send(id, attempt) =>
-          tx.query(
-            (
-              #|SELECT project,0 FROM annotations a JOIN history h ON a.version=h.id
-              #|LEFT JOIN deliveries d ON d.annotation=a.id WHERE a.id=? AND a.response=''
-              #|AND coalesce(d.attempt,0)=? AND (d.annotation IS NULL OR d.failure<>'')
-            ),
-            [Int(id), Int(attempt)],
-          )
-        _ => []
+        tx.query(
+          "SELECT project,EXISTS(SELECT 1 FROM annotations WHERE token=?) FROM history WHERE id=?",
+          [Text(token), Int(version)],
+        )
       }
-      rows.map(r => (r.text(0), r.int(1)))
-    })
-    if projects is [(project, duplicate)] {
-      if duplicate == 0 {
-        reconcile(store, project)
-      }
-    } else if edit is Pin(_, _, _, _, _) {
-      return @core.Answer::usage("invalid version, point or annotation")
+      Send(id, attempt) =>
+        tx.query(
+          (
+            #|SELECT project,0 FROM annotations a JOIN history h ON a.version=h.id
+            #|LEFT JOIN deliveries d ON d.annotation=a.id WHERE a.id=? AND a.response=''
+            #|AND coalesce(d.attempt,0)=? AND (d.annotation IS NULL OR d.failure<>'')
+          ),
+          [Int(id), Int(attempt)],
+        )
+      _ => []
     }
-    let (result, changed) = store.write(dry_run=false, tx => {
-      apply_edit(tx, edit)
-    })
-    match result {
-      Queued(id) => {
-        let json : Json = { "changed": true, "annotation": id }
-        Receipt(body=json.stringify())
-      }
-      Applied => receipt(changed)
-      Invalid => @core.Answer::usage("invalid version, point or annotation")
-    }
+    rows.map(r => (r.text(0), r.int(1)))
   })
+  if projects is [(project, duplicate)] {
+    if duplicate == 0 {
+      reconcile(store, project)
+    }
+  } else if edit is Pin(_, _, _, _, _) {
+    return @core.Answer::usage("invalid version, point or annotation")
+  }
+  let (result, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
+  match result {
+    Queued(id) => {
+      let json : Json = { "changed": true, "annotation": id }
+      Receipt(body=json.stringify())
+    }
+    Applied => receipt(changed)
+    Invalid => @core.Answer::usage("invalid version, point or annotation")
+  }
 }
 
 ///|

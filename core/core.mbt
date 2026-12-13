@@ -23,6 +23,50 @@ pub(all) enum Request {
   Changes(since~ : String?)
   /// `moonlight db <verb>`.
   Db(DbVerb)
+  /// `moonlight bind <project> <checkout>`, or `unbind <project>` with no
+  /// checkout.
+  Bind(project~ : String, checkout~ : String?)
+  /// `moonlight annotation <id> [--png <path>]`: `png` is "" for none.
+  Annotation(id~ : String, png~ : String)
+  /// `moonlight verdicts`, and `GET /verdicts`.
+  Verdicts
+  /// `moonlight request`: a version by its ID, else a project's flow.
+  RequestReview(
+    version~ : Int32?,
+    project~ : String,
+    flow~ : String,
+    note~ : String,
+  )
+  /// `POST /review`: an edit of a review, its JSON as text.
+  Review(edit~ : String)
+  /// `GET /flows`: every flow of every project whose source is known.
+  Flows
+  /// `GET /owner`: who is enrolled, and what the browser signs to enroll.
+  Owner
+  /// `POST /owner`: the owner's enrollment, its JSON as text.
+  Enroll(registration~ : String)
+  /// `POST /verdict/propose`: the statement to sign, asked for as JSON text.
+  Propose(proposal~ : String)
+  /// `POST /verdict`: a signed statement, its JSON as text.
+  Decide(verdict~ : String)
+  /// `GET /image/<digest>`: an original PNG.
+  Image(digest~ : String)
+  /// `POST /owner/nonce`: what the owner signs to sign in with `nonce`.
+  SignInChallenge(nonce~ : String)
+  /// `POST /owner/session`: the owner's assertion over `nonce`'s statement,
+  /// its JSON as text.
+  SignIn(nonce~ : String, assertion~ : String)
+  /// `POST /live/<id>/capture`: a provider's frame `png` at `state`, with
+  /// the `digest` it said the PNG has ("") and the session's `latest` state,
+  /// each state its JSON as text.
+  Capture(
+    project~ : String,
+    screen~ : String,
+    png~ : Bytes,
+    state~ : String,
+    digest~ : String,
+    latest~ : String,
+  )
 }
 
 ///|
@@ -112,6 +156,8 @@ pub(all) enum Answer {
   /// `db export`'s answer: the whole store, its JSON as text.
   Exported(store~ : String)
   Receipt(body~ : String)
+  /// `GET /image/<digest>`'s answer: the original PNG.
+  Image(png~ : Bytes)
   /// A refusal, naming every fault at once.
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }

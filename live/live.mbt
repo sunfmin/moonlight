@@ -322,13 +322,14 @@ async fn[T] Sessions::run(
 /// Keeps the scenario and variant a SceneState names, which a reconnection
 /// selects again.
 fn Session::shows(self : Session, state : Json) -> Unit {
-  guard state is Object(s) else { return }
+  guard state is Object(_) else { return }
   self.latest = state
-  if s.get("scenario") is Some(String(scenario)) {
-    self.scenario = scenario
+  let shown = @wire.state_of(state)
+  if shown.scenario != "" {
+    self.scenario = shown.scenario
   }
-  if s.get("variant") is Some(variant) {
-    self.variant = variant
+  if !(shown.variant is Null) {
+    self.variant = shown.variant
   }
 }
 
@@ -430,7 +431,7 @@ pub async fn Sessions::frame(
       (before, shot, after)
     })
     guard shot is String(data) else { break }
-    if frame_of(before) == frame_of(after) {
+    if @wire.state_of(before).frame == @wire.state_of(after).frame {
       let png = @base64.decode(data) catch {
         _ => raise Failed(code="unknown error", reason="", message="not base64")
       }
@@ -562,14 +563,6 @@ fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
 }
 
 ///|
-fn frame_of(state : Json) -> Json? {
-  match state {
-    Object(s) => s.get("frame")
-    _ => None
-  }
-}
-
-///|
 /// Clicks, types into or clears one control, named by its semantic ID, or
 /// the control at a point of the scene for a tap: `{"kind": "click" |
 /// "type" | "clear", "semanticId": …, "text": …}` or `{"kind": "click",
@@ -588,13 +581,13 @@ pub async fn Sessions::act(
     raise Failed(code="invalid argument", reason="", message="no action kind")
   }
   let before = self.inspect(session)
-  let controls = controls_of(before)
+  let controls = @wire.controls_of(before)
   let control = target(controls, r)
   let verdict = if kind == "scroll" {
     self.scroll(session, r, control, controls)
   } else {
-    guard control.get("element") is Some(String(element)) &&
-      control.get("semanticId") is Some(String(semantic)) else {
+    let { element, semantic, .. } = control
+    guard element != "" && semantic != "" else {
       raise Failed(
         code="no such element",
         reason="missing-target",
@@ -627,13 +620,12 @@ pub async fn Sessions::act(
 /// The control an action names: by semantic ID, which must name one
 /// control, or the topmost control whose frame holds the point.
 fn target(
-  controls : Array[Map[String, Json]],
+  controls : Array[@wire.Control],
   request : Map[String, Json],
-) -> Map[String, Json] raise Failed {
+) -> @wire.Control raise Failed {
   match (request.get("semanticId"), request.get("x"), request.get("y")) {
     (Some(String(id)), _, _) =>
-      match
-        controls.filter(c => c.get("semanticId") == Some(Json::string(id))) {
+      match controls.filter(c => c.semantic == id) {
         [one] => one
         [] =>
           raise Failed(
@@ -649,7 +641,7 @@ fn target(
           )
       }
     (_, Some(Number(x, ..)), Some(Number(y, ..))) =>
-      match controls.filter(c => holds(c, x, y)).last() {
+      match controls.filter(c => c.holds(x, y)).last() {
         Some(hit) => hit
         None =>
           raise Failed(
@@ -664,38 +656,6 @@ fn target(
         reason="",
         message="name a semanticId or a point",
       )
-  }
-}
-
-///|
-/// The controls of an inspection, in its order.
-fn controls_of(inspection : Json) -> Array[Map[String, Json]] {
-  match inspection {
-    Object(i) if i.get("controls") is Some(Array(cs)) =>
-      cs.filter_map(c => if c is Object(o) { Some(o) } else { None })
-    _ => []
-  }
-}
-
-///|
-/// A control's frame in the scene: x, y, width and height.
-fn bounds(control : Map[String, Json]) -> (Double, Double, Double, Double)? {
-  guard control.get("rect") is Some(Object(r)) &&
-    r.get("x") is Some(Number(x, ..)) &&
-    r.get("y") is Some(Number(y, ..)) &&
-    r.get("width") is Some(Number(w, ..)) &&
-    r.get("height") is Some(Number(h, ..)) else {
-    return None
-  }
-  Some((x, y, w, h))
-}
-
-///|
-/// Whether a control's frame holds the point.
-fn holds(control : Map[String, Json], x : Double, y : Double) -> Bool {
-  match bounds(control) {
-    Some((rx, ry, w, h)) => x >= rx && x < rx + w && y >= ry && y < ry + h
-    None => false
   }
 }
 
@@ -725,29 +685,23 @@ async fn Sessions::scroll(
   self : Sessions,
   session : Session,
   request : Map[String, Json],
-  control : Map[String, Json],
-  controls : Array[Map[String, Json]],
+  control : @wire.Control,
+  controls : Array[@wire.Control],
 ) -> ((Json) -> Json) raise Failed {
   let (dx, dy) = (delta(request, "dx"), delta(request, "dy"))
-  let (x, y) = match (request.get("semanticId"), bounds(control)) {
+  let (x, y) = match (request.get("semanticId"), control.rect) {
     (None, _) =>
       match (request.get("x"), request.get("y")) {
         (Some(Number(x, ..)), Some(Number(y, ..))) => (x, y)
         _ => (-1.0, -1.0)
       }
-    (_, Some((cx, cy, w, h))) => (cx + w / 2, cy + h / 2)
+    (_, Some(r)) => (r.x + r.width / 2, r.y + r.height / 2)
     _ => (-1.0, -1.0)
   }
-  let container = controls
-    .filter(c => {
-      holds(c, x, y) &&
-      c.get("traits") is Some(Array(ts)) &&
-      ts.contains(Json::string("scrollable"))
-    })
-    .last()
-  guard container is Some(box) &&
-    box.get("element") is Some(String(element)) &&
-    box.get("semanticId") is Some(String(semantic)) else {
+  guard @wire.scroll_container(controls, x, y)
+    is Some({ element, semantic, .. }) &&
+    element != "" &&
+    semantic != "" else {
     raise Failed(
       code="element not interactable",
       reason="not-scrollable",
@@ -777,13 +731,8 @@ async fn Sessions::scroll(
       })
     }),
   )
-  let placed = (controls : Array[Map[String, Json]]) => {
-    controls
-    .map(c => {
-      c.get("semanticId").map(v => v.stringify()).unwrap_or("") +
-      c.get("rect").map(v => v.stringify()).unwrap_or("")
-    })
-    .join(";")
+  let placed = (controls : Array[@wire.Control]) => {
+    controls.map(c => (c.semantic, c.rect))
   }
   let action : Map[String, Json] = {
     "kind": Json::string("scroll"),
@@ -796,7 +745,7 @@ async fn Sessions::scroll(
   after => {
     recorded(
       action,
-      if placed(controls_of(after)) == was {
+      if placed(@wire.controls_of(after)) == was {
         []
       } else {
         [semantic]
@@ -814,31 +763,20 @@ fn record(
   kind : String,
   semantic : String,
   text : String,
-  control : Map[String, Json],
+  control : @wire.Control,
   before : Json,
   after : Json,
 ) -> Json {
-  let secure = match control.get("traits") {
-    Some(Array(traits)) => traits.contains(Json::string("secure"))
-    _ => false
-  }
+  let secure = control.has("secure")
   let observed = (inspection : Json) => {
     let seen : Map[String, String] = Map([])
-    if inspection is Object(i) && i.get("controls") is Some(Array(cs)) {
-      for c in cs {
-        if c is Object(o) && o.get("semanticId") is Some(String(id)) {
-          let traits = match o.get("traits") {
-            Some(Array(ts)) =>
-              ts
-              .filter(t => t != Json::string("focused"))
-              .map(t => t.stringify())
-            _ => []
-          }
-          let value = o.get("value").map(v => v.stringify()).unwrap_or("")
-          let key = seen.get(id).unwrap_or("") + value + traits.join(",") + ";"
-          seen[id] = key
-        }
-      }
+    for c in @wire.controls_of(inspection) {
+      guard c.semantic != "" else { continue }
+      let traits = c.traits.filter(t => t != "focused")
+      seen[c.semantic] = seen.get(c.semantic).unwrap_or("") +
+        c.value.stringify() +
+        traits.join(",") +
+        ";"
     }
     seen
   }
@@ -875,14 +813,9 @@ fn recorded(
   let outcome : Map[String, Json] = {
     "changed": Json::array(changed.map(Json::string)),
   }
-  if after is Object(a) && a.get("controls") is Some(Array(cs)) {
-    for c in cs {
-      if c is Object(o) &&
-        o.get("traits") is Some(Array(ts)) &&
-        ts.contains(Json::string("focused")) &&
-        o.get("semanticId") is Some(id) {
-        outcome["focus"] = id
-      }
+  for c in @wire.controls_of(after) {
+    if c.has("focused") && c.semantic != "" {
+      outcome["focus"] = Json::string(c.semantic)
     }
   }
   let state = match after {

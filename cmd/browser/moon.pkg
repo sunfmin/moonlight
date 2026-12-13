@@ -1,5 +1,6 @@
 import {
   "moonlight/review",
+  "moonlight/wire",
   "moonbitlang/core/json",
   "moonbit-community/rabbita",
   "moonbit-community/rabbita/html" @h,

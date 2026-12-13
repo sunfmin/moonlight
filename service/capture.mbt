@@ -6,14 +6,15 @@
 /// through ingest's save, so an unchanged frame reuses the screen's current
 /// version, and its target and eligibility are judged by the profile's rule
 /// (ADR 0007).
-pub async fn capture(
+async fn capture(
+  store : @db.Store,
   db : String,
   project : String,
   screen : String,
   png : Bytes,
   state : Json,
-  digest~ : String = "",
-  latest? : Json,
+  digest~ : String,
+  latest~ : Json,
 ) -> @core.Answer {
   guard project.trim() != "" && screen.trim() != "" else {
     return invalid("name the project and the screen")
@@ -26,21 +27,17 @@ pub async fn capture(
   guard Shot::of(screen, png) is Some(shot) else {
     return invalid("the provider's frame is not a PNG")
   }
-  with_store(db, store => {
-    let root = store.read(tx => root_of(tx, project))
-    let revision = if root == "" { "" } else { head(root) }
-    let lock = store_lock(db)
-    defer lock.close()
-    let (versions, changed) = store.write(dry_run=false, tx => {
-      save(tx, project, [
-        (shot, assess(shot, state, digest~, latest?, revision~)),
-      ])
-    })
-    let receipt : Json = {
-      "project": project,
-      "versions": versions,
-      "changed": changed,
-    }
-    Receipt(body=receipt.stringify())
+  let root = store.read(tx => root_of(tx, project))
+  let revision = if root == "" { "" } else { head(root) }
+  let lock = store_lock(db)
+  defer lock.close()
+  let (versions, changed) = store.write(dry_run=false, tx => {
+    save(tx, project, [(shot, assess(shot, state, digest~, latest~, revision~))])
   })
+  let receipt : Json = {
+    "project": project,
+    "versions": versions,
+    "changed": changed,
+  }
+  Receipt(body=receipt.stringify())
 }

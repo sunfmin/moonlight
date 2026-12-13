@@ -22,7 +22,7 @@ fn hex(bytes : FixedArray[Byte]) -> String {
 
 ///|
 /// The challenge a ceremony signs: the statement's SHA-256, base64url.
-pub fn challenge(statement : String) -> String {
+fn challenge(statement : String) -> String {
   let digest = @crypto.sha256(@utf8.encode(statement))
   @base64.encode(
     Bytes::from_array(digest.iter().collect()),
@@ -216,9 +216,7 @@ fn owner(tx : @db.Tx) -> Json raise {
 
 ///|
 /// What the browser signs to enroll the owner, and who is enrolled.
-pub async fn owner_state(db : String) -> Json raise @db.StoreError {
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
+fn owner_state(store : @db.Store) -> Json raise @db.StoreError {
   store.read(tx => {
     let statement = enrollment(identity(tx))
     {
@@ -235,81 +233,80 @@ pub async fn owner_state(db : String) -> Json raise @db.StoreError {
 /// credential, its public key as DER SubjectPublicKeyInfo, and the client and
 /// authenticator data, each base64. Only the first enrollment is accepted:
 /// a second key cannot replace the owner's (ADR 0005).
-pub async fn enroll(db : String, json : Json) -> @core.Answer {
+fn enroll(store : @db.Store, json : Json) -> @core.Answer raise {
   guard json is Object(o) &&
     o.get("credential") is Some(String(credential)) &&
     credential != "" &&
     o.get("key") is Some(String(key)) &&
     o.get("client") is Some(String(client)) &&
     o.get("authenticator") is Some(String(authenticator)) else {
-    return @core.Answer::usage("invalid enrollment")
+    raise Declined("invalid enrollment")
   }
-  with_store(db, store => {
-    let refusal = store.write(dry_run=false, tx => {
-        if !tx.query("SELECT 1 FROM owners", []).is_empty() {
-          return "主人已登记"
+  let refusal = store.write(dry_run=false, tx => {
+      if !tx.query("SELECT 1 FROM owners", []).is_empty() {
+        return "主人已登记"
+      }
+      try {
+        let key = decode(key)
+        guard key.length() == 91 && key[0:26] == p256_prefix[:] else {
+          raise Declined("只接受 P-256 通行密钥")
         }
-        try {
-          let key = decode(key)
-          guard key.length() == 91 && key[0:26] == p256_prefix[:] else {
-            raise Declined("只接受 P-256 通行密钥")
-          }
-          ceremony(
-            "webauthn.create",
-            enrollment(identity(tx)),
-            decode(client),
-            decode(authenticator),
-          )
-          tx.execute("INSERT INTO owners(credential,key) VALUES(?,?)", [
-            Text(credential),
-            Blob(key),
-          ])
-          tx.change(
-            kind="owner",
-            id=credential,
-            from=None,
-            to=Some({ "key": fingerprint(key) }),
-          )
-          ""
-        } catch {
-          Declined(why) => why
-          e => raise e
-        }
-      }).0
-    if refusal == "" {
-      receipt(true)
-    } else {
-      @core.Answer::usage(refusal)
+        ceremony(
+          "webauthn.create",
+          enrollment(identity(tx)),
+          decode(client),
+          decode(authenticator),
+        )
+        tx.execute("INSERT INTO owners(credential,key) VALUES(?,?)", [
+          Text(credential),
+          Blob(key),
+        ])
+        tx.change(
+          kind="owner",
+          id=credential,
+          from=None,
+          to=Some({ "key": fingerprint(key) }),
+        )
+        ""
+      } catch {
+        Declined(why) => why
+        e => raise e
+      }
+    }).0
+  if refusal == "" {
+    receipt(true)
+  } else {
+    raise Declined(refusal)
+  }
+}
+
+///|
+/// The enrolled owner's key that `assertion` names, or a refusal.
+fn owner_key(store : @db.Store, assertion : Assertion) -> Bytes raise {
+  reading(store, tx => {
+    match
+      tx.query("SELECT key FROM owners WHERE credential=?", [
+        Text(assertion.credential),
+      ]) {
+      [row] => row.blob(0)
+      _ => raise Declined("不是主人的通行密钥")
     }
   })
 }
 
 ///|
-/// What the owner signs to sign in for live control: a one-time `nonce`
-/// the server issued.
-pub fn sign_in_statement(nonce : String) -> String {
-  let json : Json = { "moonlight": "sign-in/1", "nonce": nonce }
-  json.stringify()
-}
-
-///|
-/// Whether `json` is the enrolled owner's assertion over `statement`: the
-/// same ceremony and signature a verdict needs, for a statement the caller
-/// issued and checks itself.
-pub async fn attests(db : String, statement : String, json : Json) -> Bool {
-  try {
-    let assertion = Assertion::from_json(json)
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
-    let keys = store.read(tx => {
-      tx
-      .query("SELECT key FROM owners WHERE credential=?", [
-        Text(assertion.credential),
-      ])
-      .map(row => row.blob(0))
-    })
-    keys is [key] && assertion.verifies(key, statement)
-  } catch {
-    _ => false
+/// What the owner's passkey signs: `statement`, its WebAuthn challenge and
+/// the enrolled credential, with `fields` beside them.
+fn to_sign(
+  tx : @db.Tx,
+  statement : String,
+  fields : Map[String, Json],
+) -> @core.Answer raise {
+  guard owner(tx) is Object(who) && who.get("credential") is Some(credential) else {
+    raise Declined("请先登记主人")
   }
+  fields["statement"] = Json::string(statement)
+  fields["challenge"] = Json::string(challenge(statement))
+  fields["credential"] = credential
+  Receipt(body=Json::object(fields).stringify())
 }
