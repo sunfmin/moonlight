@@ -213,7 +213,7 @@ async function targets(exe,cwd,env,cli) {
     assert.equal(by('macos/mac').available,true)
     assert.equal(by('ios/iphone').available,false)
     assert.match(by('ios/iphone').remedy,/iPhone真机/)
-    assert.match(by('ios/iphone').remedy,/兼容模式（不是该平台的宿主）/)
+    assert.match(by('ios/iphone').remedy,/兼容模式（不是真机）/)
     assert.match(by('ios/iphone').remedy,/模拟器、虚拟机、Mac 上的兼容模式/)
     assert.deepEqual(listed.runtimes.map(r=>r.serves),['macos/mac','',''])
     const refused=await opening(run.url,iphone)

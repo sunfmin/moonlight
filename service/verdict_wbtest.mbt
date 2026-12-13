@@ -145,10 +145,13 @@ fn png(red : Byte) -> Bytes {
 /// drawn at a 1×1 point scene, on the runtime `host` names
 /// (`platform/deviceFamily/environment`), for the session's `target` ("" for
 /// none), with the digest the provider gives, the PNG's own by default.
+/// `accept` is the environments the session's target accepts, when it
+/// lists them (ADR 0008).
 fn profile_capture(
   bytes : Bytes,
   variant~ : String = "",
   target~ : String = "ios/iphone",
+  accept? : Array[String],
   host~ : String = "ios/iphone/device",
   digest? : String,
 ) -> Json {
@@ -170,7 +173,11 @@ fn profile_capture(
     "limitations": [],
   }
   if target != "" {
-    observation["target"] = @review.target_of_key(target)
+    let asked = @review.target_of_key(target)
+    if accept is Some(environments) && asked is Object(t) {
+      t["accept"] = Json::array(environments.map(e => Json::string(e)))
+    }
+    observation["target"] = asked
   }
   {
     "state": {
@@ -977,5 +984,56 @@ async test "verify answers each of the protocol's verification fixtures" {
       _ => @review.verify(c["target"], c["capture"])
     }
     assert_eq((name, actual), (name, expected))
+    // A satisfied capture is answered with its runtime's environment.
+    if c.get("satisfied") is Some(String(environment)) {
+      let observation = match c.get("capture") {
+        Some(Object(capture)) =>
+          @review.observation_of(capture.get("state").unwrap_or(Json::null()))
+        _ => Json::null()
+      }
+      assert_eq(
+        (name, @review.environment_of(observation)),
+        (name, environment),
+      )
+    }
   }
+}
+
+///|
+async test "an iOS app on a Mac stands for the iPhone only where its target accepts compatibility" {
+  with_dir((dir, db) => {
+    let pixels = png(b'\x00')
+    let both = ["device", "compatibility"]
+    for
+      capture in [
+        profile_capture(pixels, accept=both, host="ios/mac/compatibility"),
+        profile_capture(pixels, host="ios/mac/compatibility"),
+        profile_capture(pixels, accept=both, host="ios/iphone/simulator"),
+        profile_capture(pixels, accept=both, host="ios/mac/virtual-machine"),
+        profile_capture(pixels, accept=both, host="ipados/mac/compatibility"),
+      ] {
+      ignore(shot(db, dir, pixels, capture~))
+    }
+    assert_eq(library_versions(db), [
+      (1, "ios/iphone", ""),
+      (2, "ios/iphone", "target-mismatch"),
+      (3, "ios/iphone", "target-mismatch"),
+      (4, "ios/iphone", "target-mismatch"),
+      (5, "ios/iphone", "target-mismatch"),
+    ])
+    // The eligible one keeps its environment, never shown as device.
+    guard handle(Feedback, db~) is Receipt(body~) &&
+      @json.parse(body) is Object(o) &&
+      o.get("versions") is Some(Array(rows)) &&
+      rows.search_by(r => r is Object(v) && v.get("id") == Some(1)) is Some(i) &&
+      rows[i] is Object(first) else {
+      fail("no library")
+    }
+    assert_eq(
+      @review.environment_of(first.get("observation").unwrap_or(Json::null())),
+      "compatibility",
+    )
+    // It can be asked about, as the owner chose for this target.
+    assert_false(text(request(db, { "version": 1 })).contains("只作历史"))
+  })
 }

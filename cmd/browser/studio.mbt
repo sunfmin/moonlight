@@ -183,7 +183,11 @@ fn origin(v : @review.Version) -> String {
     "旧图"
   } else {
     @review.target_label(v.target) +
-    (if v.eligibility == "" { "" } else { " · 不可认可" })
+    (match (v.eligibility, @review.environment_of(v.observation)) {
+      ("", "compatibility") => " · 兼容模式"
+      ("", _) => ""
+      _ => " · 不可认可"
+    })
   }
 }
 
@@ -210,7 +214,12 @@ fn provenance(v : @review.Version) -> @h.Html {
     class="provenance" + (if v.eligibility == "" { "" } else { " ineligible" }),
     [
       @h.small(host(v)),
-      if v.eligibility == "" {
+      if v.eligibility == "" &&
+        @review.environment_of(v.observation) == "compatibility" {
+        @h.p(
+          "兼容模式的证据，不是真机：项目选择让它代表这个目标，近似之处见上",
+        )
+      } else if v.eligibility == "" {
         @h.fragment([])
       } else {
         @h.p("不可用于认可：" + @review.eligibility_label(v.eligibility))

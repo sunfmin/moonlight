@@ -29,16 +29,19 @@ fn assess(
   revision~ : String,
 ) -> Provenance {
   let observation = @review.observation_of(state)
-  let target = match observation {
-    Object(o) => @review.target_key(o.get("target").unwrap_or(Json::null()))
-    _ => ""
+  // The target as its session asked for it, with the environments it
+  // accepts (ADR 0008); the version keeps its key.
+  let asked = match observation {
+    Object(o) => o.get("target").unwrap_or(Json::null())
+    _ => Json::null()
   }
+  let target = @review.target_key(asked)
   let capture : Json = {
     "state": state,
     "pixelWidth": shot.width,
     "pixelHeight": shot.height,
   }
-  let verdict = @review.verify(@review.target_of_key(target), capture, latest?)
+  let verdict = @review.verify(asked, capture, latest?)
   let eligibility = if verdict == "" &&
     digest != "" &&
     digest != "sha256:" + shot.digest {

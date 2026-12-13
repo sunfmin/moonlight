@@ -62,7 +62,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
           "ready": true,
           "message": "ready",
           "moonlight:provider": "stub",
-          "moonlight:profiles": ["1.2"],
+          "moonlight:profiles": ["1.2", "1.3"],
           "moonlight:runtimes": [mac, compatible, ipad],
         }),
       )
@@ -70,13 +70,18 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
     ctx.post("/session", (req, res) => {
       next += 1
       clicks["s\{next}"] = 0
-      let asked = (req.body.json() catch { _ => Json::null() })
-        .stringify()
-        .contains("moonlight:target")
+      let body = (req.body.json() catch { _ => Json::null() }).stringify()
+      let asked = body.contains("moonlight:target")
+      // Only a client that asks for 1.3 and names the opt-in is served from
+      // the iOS app on this Mac.
+      let opted = body.contains("\"moonlight:profile\":\"1.3\"") &&
+        body.contains("\"accept\":[\"device\",\"compatibility\"]")
       res.send_json(
         value({
           "sessionId": "s\{next}",
-          "capabilities": if asked {
+          "capabilities": if opted {
+            { "moonlight:runtime": compatible }
+          } else if asked {
             { "moonlight:runtime": mac }
           } else {
             {}
@@ -320,10 +325,7 @@ async test "a session for a target opens only on a device of that target, and ke
     }
     assert_eq((refused, w.get("reason")), (409, Some("target-unavailable")))
     assert_true(message.contains("iPhone真机"), msg=message)
-    assert_true(
-      message.contains("兼容模式（不是该平台的宿主）"),
-      msg=message,
-    )
+    assert_true(message.contains("兼容模式（不是真机）"), msg=message)
     // A provider that reports the iPad but opens the session on the Mac is
     // not used: the answer names the runtime it gave.
     let (lied, told) = live_call(url, "", "/live", body={
@@ -363,5 +365,25 @@ async test "a session for a target opens only on a device of that target, and ke
       }
     })
     assert_eq(available, ["\"macos/mac\"", "\"ios/ipad\""])
+  })
+}
+
+///|
+async test "a target that accepts compatibility passes its opt-in through and opens on the Mac's iOS app" {
+  with_live((url, _, _) => {
+    let target : Json = {
+      "platform": "ios",
+      "deviceFamily": "iphone",
+      "accept": ["device", "compatibility"],
+    }
+    let (opened, session) = live_call(url, "", "/live", body={
+      "target": target,
+    })
+    guard session is Object(o) && o.get("runtime") is Some(Object(runtime)) else {
+      fail(session.stringify())
+    }
+    assert_eq(opened, 200)
+    assert_eq(o.get("target"), Some(target))
+    assert_eq(runtime.get("environment"), Some("compatibility"))
   })
 }

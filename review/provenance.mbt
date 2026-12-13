@@ -35,7 +35,7 @@ fn same(a : Json, b : Json, fields : Array[String]) -> Bool {
 }
 
 ///|
-let target_fields : Array[String] = ["platform", "deviceFamily"]
+let target_fields : Array[String] = ["platform", "deviceFamily", "accept"]
 
 ///|
 let runtime_fields : Array[String] = [
@@ -43,14 +43,32 @@ let runtime_fields : Array[String] = [
 ]
 
 ///|
+/// The profile's `accepts`: the environments the target's `accept` lists,
+/// or device alone when it lists none (profile 1.3).
+pub fn accepts(target : Json, environment : Json) -> Bool {
+  match target {
+    Object(t) if t.get("accept") is Some(Array(accepted)) =>
+      accepted.contains(environment)
+    Object(_) => environment == Json::string("device")
+    _ => false
+  }
+}
+
+///|
 /// The profile's `satisfies`: a runtime of the target's platform and device
-/// family, running on device. No simulator, virtual machine, compatibility
-/// mode or other family's host stands in.
+/// family on device, or of its platform in another family's compatibility
+/// mode where the target accepts it (ADR 0008). A simulator or a virtual
+/// machine never stands in, accepted or not.
 pub fn satisfies(runtime : Json, target : Json) -> Bool {
   guard runtime is Object(r) && target is Object(t) else { return false }
+  let environment = field(r, "environment")
   field(r, "platform") == field(t, "platform") &&
-  field(r, "deviceFamily") == field(t, "deviceFamily") &&
-  field(r, "environment") == Json::string("device") &&
+  accepts(target, environment) &&
+  (match environment {
+    String("device") => field(r, "deviceFamily") == field(t, "deviceFamily")
+    String("compatibility") => true
+    _ => false
+  }) &&
   target_key(target) != ""
 }
 
@@ -165,7 +183,7 @@ pub fn host_label(observation : Json) -> String {
   }
   let environment = match text(r, "environment") {
     "device" => "真机"
-    "compatibility" => "兼容模式（不是该平台的宿主）"
+    "compatibility" => "兼容模式（不是真机）"
     "simulator" => "模拟器"
     "virtual-machine" => "虚拟机"
     other => other
@@ -248,5 +266,16 @@ pub fn observation_of(state : Json) -> Json {
   match state {
     Object(s) => s.get("observation").unwrap_or(Json::null())
     _ => Json::null()
+  }
+}
+
+///|
+/// The environment of the runtime an observation names, `device`,
+/// `compatibility`, `simulator` or `virtual-machine`, or "" without one.
+pub fn environment_of(observation : Json) -> String {
+  match observation {
+    Object(o) if o.get("runtime") is Some(Object(r)) &&
+      r.get("environment") is Some(String(e)) => e
+    _ => ""
   }
 }

@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Compatibility evidence is never shown as device.",
+  "source": "docs/adr/0008-compatibility-opt-in.md:15",
+  "why": "rationale for the choice, kept by the passkey promises of ADR 0005"
+}
