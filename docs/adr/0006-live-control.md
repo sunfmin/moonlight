@@ -10,4 +10,6 @@ Opening a session answers a random token. Every call on the session carries that
 
 Nothing of a session is stored. A frame lives in the browser tab until a capture makes it a version. The actions live until the recording is handed to trot-cli as the profile's ActionRecords. Text typed into a secure control never enters a recording.
 
-A provider that loses the session, by a restart or by closing it, gets a new session. That session starts at the scenario and variant shown before, and Moonlight says once that the scene's state was lost. Moonlight restores no input. The profile has no scroll command, so the browser scrolls and pans the frame itself.
+A provider that loses the session, by a restart or by closing it, gets a new session. That session starts at the scenario and variant shown before, and Moonlight says once that the scene's state was lost. Moonlight restores no input.
+
+Scrolling joins the fixed set once the profile defines it (profile 1.1, its ADR 0005): `POST /live/:id/act {"kind": "scroll", "semanticId" or "x" and "y", "dx", "dy"}` scrolls the scroll container under that control or point, by whole scene points, through the profile's wheel source with the container as origin. Its ActionRecord names the container and the deltas, and is kept in the recording like any other. In the browser, the wheel over a scroll container of the scene scrolls it in the app; elsewhere the browser pans the frame.
