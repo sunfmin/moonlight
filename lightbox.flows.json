@@ -1,55 +1,55 @@
 {
   "kind": "lightbox.flows",
   "version": 1,
-  "language": "en",
+  "language": "zh",
   "flows": [
     {
-      "name": "Review a submission",
-      "description": "Inspect today's changes and leave feedback at a precise point.",
+      "name": "审阅一次提交",
+      "description": "查看今天的改动，在精确的位置留下反馈。",
       "steps": [
-        {"name":"Find a submission","description":"Browse the journal by time and project.","screen":"journal","state":"today"},
-        {"name":"Open the project","description":"See its latest screenshots together.","screen":"gallery","state":"latest"},
-        {"name":"Inspect a screen","description":"Focus on the first version of an image.","screen":"studio","state":"first"},
-        {"name":"Compare revisions","description":"Check a changed screen beside its previous version.","screen":"studio","state":"comparison"},
-        {"name":"Place a note","description":"Tap the image and enter a comment.","screen":"studio","state":"draft"}
+        {"name":"找到提交","description":"按时间和项目浏览日志。","screen":"journal","state":"today"},
+        {"name":"打开项目","description":"一起查看它最新的截图。","screen":"gallery","state":"latest"},
+        {"name":"查看一个界面","description":"聚焦在一张图片的第一个版本上。","screen":"studio","state":"first"},
+        {"name":"对比修订","description":"把改动过的界面和它的上一个版本并排核对。","screen":"studio","state":"comparison"},
+        {"name":"放下一条批注","description":"点按图片，写下评论。","screen":"studio","state":"draft"}
       ]
     },
     {
-      "name": "Track feedback",
-      "description": "Follow a saved note through delivery to a reply on its original image.",
+      "name": "跟进反馈",
+      "description": "跟着一条保存的批注，从投递一直到原图上的回复。",
       "steps": [
-        {"name":"Confirm delivery","description":"See which issue received the annotation.","screen":"studio","state":"confirmation"},
-        {"name":"Find feedback","description":"Browse notes from every project.","screen":"feedback","state":"all"},
-        {"name":"Follow active work","description":"Filter for reviews in progress.","screen":"feedback","state":"working"},
-        {"name":"Inspect the review","description":"See linked notes, replies and progress together.","screen":"details","state":"review"},
-        {"name":"Find replies","description":"Select an answered note.","screen":"feedback","state":"answered"},
-        {"name":"Return to the pin","description":"Read the outcome on the original version.","screen":"studio","state":"receipt"}
+        {"name":"确认投递","description":"看到批注进了哪个 issue。","screen":"studio","state":"confirmation"},
+        {"name":"找到反馈","description":"浏览所有项目的批注。","screen":"feedback","state":"all"},
+        {"name":"跟进进行中的工作","description":"筛出正在处理的审阅。","screen":"feedback","state":"working"},
+        {"name":"查看审阅","description":"一起看到关联的批注、回复和进度。","screen":"details","state":"review"},
+        {"name":"找到回复","description":"选中一条已回复的批注。","screen":"feedback","state":"answered"},
+        {"name":"回到批注点","description":"在原来的版本上读到结果。","screen":"studio","state":"receipt"}
       ]
     },
     {
-      "name": "Revisit a favourite",
-      "description": "Find a saved review after a reply arrives.",
+      "name": "重温收藏",
+      "description": "回复到了之后，找回一次保存的审阅。",
       "steps": [
-        {"name":"Browse the library","description":"Open the project list across dates.","screen":"journal","state":"projects"},
-        {"name":"Find a saved version","description":"Choose a screenshot from favourites.","screen":"gallery","state":"favourites"},
-        {"name":"Read the reply","description":"Read the response beside the original pin.","screen":"studio","state":"handled"}
+        {"name":"浏览资料库","description":"跨日期打开项目列表。","screen":"journal","state":"projects"},
+        {"name":"找到保存的版本","description":"从收藏里选一张截图。","screen":"gallery","state":"favourites"},
+        {"name":"阅读回复","description":"在原来的批注旁读回复。","screen":"studio","state":"handled"}
       ]
     },
     {
-      "name": "Approve as the owner",
-      "description": "Sign off a screen and a flow with the owner's passkey, then see which change reopens each.",
+      "name": "以所有者身份批准",
+      "description": "用所有者的通行密钥签批一个界面和一个流程，再看哪次改动重新打开了它们。",
       "steps": [
-        {"name":"Approve a screen","description":"The owner's passkey signs the version they see.","screen":"studio","state":"approved"},
-        {"name":"Review a flow","description":"Read a flow's steps from the project's ledger and its verdict.","screen":"gallery","state":"flows"},
-        {"name":"Compare with an old rendering","description":"See the iPhone's version beside the old Mac image, labelled history that cannot be approved.","screen":"studio","state":"history"},
-        {"name":"See what reopened","description":"A new version reopens its approval, with the reason and the next step.","screen":"studio","state":"reopened"}
+        {"name":"批准一个界面","description":"所有者的通行密钥签下所有者看到的这个版本。","screen":"studio","state":"approved"},
+        {"name":"审阅一个流程","description":"从项目的账本读流程的步骤和它的裁决。","screen":"gallery","state":"flows"},
+        {"name":"与旧的渲染对比","description":"把 iPhone 上的版本和旧的 Mac 图片并排看，后者标为历史，不能批准。","screen":"studio","state":"history"},
+        {"name":"看重新打开了什么","description":"新版本重新打开它的批准，附上原因和下一步。","screen":"studio","state":"reopened"}
       ]
     },
     {
-      "name": "Drive a live scene",
-      "description": "Choose a target platform, sign in with the passkey, drive the scene on that platform's own host and capture a frame as a version.",
+      "name": "操作一个实时场景",
+      "description": "选一个目标平台，用通行密钥登录，在那个平台自己的主机上操作场景，并把一帧截取为版本。",
       "steps": [
-        {"name":"Drive and capture","description":"Switch the variant, type and tap, reload, then capture the frame.","screen":"live","state":"owner"}
+        {"name":"操作并截取","description":"切换变体，输入、点按、重新加载，然后截取这一帧。","screen":"live","state":"owner"}
       ]
     }
   ]

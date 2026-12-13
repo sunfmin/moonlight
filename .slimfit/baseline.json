@@ -15,19 +15,35 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "prod_lines": 332,
-      "commits_90d": 9,
-      "commits_total": 9,
-      "reason": "Command.help supplies both the parser and manual. The single dispatch match translates arguments for store operations and the loopback server, and finish owns JSON output and exit codes. Binary tests check these outcomes. Splitting the match would move option lookups away from their declarations without removing any."
-    },
-    {
-      "suite": "moonbit",
       "file": "cmd/browser/main.mbt",
       "prod_lines": 265,
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "prod_lines": 404,
+      "commits_90d": 21,
+      "commits_total": 21,
+      "reason": "the binary's entry point, already thin: each command's help text on the Command enum, the manual assembled from them, and one dispatch that maps parsed arguments to a @core.Request for @service.handle (the deep module). Its churn is commands and help being added, not logic leaking in; splitting it would spread one command's help and its argument mapping over two files"
+    },
+    {
+      "suite": "moonbit",
+      "file": "live/live.mbt",
+      "prod_lines": 732,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "already deep: Sessions is one small interface (open, find, state, frame, capture, act, targets, list, close) over the whole provider protocol client: profile binding, token checks, runtime and target matching with the compatibility opt-in, scroll deltas and the recording. Its callers (cmd/main/live.mbt, service/sign_in.mbt) see only that; splitting the private helpers out would make shallow modules that share Session state"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/live.mbt",
+      "prod_lines": 628,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "one screen of the browser's model-update-view app: the Live model, its LiveMsg messages, live_update and live_page, with the JS calls only it makes. Every change to the live screen lands here because the screen is one concept; splitting update from view or the platform picker out would spread one screen's state over files without hiding anything"
     }
   ],
   "kept_spans": [
@@ -38,6 +54,60 @@
       "end": 159,
       "hash": "8bcae477be0c0b71",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 344,
+      "end": 424,
+      "hash": "78e4eb205e5288d3",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--version, --help, an unknown command refused with exit 2, store_newer exit 4, cursor_expired exit 5, bad_store) and every other cmd/main *_wbtest that runs the binary: the binary's main, which coverage does not record"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/repository.mbt",
+      "start": 102,
+      "end": 145,
+      "hash": "6196f7d26787554a",
+      "reason": "run through the built program by cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (base main against a checkout registered on master is refused) and tests/sources.mjs (a real repository on master registers base master; the web-cli role directory is registered as the checkout's role)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/annotation.mbt",
+      "start": 14,
+      "end": 47,
+      "hash": "a2965d5315dd18ed",
+      "reason": "run through the built program by cmd/main/delivery_wbtest.mbt::only new bound pins queue automatically and explicit send is idempotent (annotation answers the note's text and store identity, writes the original PNG byte for byte, and a wrong --store is refused)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 35,
+      "end": 70,
+      "hash": "b8d257ab534bb6d4",
+      "reason": "run through the built program by tests/sources.mjs (a second pin on a bound project is delivered as 'appended' to the issue the first created, its comment carrying 'moonlight handle 2 OUTCOME'), against the factorium stand-in and, outside the worker guard, the real tracker"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 122,
+      "end": 155,
+      "hash": "ded740aafdf4e38a",
+      "reason": "run through the built program by tests/fixture.mjs, which every browser scenario (tests/browser, navigation, render, owner, delivery, live, sources .mjs) uses: it starts 'moonlight serve --port 0 --provider <url>' and reads the address line this prints; a bad port or provider is the binary's usage refusal"
+    }
+  ],
+  "kept_levels": [
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 599.0,
+      "reason": "the rise came with 7,376 lines of features across moonlight#2-#17: remote live sessions and their provider client (live/), owner passkey verdicts, platform provenance and the compatibility opt-in (review/provenance, service/verdict, subject). What stays uncovered is mostly code only the built program or a real provider runs (cmd/main, service effects through handle, live's HTTP calls), asserted by the tests that start the binary and by tests/*.mjs; the largest spans are kept as such"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "test_seconds",
+      "level": 5.154,
+      "reason": "the rise came with the tests of moonlight#2-#17 (33 tests at 177067b, 68 at 9bb57a5, 81 now): live sessions, owner passkey verdicts, platform provenance, compatibility opt-in, each command through handle. The slowest are the cmd/main tests that start the real binary, a real process each (about 0.25 s, the moon build check binary() runs plus the process); their time is what they check. The 17 and 21 s landings were load, not tests"
     }
   ],
   "measured": {
