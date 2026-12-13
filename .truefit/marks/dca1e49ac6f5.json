@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "So a consumer such as tide-xcode trusts the owner key whose fingerprint it pinned, never whatever key the store holds.",
+  "source": "docs/adr/0005-owner-passkey.md:13"
+}

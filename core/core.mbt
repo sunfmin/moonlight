@@ -10,7 +10,15 @@ pub(all) enum Request {
   Doctor
   Feedback
   Handle(id~ : String, response~ : String, dry_run~ : Bool)
-  Ingest(project~ : String, shots~ : FixedArray[String], dry_run~ : Bool)
+  /// `moonlight ingest`: each shot a version of its screen in `scenario`
+  /// and `variant`, empty for an offline render that names neither.
+  Ingest(
+    project~ : String,
+    shots~ : FixedArray[String],
+    dry_run~ : Bool,
+    scenario~ : String,
+    variant~ : String,
+  )
   /// `moonlight changes [--since <cursor>]`.
   Changes(since~ : String?)
   /// `moonlight db <verb>`.

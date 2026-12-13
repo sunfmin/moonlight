@@ -43,9 +43,8 @@ says = "For older projects accept only a unique exact repository name confirmed 
 source = "docs/adr/0002-annotation-delivery.md:5"
 check = ["test older stores accept only a unique repository of the exact name"]
 
-# The promises of the live session and the verdicts, decided before they are
-# built: each is kept until its end, when the change that builds it names
-# the test that keeps it.
+# The promises of the live session, decided before it is built: each is kept
+# until its end, when the change that builds it names the test that keeps it.
 [[promise]]
 name = "scene-scoped-controls"
 says = "Controls act only on the scene of their own session."
@@ -64,19 +63,22 @@ kept_until = "2027-03-31"
 name = "owner-verdict"
 says = "Only an authenticated owner action records a verdict."
 source = "docs/adr/0004-approval.md:9"
-kept = "Verdicts with owner identity are not built yet: the approve toggle records none."
-kept_until = "2027-03-31"
+check = ["test only the enrolled owner's passkey records a verdict and a forged or edited one never verifies"]
 
 [[promise]]
 name = "stale-verdict"
 says = "A verdict against a version or flow that is no longer current is refused as stale."
 source = "docs/adr/0004-approval.md:9"
-kept = "Verdicts with owner identity are not built yet."
-kept_until = "2027-03-31"
+check = ["test a new version reopens its visual approval while an equal image or another variant keeps it"]
 
 [[promise]]
 name = "digest-confers-no-behavior"
 says = "The PNG digest can share bytes but cannot confer behavior approval."
 source = "docs/adr/0004-approval.md:15"
-kept = "Flow approvals are not built yet: no verdict covers behavior."
-kept_until = "2027-03-31"
+check = ["test an equal image with a changed route or outcome reopens only the flow approval"]
+
+[[promise]]
+name = "owner-passkey"
+says = "A verdict counts only when the enrolled key's signature verifies and its chain of previous statements holds."
+source = "docs/adr/0005-owner-passkey.md:9"
+check = ["test only the enrolled owner's passkey records a verdict and a forged or edited one never verifies"]

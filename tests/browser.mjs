@@ -138,8 +138,6 @@ try {
   await review.locator('.leaf').first().click()
   await review.click('.heart')
   await review.waitForSelector('.heart.active')
-  await review.click('.approve')
-  await review.waitForSelector('.approve.active')
   await mark(review)
   await review.fill('.editor input','Lift the title')
   const pinRequest=review.waitForRequest(r=>r.url().endsWith('/review'))
@@ -157,7 +155,7 @@ try {
   assert.equal(await review.locator('.pair .pin').count(),1)
   const [current,prior]=cli('feedback').versions
   assert.equal(current.id,updated.versions[0].id)
-  assert(current.favourite && current.approved && current.annotations.length===1)
+  assert(current.favourite && !current.approved && current.annotations.length===1)
   assert(!prior.favourite && !prior.approved && prior.annotations.length===0)
   const note=current.annotations[0]
   assert.equal(note.text,'Lift the title')
@@ -175,7 +173,7 @@ try {
   await review.goto(url)
   await review.locator('.leaf').first().click()
   await review.waitForSelector('.notes')
-  assert.equal(await review.locator('.pin,.approve.active,.heart.active').count(),0)
+  assert.equal(await review.locator('.pin,.heart.active').count(),0)
   await review.click('.compare')
   await review.waitForSelector('.pair .pin')
   assert.equal(await review.locator('.paper.active .pin').count(),0)
@@ -186,7 +184,10 @@ try {
   await review.click('.print')
   assert.match(await review.innerText('.response'),/Adjusted/)
   await review.close()
-  await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
+  const rendered=await (await import("./render.mjs")).render(browser,url,env.MOONLIGHT_DB,settle)
+  const owned=await (await import("./owner.mjs")).owner({browser,url,cli,cwd,env,images,settle})
+  writeFileSync('_build/renders/lightbox.json',
+    JSON.stringify({kind:'lightbox.manifest',version:1,images:{...rendered,...owned}},null,2))
   console.log('Draft, retry, resize, comparison, feedback, acknowledgement and restart passed')
   await stop()
   await (await import("./delivery.mjs")).delivery({cwd,cli,env,start,stop,open,images})

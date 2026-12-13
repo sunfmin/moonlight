@@ -167,6 +167,7 @@ fn wall(
     ]),
     @h.div(class="line", [@h.h1(name), @h.small("\{rows.length()} 幅画面")]),
     prints(rows, send),
+    flows(s, name, send),
   ])
 }
 
@@ -185,7 +186,7 @@ fn prints(rows : Array[@review.Version], send : @cmd.Emit[Msg]) -> @h.Html {
           favourite(v, send),
         ]),
         @h.small(
-          (if v.approved { "已认可　" } else { "" }) +
+          (if v.variant == "" { "" } else { v.variant + "　" }) +
           (if v.annotations.is_empty() {
             ""
           } else {

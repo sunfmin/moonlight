@@ -15,8 +15,8 @@ pub async fn handle(
       return @core.Answer::usage("wrong store")
     }
     match request {
-      Ingest(project~, shots~, dry_run~) =>
-        ingest(store, db, project, shots, dry_run, repo)
+      Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
+        ingest(store, db, project, shots, dry_run, repo, scenario~, variant~)
       Feedback => Receipt(body=library(store).stringify())
       Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
       Doctor => Doctor(findings=[])

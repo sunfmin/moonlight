@@ -32,9 +32,7 @@ fn studio(
 ) -> @h.Html {
   let v = rows[i]
   let n = rows.length()
-  let history = s.versions.filter(p => {
-    p.project == v.project && p.screen == v.screen
-  })
+  let history = s.versions.filter(p => p.subject() == v.subject())
   let previous = history.search_by(p => p.revision == v.revision - 1)
   let pair = s.compare && previous is Some(_)
   @h.div(class="studio", [
@@ -82,16 +80,7 @@ fn studio(
           send(Zoom),
         ),
         favourite(v, send),
-        tool(
-          "approve" + active(v.approved),
-          if v.approved {
-            "取消认可"
-          } else {
-            "认可此版"
-          },
-          "M4 12L10 18L20 6",
-          send(Save(Approve(v.id, !v.approved))),
-        ),
+        verdict_tool(s, v.subject(), v.id, send),
       ]),
     ]),
     @h.div(class="desk", [
@@ -121,7 +110,13 @@ fn studio(
       @h.aside(class="notes", [
         @h.small(v.project),
         @h.h2(v.screen),
+        if v.scenario == "" && v.variant == "" {
+          @h.fragment([])
+        } else {
+          @h.small(class="variant", scope(v))
+        },
         @h.time(stamp(v.submitted)),
+        verdict_note(s, v.subject(), v.id, scope(v), legacy=v.approved),
         if history.length() == 1 {
           @h.p("第一个版本")
         } else {

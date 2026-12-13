@@ -56,7 +56,7 @@ async test "a pin belongs to one version and retrying its token is idempotent" {
       Pin(1, 2.0, 0.6, "move", "two"),
       Pin(1, 0.3, 0.6, " ", "three"),
       Pin(1, 0.3, 0.6, "changed", "one"),
-      Approve(99, true),
+      Favourite(99, true),
     ]
     for edit in invalid {
       assert_true(@service.review(db, ToJson::to_json(edit)) is Refused(..))
@@ -71,7 +71,7 @@ async test "a pin belongs to one version and retrying its token is idempotent" {
 }
 
 ///|
-async test "screens share one submission but keep independent approval and favourite state" {
+async test "screens share one submission but keep independent favourite state" {
   with_store(db => {
     let path = db + ".png"
     @fs.write_binary(path, lake_png())
@@ -79,16 +79,20 @@ async test "screens share one submission but keep independent approval and favou
       project="Sky",
       shots=["Lake=" + path, "Hill=" + path],
       dry_run=false,
+      scenario="",
+      variant="",
     )
     guard @service.handle(ingest, db~) is Receipt(..) else {
       fail("ingest failed")
     }
-    let edits : Array[@review.Edit] = [Approve(1, true), Favourite(2, true)]
-    for edit in edits {
-      assert_eq(ToJson::to_json(@service.review(db, ToJson::to_json(edit))), {
-        "changed": true,
-      })
-    }
+    let edit : @review.Edit = Favourite(2, true)
+    assert_eq(ToJson::to_json(@service.review(db, ToJson::to_json(edit))), {
+      "changed": true,
+    })
+    // The approve toggle of earlier releases records nothing any more: only
+    // an owner's signed verdict approves (ADR 0004).
+    let toggle : Json = { "Approve": [1, true] }
+    assert_true(@service.review(db, toggle) is Refused(..))
     guard ToJson::to_json(@service.handle(Feedback, db~)) is Object(body) &&
       body.get("versions") is Some(rows) else {
       fail("missing versions")
@@ -97,7 +101,7 @@ async test "screens share one submission but keep independent approval and favou
     guard versions is [lake, hill] else { fail("expected two screens") }
     assert_eq((lake.screen, hill.screen), ("Lake", "Hill"))
     assert_eq(lake.submission, hill.submission)
-    assert_eq((lake.approved, lake.favourite), (true, false))
+    assert_eq((lake.approved, lake.favourite), (false, false))
     assert_eq((hill.approved, hill.favourite), (false, true))
   })
 }
@@ -192,7 +196,7 @@ async test "invalid batches refuse the offending shot without publishing earlier
     for item in cases {
       let (shots, reason) = item
       let answer = @service.handle(
-        Ingest(project="Sky", shots~, dry_run=false),
+        Ingest(project="Sky", shots~, dry_run=false, scenario="", variant=""),
         db~,
       )
       guard answer is Refused(error~, faults~) else {

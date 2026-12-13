@@ -11,6 +11,9 @@ let current : @review.Version = {
   submitted: "2026-01-01T00:00:00Z",
   favourite: false,
   approved: false,
+  scenario: "",
+  variant: "",
+  source: "",
   annotations: [],
 }
 
@@ -36,6 +39,10 @@ let gallery : Model = {
   waiting: [],
   toast: 0,
   minute: 0,
+  verdicts: [],
+  requests: [],
+  flows: [],
+  signing: false,
 }
 
 ///|
@@ -210,4 +217,116 @@ test "feedback explains why a saved annotation stayed local" {
   let version = { ..current, annotations: [note], reason: "请确认来源", }
   let page = html({ ..gallery, page: Feedback, versions: [version], })
   assert_true(page.contains(version.reason))
+}
+
+///|
+fn verdict(
+  subject : Json,
+  covers : Json,
+  current~ : Bool = true,
+  reason~ : String = "",
+  verified~ : Bool = true,
+) -> @review.Verdict {
+  {
+    subject,
+    decision: "approve",
+    covers,
+    at: "2026-01-02T00:00:00Z",
+    verified,
+    current,
+    reason,
+  }
+}
+
+///|
+test "the studio shows who approved a version and a reopened approval's reason with its scope and next step" {
+  let studio = { ..gallery, focus: Some(current.id), }
+  assert_true(html(studio).contains("尚未认可"))
+  let approved = html({
+    ..studio,
+    verdicts: [verdict(current.subject(), { "version": 2, "digest": "new" })],
+  })
+  assert_true(approved.contains("主人已认可"), msg=approved)
+  assert_true(approved.contains("title=\"撤回认可\""))
+  let reopened = html({
+    ..studio,
+    verdicts: [
+      verdict(
+        current.subject(),
+        { "version": 1, "digest": "old" },
+        current=false,
+        reason="新版本 r2 取代了认可的 r1",
+      ),
+    ],
+  })
+  assert_true(
+    reopened.contains(
+      "需要重新认可：新版本 r2 取代了认可的 r1。范围：Lake。核对后点 ✓ 认可。",
+    ),
+    msg=reopened,
+  )
+  // A signature that does not verify approves nothing.
+  let forged = html({
+    ..studio,
+    verdicts: [
+      verdict(
+        current.subject(),
+        { "version": 2, "digest": "new" },
+        verified=false,
+      ),
+    ],
+  })
+  assert_true(forged.contains("尚未认可"))
+}
+
+///|
+test "an agent's request and the old approve toggle are shown while neither approves" {
+  let studio = { ..gallery, focus: Some(current.id), }
+  let asked = html({
+    ..studio,
+    requests: [
+      { subject: current.subject(), note: "ready", at: "2026-01-03T00:00:00Z", },
+    ],
+  })
+  assert_true(
+    asked.contains("代理请求认可：ready。只有主人能认可。"),
+    msg=asked,
+  )
+  assert_true(asked.contains("title=\"认可\""))
+  let legacy = html({ ..studio, versions: [{ ..current, approved: true, }], })
+  assert_true(
+    legacy.contains("旧版认可记录，没有主人签名，不算认可。"),
+  )
+}
+
+///|
+test "a project's flows show their steps and the owner's verdict on each" {
+  let flow : @review.Flow = {
+    project: "Sky",
+    flow: "save",
+    title: "Save a draft",
+    steps: [
+      { name: "Edit", description: "", screen: "editor", state: "draft", },
+      { name: "Save", description: "", screen: "editor", state: "saved", },
+    ],
+  }
+  let page = html({
+    ..gallery,
+    flows: [flow],
+    verdicts: [
+      verdict(
+        flow.subject(),
+        { "steps": "a", "script": "b" },
+        current=false,
+        reason="动作或预期结果变了",
+      ),
+    ],
+  })
+  assert_true(page.contains("Save a draft"), msg=page)
+  assert_true(page.contains("editor · saved"))
+  assert_true(
+    page.contains(
+      "需要重新认可：动作或预期结果变了。范围：流程 Save a draft。",
+    ),
+  )
 }

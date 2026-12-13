@@ -56,6 +56,8 @@ async test "closing the review leaves each original annotation unanswered until 
       project="Atlas",
       shots=["Lake=" + file],
       dry_run=false,
+      scenario="",
+      variant="",
     )
     ignore(@service.handle(ingest, db~))
     ignore(@service.bind(db, "Atlas", Some("trail")))

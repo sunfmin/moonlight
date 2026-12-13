@@ -115,18 +115,12 @@ priv enum EditResult {
 fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
   match edit {
     Send(id, attempt) => return enqueue(tx, id, attempt)
-    Favourite(version, value) | Approve(version, value) => {
-      guard tx.query("SELECT favourite,approved FROM versions WHERE id=?", [
-          Int(version),
-        ])
+    Favourite(version, value) => {
+      guard tx.query("SELECT favourite FROM versions WHERE id=?", [Int(version)])
         is [row] else {
         return Invalid
       }
-      let (field, old) = if edit is Favourite(_, _) {
-        ("favourite", row.int(0))
-      } else {
-        ("approved", row.int(1))
-      }
+      let (field, old) = ("favourite", row.int(0))
       if (old == 1) != value {
         tx.execute("UPDATE versions SET \{field}=? WHERE id=?", [
           Int(if value { 1 } else { 0 }),

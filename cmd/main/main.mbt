@@ -13,6 +13,8 @@ enum Command {
   Annotation
   Handle
   Serve
+  Verdicts
+  Request
   Changes
   Db
   Help
@@ -133,6 +135,33 @@ impl @help.Command for Command with fn help(self) {
           ),
         ],
       )
+    Verdicts =>
+      @help.CommandHelp::new(
+        "verdicts",
+        group=by_the_agent,
+        text=(
+          #|Read the owner's verdicts, each with what it covers and whether it still does, and the agents' requests.
+          #|
+          #|Answers `{"owner": {"credential", "key", "enrolled"} | null, "verdicts": [...], "requests": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant"}` or `{"kind": "flow", "project", "flow"}`. `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. `current` is false once a new version replaces the covered one, or the flow's steps or script change in the trot-cli ledger. `reason` then says which.
+          #|
+          #|Trust a verdict only when `verified` is true and `owner.key` equals the fingerprint you pinned. `verified` means the enrolled owner's passkey signed `evidence.statement` and the chain of `previous` statements holds. `owner.key` is the SHA-256 of the passkey's public key. To check one yourself, verify the ECDSA P-256 `signature` over `authenticator` followed by SHA-256(`client`), with the key `credential` names. The challenge in `client` must be the base64url SHA-256 of `statement`.
+        ),
+      )
+    Request =>
+      @help.CommandHelp::new(
+        "request",
+        group=by_the_agent,
+        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser.",
+        args=[
+          @help.Arg::option("version", help="Version ID from feedback."),
+          @help.Arg::option("project", help="Project of the flow, with --flow."),
+          @help.Arg::option(
+            "flow",
+            help="Flow name in the project's trot-cli ledger.",
+          ),
+          @help.Arg::option("note", help="What changed, for the owner."),
+        ],
+      )
     Changes =>
       @help.CommandHelp::new(
         "changes",
@@ -167,6 +196,14 @@ impl @help.Command for Command with fn help(self) {
           @help.Arg::option(
             "repo",
             help="Local Git working tree for PNGs rendered elsewhere. Re-ingest unchanged files once to supply a missing source.",
+          ),
+          @help.Arg::option(
+            "scenario",
+            help="Scenario the shots show, such as a provider's scenario ID.",
+          ),
+          @help.Arg::option(
+            "variant",
+            help="Variant the shots show, such as `zh-Hans dark 390`. A screen's versions, and its visual approval, are kept apart per scenario and variant.",
           ),
           dry_flag(),
         ],
@@ -208,7 +245,7 @@ fn manual() -> @help.Help[Command] {
       #|Run `moonlight doctor` first on a new host. For a local review:
       #|
       #|1. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png` with local PNG files. Retry the same command after a build. New bytes make a new version. Previous reviews stay on the original.
-      #|2. Agents starting or opening Moonlight with local Rex follow `moonlight serve --help` for session and tab reuse. Otherwise run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite and the check mark to approve this version.
+      #|2. Agents starting or opening Moonlight with local Rex follow `moonlight serve --help` for session and tab reuse. Otherwise run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite. Only the owner approves, with the check mark and their passkey on `http://localhost`; an agent runs `moonlight request` instead, and reads verdicts with `moonlight verdicts`.
       #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. The studio shows the response automatically.
       #|
       #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
@@ -231,6 +268,8 @@ fn manual() -> @help.Help[Command] {
       Feedback,
       Handle,
       Serve,
+      Verdicts,
+      Request,
       Ingest,
       Doctor,
       Changes,
@@ -309,6 +348,8 @@ async fn main {
             project=value(args, "project"),
             shots=FixedArray::from_array(args.values.get("shot").unwrap_or([])),
             dry_run=args.flags.get("dry-run").unwrap_or(false),
+            scenario=value(args, "scenario"),
+            variant=value(args, "variant"),
           )
         Bind | Unbind =>
           return finish(
@@ -339,6 +380,23 @@ async fn main {
             dry_run=args.flags.get("dry-run").unwrap_or(false),
           )
         Serve => return serve_command(db, value(args, "port"))
+        Verdicts => return finish(@service.verdicts(db))
+        Request => {
+          let subject : Json = if value(args, "version") is "" {
+            { "project": value(args, "project"), "flow": value(args, "flow") }
+          } else {
+            let id : Int32 = @json.from_json(
+              @json.parse(value(args, "version")),
+            ) catch {
+              _ => return finish(@core.Answer::usage("--version takes an ID"))
+            }
+            { "version": id }
+          }
+          if subject is Object(o) {
+            o["note"] = Json::string(value(args, "note"))
+          }
+          return finish(@service.request(db, subject))
+        }
         Doctor => Doctor
         Changes => Changes(since=args.values.get("since").bind(a => a.last()))
         Db => Db(Export)
