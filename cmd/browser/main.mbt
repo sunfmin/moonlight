@@ -32,8 +32,6 @@ priv struct Model {
   waiting : Array[Int32]
   toast : Int32
   minute : Int32
-  verdicts : Array[@review.Verdict]
-  requests : Array[@review.Request]
   owner : @review.Owner?
   /// The owner's public key was just copied.
   copied : Bool
@@ -93,17 +91,25 @@ extern "js" fn stamp(iso : String) -> String =
   #| iso => new Date(iso).toLocaleString("zh-CN",{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 
 ///|
-/// Reads the library and the verdicts, both at once, and then runs `after`.
+/// Reads the library, the owner and the flows, all at once, and then runs
+/// `after`.
 fn fetch_library(
   send : @cmd.Emit[Msg],
   after~ : @cmd.Cmd = @cmd.none,
 ) -> @cmd.Cmd {
   @cmd.perform(cmd => cmd, () => {
     let library = request()
-    let verdicts = read_verdicts()
+    let owner = read("/owner")
+    let flows = read("/flows")
     let library = library.wait() catch { _ => "" }
-    let verdicts = verdicts.wait() catch { _ => "" }
-    @cmd.batch([send(Loaded(library)), send(Judged(verdicts)), after])
+    let owner = owner.wait() catch { _ => "" }
+    let flows = flows.wait() catch { _ => "" }
+    @cmd.batch([
+      send(Loaded(library)),
+      send(Judged(owner)),
+      send(Charted(flows)),
+      after,
+    ])
   })
 }
 
@@ -112,7 +118,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
   let go = next => navigate(s, next, m, send)
   let next = match m {
     // The next poll waits for this one's answers: on a slow host (a
-    // verdicts read 1 to 8 s) a poll on a fixed beat piled reads up on the
+    // read 1 to 8 s) a poll on a fixed beat piled reads up on the
     // server until each outlived its timeout, and the page stopped seeing
     // the store.
     Tick => return (s, fetch_library(send, after=@cmd.delay(send(Tick), 1200)))
@@ -130,10 +136,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     Refresh => return (s, fetch_library(send))
     Judged(body) => {
       let json = @json.parse(body) catch { _ => return (s, @cmd.none) }
-      let (verdicts, requests) = @review.verdicts_of(json) catch {
-        _ => return (s, @cmd.none)
-      }
-      { ..s, verdicts, requests, owner: @review.owner_of(json), }
+      { ..s, owner: @review.owner_of(json), }
     }
     Charted(body) => {
       let flows : Array[@review.Flow] = try {
@@ -291,27 +294,9 @@ fn visible(s : Model) -> Array[@review.Version] {
     Today => s.versions.filter(v => today(v.submitted))
     Stars => s.versions.filter(v => v.favourite)
     Feedback | Projects | Live => s.versions
-    Wall(name) => {
-      // The latest version of each screen in each scenario, variant and
-      // target: of a target's, the latest that stands for it (ADR 0007).
-      let seen : Map[String, Bool] = Map([])
-      let standing : Map[String, Bool] = Map([])
-      for v in s.versions {
-        if v.eligibility == "" {
-          standing[v.subject().stringify()] = true
-        }
-      }
-      s.versions.filter(v => {
-        let key = v.subject().stringify()
-        if v.project != name ||
-          seen.contains(key) ||
-          (v.eligibility != "" && standing.contains(key)) {
-          return false
-        }
-        seen[key] = true
-        true
-      })
-    }
+    // The current version of each screen in each scenario, variant and
+    // target, as the library marks it (ADR 0007).
+    Wall(name) => s.versions.filter(v => v.project == name && v.current)
   }
 }
 
@@ -375,22 +360,13 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           toast: 0,
           minute: 0,
           error: "",
-          verdicts: [],
-          requests: [],
           owner: None,
           copied: false,
           flows: [],
           signing: false,
           live: no_live,
         },
-        @cmd.batch([
-          send(Tick),
-          @cmd.perform(t => send(Charted(t)), () => {
-            read_flows().wait() catch {
-              _ => ""
-            }
-          }),
-        ]),
+        send(Tick),
       )
     },
     subscriptions=(_, send) => @sub.on_url_changed(send.map(_ => Follow)),

@@ -26,6 +26,13 @@ pub(all) struct Version {
   eligibility : String
   /// The provider's observation of its frame, or `null` when unknown.
   observation : Json
+  /// It stands for its subject now, the one its project's wall shows: its
+  /// subject's latest eligible version, else, where none is, its latest,
+  /// as history (ADR 0007).
+  current : Bool
+  /// Where its subject stands with its owner, seen from this version: an
+  /// approval of another version leaves it open or requested.
+  standing : Standing
   annotations : Array[Annotation]
 }
 
@@ -71,29 +78,6 @@ pub let review_title : String = "处理画面反馈"
 pub let review_description : String = "查看每条标注所在版本的原图和位置，对照当前画面核实问题。按需调整并验证，逐条回复处理结果。"
 
 ///|
-/// An owner's verdict as `verdicts` answers it, its evidence left to the
-/// server: the browser shows only those that verify.
-#derive(Eq)
-pub(all) struct Verdict {
-  subject : Json
-  decision : String
-  covers : Json
-  at : String
-  verified : Bool
-  current : Bool
-  reason : String
-}
-
-///|
-/// An agent's request for review: never a verdict.
-#derive(Eq)
-pub(all) struct Request {
-  subject : Json
-  note : String
-  at : String
-}
-
-///|
 /// A flow of a project's trot-cli ledger, read where it lives: its steps are
 /// the route and each state on it.
 #derive(Eq, ToJson, @json.FromJson)
@@ -103,8 +87,9 @@ pub(all) struct Flow {
   title : String
   /// The target the ledger binds it to, `ios/iphone`, or "" for none.
   target : String
-  /// Why it can take no verdict now, and what to do, or "" when it can.
-  superseded : String
+  /// Where it stands with its owner: superseded, with what to do, while it
+  /// can take no verdict.
+  standing : Standing
   steps : Array[Step]
 }
 
@@ -118,7 +103,7 @@ pub(all) struct Step {
 }
 
 ///|
-/// Where a subject stands with its owner.
+/// Where a subject stands with its owner, as the service answers it.
 #derive(Eq, Debug)
 pub(all) enum Standing {
   /// Neither decided nor asked about.
@@ -132,6 +117,41 @@ pub(all) enum Standing {
   /// No verdict can be given about it, and requests about it are kept as
   /// history: why, and what to do (`evidence_required`).
   Superseded(String)
+}
+
+///|
+/// A standing as answers carry it: `{"state": "open" | "requested" |
+/// "approved" | "reopened" | "superseded"}`, with the request's `note`, the
+/// approval's `at`, or why it was reopened or superseded, `reason`.
+pub impl ToJson for Standing with fn to_json(self) {
+  match self {
+    Open => { "state": "open" }
+    Requested(note) => { "state": "requested", "note": note }
+    Approved(at) => { "state": "approved", "at": at }
+    Reopened(reason) => { "state": "reopened", "reason": reason }
+    Superseded(reason) => { "state": "superseded", "reason": reason }
+  }
+}
+
+///|
+pub impl @json.FromJson for Standing with fn from_json(json, path) {
+  let text = (o : Map[String, Json], key : String) => {
+    match o.get(key) {
+      Some(String(s)) => s
+      _ => raise @json.JsonDecodeError((path, "missing \{key}"))
+    }
+  }
+  guard json is Object(o) && o.get("state") is Some(String(state)) else {
+    raise @json.JsonDecodeError((path, "not a standing"))
+  }
+  match state {
+    "open" => Open
+    "requested" => Requested(text(o, "note"))
+    "approved" => Approved(text(o, "at"))
+    "reopened" => Reopened(text(o, "reason"))
+    "superseded" => Superseded(text(o, "reason"))
+    _ => raise @json.JsonDecodeError((path, "unknown standing \{state}"))
+  }
 }
 
 ///|
@@ -194,83 +214,6 @@ pub fn flow_subject(
     subject["target"] = Json::string(target)
   }
   Json::object(subject)
-}
-
-///|
-/// Where `subject` stands: its latest verified verdict decides, and an
-/// approval of an earlier version or flow is reopened, with its reason. `id`
-/// is the version shown, for a visual subject, else 0.
-pub fn standing(
-  subject : Json,
-  id : Int32,
-  verdicts : Array[Verdict],
-  requests : Array[Request],
-) -> Standing {
-  let missing = evidence_required(subject)
-  if missing != "" {
-    return Superseded(missing)
-  }
-  let latest = verdicts
-    .iter()
-    .filter(v => v.verified && v.subject == subject)
-    .last()
-  match latest {
-    Some(v) if v.decision == "approve" =>
-      // A flow's verdict names no version; a version's names the one it saw.
-      match v.covers {
-        Object(o) if o.get("version") is Some(Number(n, ..)) =>
-          if n.to_int() == id {
-            return Approved(v.at)
-          } else if !v.current {
-            return Reopened(v.reason)
-          }
-        _ => return if v.current { Approved(v.at) } else { Reopened(v.reason) }
-      }
-    _ => ()
-  }
-  let since = latest.map(v => v.at).unwrap_or("")
-  match
-    requests.iter().filter(r => r.subject == subject && r.at > since).last() {
-    Some(r) => Requested(r.note)
-    None => Open
-  }
-}
-
-///|
-/// Reads `verdicts`' answer: its verdicts and requests.
-pub fn verdicts_of(json : Json) -> (Array[Verdict], Array[Request]) raise {
-  guard json is Object(o) &&
-    o.get("verdicts") is Some(Array(rows)) &&
-    o.get("requests") is Some(Array(asked)) else {
-    fail("no verdicts")
-  }
-  let text = (o : Map[String, Json], key : String) => {
-    match o.get(key) {
-      Some(String(s)) => s
-      _ => ""
-    }
-  }
-  let verdicts = rows.filter_map(row => {
-    guard row is Object(r) else { return None }
-    Some({
-      subject: r.get("subject").unwrap_or(Json::null()),
-      decision: text(r, "decision"),
-      covers: r.get("covers").unwrap_or(Json::null()),
-      at: text(r, "at"),
-      verified: r.get("verified") is Some(True),
-      current: r.get("current") is Some(True),
-      reason: text(r, "reason"),
-    })
-  })
-  let requests = asked.filter_map(row => {
-    guard row is Object(r) else { return None }
-    Some({
-      subject: r.get("subject").unwrap_or(Json::null()),
-      note: text(r, "note"),
-      at: text(r, "at"),
-    })
-  })
-  (verdicts, requests)
 }
 
 ///|
