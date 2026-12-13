@@ -1,0 +1,40 @@
+{
+  "tree": "7cc7bb6bf5a93e3df957ca8abe868093a8f62dea+f2071a63ecc9d2f3",
+  "picker": "codex:01a26ea2-6d71-79f3-914e-87fa8664481d:default",
+  "author": "claude-code:5448ae0f-2f34-5333-9350-c9d4997ebbd3:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "live/live.mbt:264:6: replace !(session.target is Null) && !@review.satisfies(session.runtime, session.target) with false in Sessions::connect [m-6ebea453b95b8781]",
+        "why": "The routing tests reject unsuitable runtimes during discovery, so they may miss a provider that advertises the right runtime and returns a different one when opening the session.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "review/provenance.mbt:9:15: replace && with || in target_key [m-9758489fb2fb33f0]",
+        "why": "The fixtures use ordinary target names or omit the target, leaving a platform containing a slash or an empty device family untested.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "review/model.mbt:192:6: replace missing != \"\" with false in standing [m-8c3d09c21ceaa3ed]",
+        "why": "The service can still mark legacy requests superseded and the browser can still disable approval through eligibility, so the tests may miss the studio losing its superseded verdict note.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/studio.mbt:50:36: replace && with || in studio [m-ab6930f9a1328266]",
+        "why": "The default comparison uses adjacent revisions and the cross-host comparison is chosen explicitly, leaving room for the fallback to select another target's revision when the same subject has a gap.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/ingest.mbt:141:24: replace && with || in ingest [m-faa4d04db1d62672]",
+        "why": "The batch tests use distinct screen names, so they may miss accepting a repeated screen when a PNG and a JSON capture share its name.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 885
+}

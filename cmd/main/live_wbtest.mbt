@@ -48,6 +48,14 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       "environment": "compatibility",
       "osVersion": "26.2",
     }
+    // An iPad it reports but never opens a session on: each answers as the
+    // Mac.
+    let ipad : Json = {
+      "platform": "ios",
+      "deviceFamily": "ipad",
+      "environment": "device",
+      "osVersion": "26.2",
+    }
     ctx.get("/status", (_, res) => {
       res.send_json(
         value({
@@ -55,7 +63,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
           "message": "ready",
           "moonlight:provider": "stub",
           "moonlight:profiles": ["1.2"],
-          "moonlight:runtimes": [mac, compatible],
+          "moonlight:runtimes": [mac, compatible, ipad],
         }),
       )
     })
@@ -316,6 +324,16 @@ async test "a session for a target opens only on a device of that target, and ke
       message.contains("兼容模式（不是该平台的宿主）"),
       msg=message,
     )
+    // A provider that reports the iPad but opens the session on the Mac is
+    // not used: the answer names the runtime it gave.
+    let (lied, told) = live_call(url, "", "/live", body={
+      "target": { "platform": "ios", "deviceFamily": "ipad" },
+    })
+    guard told is Object(t) && t.get("error") is Some(String(gave)) else {
+      fail(told.stringify())
+    }
+    assert_eq((lied, t.get("reason")), (409, Some("target-unavailable")))
+    assert_true(gave.contains("iPad真机"), msg=gave)
     // The Mac serves the Mac, for the session's life: another target is
     // another session.
     let (opened, session) = live_call(url, "", "/live", body={
@@ -344,6 +362,6 @@ async test "a session for a target opens only on a device of that target, and ke
         _ => None
       }
     })
-    assert_eq(available, ["\"macos/mac\""])
+    assert_eq(available, ["\"macos/mac\"", "\"ios/ipad\""])
   })
 }

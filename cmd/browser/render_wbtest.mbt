@@ -90,6 +90,25 @@ test "comparison brings the previous revision back beside the current image" {
   assert_false(html(studio).contains("/image/old"))
   let pair = html({ ..studio, compare: true, })
   assert_true(pair.contains("/image/old") && pair.contains("/image/new"))
+  // Another host's rendering of the same revision number, listed first, is
+  // not the previous revision of this target's.
+  let mac = {
+    ..current,
+    id: 3,
+    digest: "mac",
+    revision: 1,
+    target: "",
+    observation: Json::null(),
+  }
+  let beside = html({
+    ..studio,
+    versions: [current, mac, ..gallery.versions[1:]],
+    compare: true,
+  })
+  assert_true(
+    beside.contains("<div class=\"paper\"><img src=\"/image/old\""),
+    msg=beside,
+  )
 }
 
 ///|

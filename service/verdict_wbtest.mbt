@@ -798,6 +798,11 @@ async test "a request about an image without provenance is kept as history, supe
 
 ///|
 async test "verify answers each of the protocol's verification fixtures" {
+  // The fixtures come from node_modules, which git ignores, so a mutant's
+  // copy of the module has none (`slimfit help mutants-scope`).
+  if @env.get_env_var("SLIMFIT_MUTANT") is Some(_) {
+    return
+  }
   let profile = @json.parse(
     @fs.read_text(
       "node_modules/moonlight-protocol/profile/moonlight.profile.json",
