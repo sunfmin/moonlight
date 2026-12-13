@@ -1,0 +1,10 @@
+{
+  "tree": "078ec27bcb12532c5858eef143380fb7e5a9efb3+d1fba762150c532c",
+  "lines": 173,
+  "serves": "moonlight#3",
+  "considered": "live/live.mbt's target hit test and record outcome, reused for scroll via controls_of, holds and recorded; cmd/browser/live.mbt's Tap path and field/number helpers, reused for the wheel",
+  "reviewer": "codex:01a26e34-a30a-7560-a936-a403d9e380ff:default",
+  "author": "claude-code:636b2a8b-baca-5ca0-8056-413ceb7390cd:opus",
+  "cut": "In cmd/browser/live.mbt, use the existing field and number helpers to read queued deltas, round each summed delta once, and reuse those integers for the payload and zero check. In live/live.mbt, have Sessions::act extract the inspection controls once and own the post-action inspection and recording append for every action, leaving the scroll branch to resolve the container, send the wheel command, and build its verdict; put the WebDriver element key directly in the origin JSON literal to delete the single-use constant and map construction.",
+  "answer": "Made all three cuts: the browser reads queued deltas with field/number and rounds each once; Sessions::act extracts controls once, owns the after-inspection and the recording append, and scroll answers only its verdict; the element key is inlined in the origin literal. Net growth fell by 10 lines; the rest is the scroll route, container resolution and wheel handling the issue asks for."
+}
