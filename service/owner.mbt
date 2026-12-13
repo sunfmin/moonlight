@@ -289,23 +289,42 @@ fn sign_in_statement(nonce : String) -> String {
 }
 
 ///|
-/// What the owner signs to sign in with `nonce`, one the server issued: its
-/// statement, the WebAuthn challenge and the enrolled credential.
-fn sign_in_challenge(store : @db.Store, nonce : String) -> @core.Answer raise {
-  let state = owner_state(store)
-  guard state is Object(s) &&
-    s.get("owner") is Some(Object(owner)) &&
-    owner.get("credential") is Some(credential) else {
+/// The enrolled owner's key that `assertion` names, or a refusal.
+fn owner_key(store : @db.Store, assertion : Assertion) -> Bytes raise {
+  reading(store, tx => {
+    match
+      tx.query("SELECT key FROM owners WHERE credential=?", [
+        Text(assertion.credential),
+      ]) {
+      [row] => row.blob(0)
+      _ => raise Declined("不是主人的通行密钥")
+    }
+  })
+}
+
+///|
+/// What the owner's passkey signs: `statement`, its WebAuthn challenge and
+/// the enrolled credential, with `fields` beside them.
+fn to_sign(
+  tx : @db.Tx,
+  statement : String,
+  fields : Map[String, Json],
+) -> @core.Answer raise {
+  guard owner(tx) is Object(who) && who.get("credential") is Some(credential) else {
     raise Declined("请先登记主人")
   }
-  let statement = sign_in_statement(nonce)
-  let answer : Json = {
-    "nonce": nonce,
-    "statement": statement,
-    "challenge": challenge(statement),
-    "credential": credential,
-  }
-  Receipt(body=answer.stringify())
+  fields["statement"] = Json::string(statement)
+  fields["challenge"] = Json::string(challenge(statement))
+  fields["credential"] = credential
+  Receipt(body=Json::object(fields).stringify())
+}
+
+///|
+/// What the owner signs to sign in with `nonce`, one the server issued.
+fn sign_in_challenge(store : @db.Store, nonce : String) -> @core.Answer raise {
+  reading(store, tx => {
+    to_sign(tx, sign_in_statement(nonce), { "nonce": Json::string(nonce) })
+  })
 }
 
 ///|
@@ -317,21 +336,7 @@ async fn sign_in(
   nonce : String,
   json : Json,
 ) -> @core.Answer {
-  let signed = try {
-    let assertion = Assertion::from_json(json)
-    let keys = store.read(tx => {
-      tx
-      .query("SELECT key FROM owners WHERE credential=?", [
-        Text(assertion.credential),
-      ])
-      .map(row => row.blob(0))
-    })
-    keys is [key] && assertion.verifies(key, sign_in_statement(nonce))
-  } catch {
-    @db.Failed(why) => raise @db.Failed(why)
-    _ => false
-  }
-  guard signed else { raise Declined("不是主人的通行密钥") }
-  let answer : Json = { "signed_in": true }
-  Receipt(body=answer.stringify())
+  let assertion = Assertion::from_json(json)
+  assertion.check(owner_key(store, assertion), sign_in_statement(nonce))
+  receipt(true)
 }

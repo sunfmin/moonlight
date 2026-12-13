@@ -65,13 +65,8 @@ async fn answer(
     Bind(project~, checkout~) => bind(store, db, project, checkout)
     Annotation(id~, png~) => annotation(store, id, png)
     Verdicts => verdicts(store)
-    RequestReview(version~, project~, flow~, note~) => {
-      let subject : Json = match version {
-        Some(id) => { "version": id, "note": note }
-        None => { "project": project, "flow": flow, "note": note }
-      }
-      request_review(store, subject)
-    }
+    RequestReview(version~, project~, flow~, note~) =>
+      request_review(store, version, project, flow, note)
     Review(edit~) => review(store, db, body(edit))
     Flows => Receipt(body=flows(store).stringify())
     Owner => Receipt(body=owner_state(store).stringify())

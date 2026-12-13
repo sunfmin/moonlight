@@ -257,27 +257,9 @@ async fn judged(db : String) -> @core.Answer {
 }
 
 ///|
-/// `request`, its subject as `moonlight request` names it.
-async fn requested(db : String, json : Json) -> @core.Answer {
-  let field = (key : String) => {
-    match json {
-      Object(o) if o.get(key) is Some(String(value)) => value
-      _ => ""
-    }
-  }
-  let version = match json {
-    Object(o) if o.get("version") is Some(Number(n, ..)) => Some(n.to_int())
-    _ => None
-  }
-  handle(
-    RequestReview(
-      version~,
-      project=field("project"),
-      flow=field("flow"),
-      note=field("note"),
-    ),
-    db~,
-  )
+/// `moonlight request --version <id>`.
+fn version_request(id : Int32) -> @core.Request {
+  RequestReview(version=Some(id), project="", flow="", note="")
 }
 
 ///|
@@ -520,8 +502,13 @@ async test "a flow bound to its target and replayed on its device takes a reques
     let owner = Passkey::new(dir, "owner")
     ignore(enrolled(db, owner.enrollment(db)))
     let root = ledger(dir, db)
-    let flow : Json = { "project": "Sky", "flow": "save", "note": "ready" }
-    assert_eq(text(requested(db, flow)), "{\"changed\":true}")
+    let flow : @core.Request = RequestReview(
+      version=None,
+      project="Sky",
+      flow="save",
+      note="ready",
+    )
+    assert_eq(text(handle(flow, db~)), "{\"changed\":true}")
     assert_eq(asked(db), [("ready", "")])
     let approve : Json = {
       "decision": "approve",
@@ -555,8 +542,13 @@ async test "a flow bound to its target and replayed on its device takes a reques
 async test "a flow not bound to a target, or not last replayed on its target's device, is superseded and refused" {
   with_dir((dir, db) => {
     let root = ledger(dir, db)
-    let flow : Json = { "project": "Sky", "flow": "save" }
-    assert_eq(text(requested(db, flow)), "{\"changed\":true}")
+    let flow : @core.Request = RequestReview(
+      version=None,
+      project="Sky",
+      flow="save",
+      note="",
+    )
+    assert_eq(text(handle(flow, db~)), "{\"changed\":true}")
     // A request kept before flows had targets, as TodoTide's were.
     let store = @db.open(db, migrations=@core.migrations)
     store.write(dry_run=false, tx => {
@@ -567,7 +559,7 @@ async test "a flow not bound to a target, or not last replayed on its target's d
     |> ignore
     store.close()
     let refused = (remedy : String) => {
-      let answer = text(requested(db, flow))
+      let answer = text(handle(flow, db~))
       assert_true(answer.contains(remedy), msg=answer)
       guard asked(db) is [("", now), ("legacy", legacy)] else {
         fail("requests changed")
@@ -685,11 +677,21 @@ async test "an agent's proposal is kept as a request and records no verdict" {
   with_dir((dir, db) => {
     ignore(shot(db, dir, png(b'\x00')))
     assert_eq(
-      text(requested(db, { "version": 1, "note": "ready for review" })),
+      text(
+        handle(
+          RequestReview(
+            version=Some(1),
+            project="",
+            flow="",
+            note="ready for review",
+          ),
+          db~,
+        ),
+      ),
       "{\"changed\":true}",
     )
     assert_true(
-      text(requested(db, { "version": 9 })).contains("没有这个版本"),
+      text(handle(version_request(9), db~)).contains("没有这个版本"),
     )
     guard judged(db) is Receipt(body~) && @json.parse(body) is Object(o) else {
       fail("no verdicts")
@@ -953,8 +955,8 @@ async test "only a capture on the target's own device stands for it, whatever it
         ),
       )
       assert_true(
-        text(requested(db, { "version": id })).contains("只作历史") ||
-        text(requested(db, { "version": id })).contains("不能用于认可"),
+        text(handle(version_request(id), db~)).contains("只作历史") ||
+        text(handle(version_request(id), db~)).contains("不能用于认可"),
       )
     }
     // The iPhone's own capture of the same pixels is a version of its own,
@@ -1012,7 +1014,7 @@ async test "a request about an image without provenance is kept as history, supe
     })
     |> ignore
     store.close()
-    assert_true(text(requested(db, { "version": 1 })).contains("只作历史"))
+    assert_true(text(handle(version_request(1), db~)).contains("只作历史"))
     guard judged(db) is Receipt(body~) &&
       @json.parse(body) is Object(o) &&
       o.get("requests") is Some(Array([Object(asked)])) else {
@@ -1104,6 +1106,6 @@ async test "an iOS app on a Mac stands for the iPhone only where its target acce
       "compatibility",
     )
     // It can be asked about, as the owner chose for this target.
-    assert_false(text(requested(db, { "version": 1 })).contains("只作历史"))
+    assert_false(text(handle(version_request(1), db~)).contains("只作历史"))
   })
 }

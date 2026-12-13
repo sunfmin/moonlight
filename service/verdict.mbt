@@ -222,23 +222,24 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
 }
 
 ///|
-/// The subject a browser or agent names: `{"version": id}` or
-/// `{"project": …, "flow": …}`, the flow on the target its ledger binds it
-/// to, with what it is now. One that can take no verdict now is refused,
-/// with what to do.
-async fn named(store : @db.Store, json : Json) -> (Subject, Current) {
-  let subject = match json {
-    Object(o) if o.get("version") is Some(Number(n, ..)) =>
-      reading(store, tx => of_version(tx, n.to_int()))
-    Object(o) if o.get("project") is Some(String(project)) &&
-      o.get("flow") is Some(String(flow)) => {
+/// The subject a browser or agent names: a version by its ID, else a
+/// project's flow, on the target its ledger binds it to, with what it is
+/// now. One that can take no verdict now is refused, with what to do.
+async fn named(
+  store : @db.Store,
+  version : Int32?,
+  project : String,
+  flow : String,
+) -> (Subject, Current) {
+  let subject = match version {
+    Some(id) => reading(store, tx => of_version(tx, id))
+    None => {
       let (_, target, _) = flow_now(
         reading(store, tx => root_of(tx, project)),
         flow,
       )
       Flow(project~, flow~, target~)
     }
-    _ => raise Declined("认可对象无效")
   }
   (subject, now(store, subject))
 }
@@ -252,11 +253,18 @@ async fn propose(store : @db.Store, json : Json) -> @core.Answer {
     o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
     raise Declined("认可决定无效")
   }
-  let (subject, current) = named(store, json)
-  reading(store, tx => {
-    guard owner(tx) is Object(who) && who.get("credential") is Some(credential) else {
-      raise Declined("请先登记主人")
+  let text = (key : String) => {
+    match o.get(key) {
+      Some(String(value)) => value
+      _ => ""
     }
+  }
+  let version = match o.get("version") {
+    Some(Number(n, ..)) => Some(n.to_int())
+    _ => None
+  }
+  let (subject, current) = named(store, version, text("project"), text("flow"))
+  reading(store, tx => {
     let statement : Json = {
       "moonlight": "verdict/1",
       "decision": decision,
@@ -265,13 +273,7 @@ async fn propose(store : @db.Store, json : Json) -> @core.Answer {
       "source": current.source,
       "previous": previous(tx, subject),
     }
-    let text = statement.stringify()
-    let answer : Json = {
-      "statement": text,
-      "challenge": challenge(text),
-      "credential": credential,
-    }
-    Receipt(body=answer.stringify())
+    to_sign(tx, statement.stringify(), {})
   })
 }
 
@@ -294,16 +296,7 @@ async fn decide(store : @db.Store, json : Json) -> @core.Answer {
     raise Declined("认可内容无效")
   }
   let subject = Subject::parse(subject)
-  let key = reading(store, tx => {
-    match
-      tx.query("SELECT key FROM owners WHERE credential=?", [
-        Text(assertion.credential),
-      ]) {
-      [row] => row.blob(0)
-      _ => raise Declined("不是主人的通行密钥")
-    }
-  })
-  assertion.check(key, text)
+  assertion.check(owner_key(store, assertion), text)
   let current = now(store, subject)
   writing(store, tx => {
     let stale = reason(tx, covers, current.covers)
@@ -335,12 +328,14 @@ async fn decide(store : @db.Store, json : Json) -> @core.Answer {
 
 ///|
 /// Keeps an agent's proposal or call for review as a request: never a verdict.
-async fn request_review(store : @db.Store, json : Json) -> @core.Answer {
-  let note = match json {
-    Object(o) if o.get("note") is Some(String(note)) => note
-    _ => ""
-  }
-  let (subject, _) = named(store, json)
+async fn request_review(
+  store : @db.Store,
+  version : Int32?,
+  project : String,
+  flow : String,
+  note : String,
+) -> @core.Answer {
+  let (subject, _) = named(store, version, project, flow)
   writing(store, tx => {
     let id = tx.query(
       "INSERT INTO requests(subject,note) VALUES(?,?) RETURNING id",

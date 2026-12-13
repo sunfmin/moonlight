@@ -19,14 +19,12 @@ async fn render(
     Refused(faults~, ..) if faults
       .iter()
       .any(f => f.code is (BadStore | StoreNewer)) => res.send_void(status=500)
-    Refused(..) =>
-      res.send_json(ToJson::to_json(answer), status=declined, headers={
-        "Cache-Control": "no-store",
-      })
     _ =>
-      res.send_json(ToJson::to_json(answer), headers={
-        "Cache-Control": "no-store",
-      })
+      res.send_json(
+        ToJson::to_json(answer),
+        status=if answer is Refused(..) { declined } else { 200 },
+        headers={ "Cache-Control": "no-store" },
+      )
   }
 }
 
