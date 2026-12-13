@@ -1,0 +1,7 @@
+{
+  "tree": "67ec415b7d6ccf4519599b1d1d264f7c41d37885+d1fba762150c532c",
+  "picker": "codex:01a26e76-e9b7-7822-a496-fa364083f8d0:default",
+  "author": "claude-code:49b015de-cdfd-5634-8cdd-28c1309b849a:opus",
+  "none": "The true and || replacements leave repo unbound on paths into the update, and the false replacement suppresses the root write the new test asserts.",
+  "added_lines": 14
+}
