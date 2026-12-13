@@ -1,0 +1,21 @@
+{
+  "tip": "67ec415b7d6ccf4519599b1d1d264f7c41d37885",
+  "from": "7bcfe9d490a82d14b4d67bf18693ee3d53cc8fef",
+  "pool": 3,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/sources.mbt:78:17: replace && with || in remember [m-fe210a4f402e0850]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "service/sources.mbt:78:8: replace explicit && evidence is Found(repo) with false in remember [m-c83808a924d46939]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "service/sources.mbt:78:8: replace explicit && evidence is Found(repo) with true in remember [m-350d249f83e7d51c]",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
