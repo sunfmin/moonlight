@@ -14,7 +14,7 @@ The opt-in travels with the target, unchanged, wherever a target goes: a live se
 
 Each version names its runtime's environment beside it, with its limitations. Compatibility evidence is never shown as device.
 
-`/live/targets` lists targets device only; `?accept=compatibility` lists a target no device serves as available where a compatibility runtime serves it, with that runtime, and its row's `target` carries the opt-in that opens the session. The 现场 page asks with the opt-in, no longer offering device-only targets alone, by the same decision of 2026-12-13: such a target is offered with its host named 兼容模式（不是真机）.
+`/live/targets` lists targets device only; `?accept=compatibility` lists a target no device serves as available where a compatibility runtime serves it, with that runtime, and its row's `target` carries the opt-in that opens the session. The 现场 page asks with the opt-in, by the same decision of 2026-12-13, and offers such a target with its host named 兼容模式（不是真机）.
 
 ## Consequences
 

@@ -189,3 +189,9 @@ name = "compatibility-never-device"
 says = "Compatibility evidence is never shown as device."
 source = "docs/adr/0008-compatibility-opt-in.md:15"
 check = ["test an iOS app on a Mac stands for the iPhone only where its target accepts compatibility"]
+
+[[promise]]
+name = "targets-device-only-unless-opted-in"
+says = "`/live/targets` lists targets device only; `?accept=compatibility` lists a target no device serves as available where a compatibility runtime serves it, with that runtime, and its row's `target` carries the opt-in that opens the session."
+source = "docs/adr/0008-compatibility-opt-in.md:17"
+check = ["test the targets list a target available in compatibility mode only when asked for the opt-in"]
