@@ -70,4 +70,10 @@ pub let migrations : Array[String] = [
     #|  note TEXT NOT NULL DEFAULT '',
     #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
   ),
+  // A version's target and whether its observation stands for it (ADR
+  // 0007): every version kept before has unknown provenance.
+  (
+    #|ALTER TABLE versions ADD COLUMN target TEXT NOT NULL DEFAULT '';
+    #|ALTER TABLE versions ADD COLUMN eligibility TEXT NOT NULL DEFAULT 'unknown-provenance';
+  ),
 ]

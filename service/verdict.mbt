@@ -1,6 +1,7 @@
 ///|
 /// What a verdict or a request is about. A visual subject is a screen in one
-/// scenario and variant; a flow subject is a flow of the project's trot-cli
+/// scenario and variant on one target, `ios/iphone`, or "" for none, which
+/// no verdict covers (ADR 0007); a flow subject is a flow of the project's trot-cli
 /// ledger, which Moonlight reads and never copies (ADR 0003).
 priv enum Subject {
   Visual(
@@ -8,6 +9,7 @@ priv enum Subject {
     screen~ : String,
     scenario~ : String,
     variant~ : String,
+    target~ : String,
   )
   Flow(project~ : String, flow~ : String)
 }
@@ -16,8 +18,8 @@ priv enum Subject {
 /// The subject as the store keeps and a statement signs it.
 impl ToJson for Subject with fn to_json(self) {
   match self {
-    Visual(project~, screen~, scenario~, variant~) =>
-      @review.visual_subject(project~, screen~, scenario~, variant~)
+    Visual(project~, screen~, scenario~, variant~, target~) =>
+      @review.visual_subject(project~, screen~, scenario~, variant~, target~)
     Flow(project~, flow~) => @review.flow_subject(project~, flow~)
   }
 }
@@ -40,6 +42,11 @@ fn Subject::parse(json : Json) -> Subject raise Declined {
         screen=text("screen"),
         scenario=text("scenario"),
         variant=text("variant"),
+        target=match o.get("target") {
+          None => ""
+          Some(String(key)) if key != "" => key
+          _ => raise Declined("认可对象无效")
+        },
       )
     Some(String("flow")) => Flow(project~, flow=text("flow"))
     _ => raise Declined("认可对象无效")
@@ -60,38 +67,60 @@ priv struct Current {
 }
 
 ///|
-/// The subject of a version: its screen, scenario and variant.
+/// The subject of a version: its screen, scenario, variant and target. A
+/// version that cannot stand for its target, or names none, is history only:
+/// nothing is asked or decided by it (ADR 0007).
 fn of_version(tx : @db.Tx, version : Int32) -> Subject raise {
   guard tx.query(
-      "SELECT project,screen,scenario,variant FROM history WHERE id=?",
+      "SELECT project,screen,scenario,variant,target,eligibility FROM history WHERE id=?",
       [Int(version)],
     )
     is [row] else {
     raise Declined("没有这个版本")
   }
-  Visual(
+  let subject = Visual(
     project=row.text(0),
     screen=row.text(1),
     scenario=row.text(2),
     variant=row.text(3),
+    target=row.text(4),
   )
+  let missing = @review.evidence_required(ToJson::to_json(subject))
+  guard missing == "" else { raise Declined(missing) }
+  guard row.text(5) == "" else {
+    raise Declined(
+      "这张图不能用于认可：\{@review.eligibility_label(row.text(5))}。只作历史；请在\{@review.target_label(row.text(4))}的真机宿主上重新截取",
+    )
+  }
+  subject
 }
 
 ///|
-/// The latest version of a visual subject: a verdict covers it by its ID.
+/// The current version of a visual subject, the latest that stands for its
+/// target: a verdict covers it by its ID, with the runtime that rendered
+/// it. A version of another host, of unknown provenance or mislabeled never
+/// becomes current, whatever its pixels (ADR 0007).
 fn latest(tx : @db.Tx, subject : Subject) -> Current raise {
-  guard subject is Visual(project~, screen~, scenario~, variant~) else {
+  guard subject is Visual(project~, screen~, scenario~, variant~, target~) else {
     raise Declined("认可对象无效")
   }
+  let missing = @review.evidence_required(ToJson::to_json(subject))
+  guard missing == "" else { raise Declined(missing) }
   guard tx.query(
-      "SELECT id,digest,source FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? ORDER BY id DESC LIMIT 1",
-      [Text(project), Text(screen), Text(scenario), Text(variant)],
+      "SELECT id,digest,source,provenance FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? AND eligibility='' ORDER BY id DESC LIMIT 1",
+      [Text(project), Text(screen), Text(scenario), Text(variant), Text(target)],
     )
     is [row] else {
-    raise Declined("没有这个版本")
+    raise Declined(
+      "没有在\{@review.target_label(target)}真机宿主上截取的版本，不能认可",
+    )
   }
   {
-    covers: { "version": row.int(0), "digest": row.text(1) },
+    covers: {
+      "version": row.int(0),
+      "digest": row.text(1),
+      "runtime": runtime_of(row.text(3)),
+    },
     source: row.text(2),
   }
 }
@@ -312,6 +341,11 @@ pub async fn verdicts(db : String) -> @core.Answer {
             },
             "note": r.text(2),
             "at": r.text(3),
+            "superseded": @review.evidence_required(
+              @json.parse(r.text(1)) catch {
+                _ => Json::null()
+              },
+            ),
           }
           json
         })

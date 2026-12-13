@@ -89,9 +89,12 @@ fn verdict_tool(
   subject : Json,
   id : Int32,
   send : @cmd.Emit[Msg],
+  eligible~ : Bool = true,
 ) -> @h.Html {
   let standing = @review.standing(subject, id, s.verdicts, s.requests)
   let approved = standing is Approved(_)
+  // A version that cannot stand for its target is history: nothing to sign.
+  let closed = !eligible || standing is Superseded(_)
   tool(
     "approve" + active(approved),
     if approved {
@@ -103,7 +106,7 @@ fn verdict_tool(
     send(
       Decide(target(subject, id), if approved { "reopen" } else { "approve" }),
     ),
-    disabled=s.signing,
+    disabled=s.signing || (closed && !approved),
   )
 }
 
@@ -131,6 +134,7 @@ fn verdict_note(
         (if note == "" { "" } else { "：" + note }) +
         "。只有主人能认可。",
       )
+    Superseded(why) => ("superseded", why)
     Open if legacy =>
       ("legacy", "旧版认可记录，没有主人签名，不算认可。")
     Open => ("open", "尚未认可")

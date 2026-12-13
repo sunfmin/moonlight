@@ -15,6 +15,8 @@ moon fmt --check
 # A warning is an error: a table's missing variant fails here.
 moon check --deny-warn --target native
 moon check --deny-warn --target js cmd/browser
+# The protocol's fixtures, which the tests read, before them.
+npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
 # The pure packages' contracts, alone, before the tests.
 moon prove
 # The tests, the real binary's among them, run by slimfit in place of
@@ -26,7 +28,6 @@ ruby tests/release.rb
 # (packaging/release.sh). First, as it renews a stale version stamp: the
 # build after it then reuses cmd/main's, one release build per gate.
 packaging/release.sh dry _build/packaged
-npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
 # The headless Chromium playwright-core pins, under ~/Library/Caches/ms-playwright:
 # downloaded once on a host that lacks it, never a browser of the system's.
 node node_modules/playwright-core/cli.js install --no-progress chromium-headless-shell

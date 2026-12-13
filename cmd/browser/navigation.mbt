@@ -102,7 +102,7 @@ fn navigate(
     kind=AfterRender,
   )
   (
-    { ..next, draft: None, zoom: false, compare: false, },
+    { ..next, draft: None, zoom: false, compare: false, against: 0, },
     if m is Navigate(_) {
       @cmd.batch([scroll, fetch_library(send)])
     } else {

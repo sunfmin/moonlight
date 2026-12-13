@@ -1,0 +1,217 @@
+///|
+/// A target of the profile, `{"platform", "deviceFamily"}`, as one key:
+/// `ios/iphone`, or "" for none or a malformed one.
+pub fn target_key(target : Json) -> String {
+  match target {
+    Object(t) if t.get("platform") is Some(String(p)) &&
+      t.get("deviceFamily") is Some(String(f)) &&
+      p != "" &&
+      f != "" &&
+      !p.contains("/") => "\{p}/\{f}"
+    _ => ""
+  }
+}
+
+///|
+/// The profile's Target a key names, or `null` for "".
+pub fn target_of_key(key : String) -> Json {
+  match key.split("/").collect() {
+    [p, f] if p != "" && f != "" =>
+      { "platform": p.to_owned(), "deviceFamily": f.to_owned() }
+    _ => Json::null()
+  }
+}
+
+///|
+fn field(o : Map[String, Json], key : String) -> Json {
+  o.get(key).unwrap_or(Json::null())
+}
+
+///|
+/// Equal in every field the profile defines for the type, in any key order.
+fn same(a : Json, b : Json, fields : Array[String]) -> Bool {
+  guard a is Object(x) && b is Object(y) else { return false }
+  fields.iter().all(f => field(x, f) == field(y, f))
+}
+
+///|
+let target_fields : Array[String] = ["platform", "deviceFamily"]
+
+///|
+let runtime_fields : Array[String] = [
+  "platform", "deviceFamily", "environment", "osVersion",
+]
+
+///|
+/// The profile's `satisfies`: a runtime of the target's platform and device
+/// family, running on device. No simulator, virtual machine, compatibility
+/// mode or other family's host stands in.
+pub fn satisfies(runtime : Json, target : Json) -> Bool {
+  guard runtime is Object(r) && target is Object(t) else { return false }
+  field(r, "platform") == field(t, "platform") &&
+  field(r, "deviceFamily") == field(t, "deviceFamily") &&
+  field(r, "environment") == Json::string("device") &&
+  target_key(target) != ""
+}
+
+///|
+fn number(o : Map[String, Json], key : String) -> Double? {
+  match o.get(key) {
+    Some(Number(n, ..)) => Some(n)
+    _ => None
+  }
+}
+
+///|
+/// The profile's `verify`: "" when `capture` (a Capture: its `state`,
+/// `pixelWidth` and `pixelHeight`) satisfies `target`, else the profile's
+/// Reason, checked in the profile's order. `latest` is the latest state
+/// known of the capture's session, when there is one.
+pub fn verify(target : Json, capture : Json, latest? : Json) -> String {
+  let state = match capture {
+    Object(c) => field(c, "state")
+    _ => Json::null()
+  }
+  guard state is Object(s) && s.get("observation") is Some(Object(o)) else {
+    return "unknown-provenance"
+  }
+  let runtime = field(o, "runtime")
+  if !same(field(o, "target"), target, target_fields) ||
+    !satisfies(runtime, target) {
+    return "target-mismatch"
+  }
+  guard capture is Object(c) &&
+    number(c, "pixelWidth") is Some(pw) &&
+    number(c, "pixelHeight") is Some(ph) &&
+    number(o, "scale") is Some(scale) &&
+    field(o, "bounds") is Object(bounds) &&
+    number(bounds, "width") is Some(w) &&
+    number(bounds, "height") is Some(h) &&
+    (pw - w * scale).abs() < 1.0 &&
+    (ph - h * scale).abs() < 1.0 else {
+    return "inconsistent-observation"
+  }
+  if latest is Some(Object(l)) {
+    let seen = field(l, "observation")
+    guard field(l, "provider") == field(s, "provider") &&
+      field(l, "session") == field(s, "session") &&
+      seen is Object(lo) &&
+      same(field(lo, "target"), field(o, "target"), target_fields) &&
+      same(field(lo, "runtime"), runtime, runtime_fields) else {
+      return "inconsistent-observation"
+    }
+    match (number(s, "frame"), number(l, "frame")) {
+      (Some(frame), Some(newest)) if frame < newest =>
+        return "stale-observation"
+      _ => ()
+    }
+  }
+  ""
+}
+
+///|
+/// Why a version cannot stand for its target, in words, or "" when it can.
+pub fn eligibility_label(reason : String) -> String {
+  match reason {
+    "" => ""
+    "unknown-provenance" =>
+      "没有平台来源（旧图或旧版提供方），只作历史"
+    "target-mismatch" => "渲染它的宿主不是目标平台的真机"
+    "inconsistent-observation" => "画面与提供方的观测不符"
+    "stale-observation" => "画面早于会话的最新状态"
+    "digest-mismatch" => "图片与提供方给出的摘要不符"
+    other => other
+  }
+}
+
+///|
+/// A platform or device family as its vendor writes it.
+fn vendor(name : String) -> String {
+  match name {
+    "ios" => "iOS"
+    "ipados" => "iPadOS"
+    "macos" => "macOS"
+    "android" => "Android"
+    "iphone" => "iPhone"
+    "ipad" => "iPad"
+    "mac" => "Mac"
+    "phone" => "手机"
+    other => other
+  }
+}
+
+///|
+/// A target key in words: `iOS · iPhone`, or "未指定平台".
+pub fn target_label(key : String) -> String {
+  match key.split("/").collect() {
+    [p, f] => "\{vendor(p.to_owned())} · \{vendor(f.to_owned())}"
+    _ => "未指定平台"
+  }
+}
+
+///|
+/// The runtime and rendering facts of an observation, in words: the host,
+/// how it runs the scene, scale, text category and limitations. "" without
+/// one.
+pub fn host_label(observation : Json) -> String {
+  guard observation is Object(o) && field(o, "runtime") is Object(r) else {
+    return ""
+  }
+  let text = (m : Map[String, Json], key : String) => {
+    match m.get(key) {
+      Some(String(s)) => s
+      _ => ""
+    }
+  }
+  let environment = match text(r, "environment") {
+    "device" => "真机"
+    "compatibility" => "兼容模式（不是该平台的宿主）"
+    "simulator" => "模拟器"
+    "virtual-machine" => "虚拟机"
+    other => other
+  }
+  let parts = [
+    "\{vendor(text(r, "platform"))} \{text(r, "osVersion")}".trim().to_owned(),
+    "\{vendor(text(r, "deviceFamily"))} \{environment}",
+  ]
+  if number(o, "scale") is Some(scale) {
+    let whole = scale == scale.floor()
+    parts.push(
+      (if whole { scale.to_int().to_string() } else { scale.to_string() }) +
+      "×",
+    )
+  }
+  let category = text(o, "textCategory")
+  if category != "" {
+    parts.push("文字 \{category}")
+  }
+  match o.get("limitations") {
+    Some(Array(ls)) if !ls.is_empty() =>
+      parts.push(
+        "近似：" +
+        ls
+        .map(l => {
+          match l {
+            String(s) => s
+            _ => ""
+          }
+        })
+        .join("、"),
+      )
+    _ => ()
+  }
+  parts.join(" · ")
+}
+
+///|
+/// Why no verdict can be asked or given about `subject`, or "" when one can:
+/// a visual subject needs a target, since only a version observed on that
+/// target's own host stands for it (ADR 0007). A flow needs none.
+pub fn evidence_required(subject : Json) -> String {
+  match subject {
+    Object(o) if o.get("kind") == Some(Json::string("visual")) &&
+      o.get("target") is None =>
+      "这张图没有平台来源，只作历史：请在目标平台的宿主上重新截取后再请求认可"
+    _ => ""
+  }
+}

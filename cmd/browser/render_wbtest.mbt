@@ -14,6 +14,9 @@ let current : @review.Version = {
   scenario: "",
   variant: "",
   source: "",
+  target: "",
+  eligibility: "unknown-provenance",
+  observation: Json::null(),
   annotations: [],
 }
 
@@ -28,6 +31,7 @@ let gallery : Model = {
   focus: None,
   theme: 0,
   compare: false,
+  against: 0,
   zoom: false,
   error: "",
   draft: None,

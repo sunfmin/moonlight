@@ -33,7 +33,23 @@ fn studio(
   let v = rows[i]
   let n = rows.length()
   let history = s.versions.filter(p => p.subject() == v.subject())
-  let previous = history.search_by(p => p.revision == v.revision - 1)
+  // What can stand beside it: its other revisions, and the same screen,
+  // scenario and variant from another host or of unknown provenance, each
+  // labelled with where it was rendered (ADR 0007).
+  let others = s.versions.filter(p => {
+    p.id != v.id &&
+    p.project == v.project &&
+    p.screen == v.screen &&
+    p.scenario == v.scenario &&
+    p.variant == v.variant
+  })
+  let previous = match others.search_by(p => p.id == s.against) {
+    Some(_) as chosen => chosen
+    None =>
+      others.search_by(p => {
+        p.subject() == v.subject() && p.revision == v.revision - 1
+      })
+  }
   let pair = s.compare && previous is Some(_)
   @h.div(class="studio", [
     @h.div(class="bar", [
@@ -69,7 +85,7 @@ fn studio(
       @h.div(class="tools", [
         tool(
           "compare" + active(pair),
-          "对照上一版",
+          "对照",
           "M3 5H21V19H3Z M12 2V22",
           send(Compare),
           disabled=previous is None,
@@ -81,7 +97,7 @@ fn studio(
           send(Zoom),
         ),
         favourite(v, send),
-        verdict_tool(s, v.subject(), v.id, send),
+        verdict_tool(s, v.subject(), v.id, send, eligible=v.eligibility == ""),
       ]),
     ]),
     @h.div(class="desk", [
@@ -101,7 +117,7 @@ fn studio(
           (if s.zoom { " zoomed" } else { "" }),
         [
           if s.compare && previous is Some(index) {
-            plate(history[index], None, send, false)
+            plate(others[index], None, send, false)
           } else {
             @h.fragment([])
           },
@@ -117,6 +133,7 @@ fn studio(
           @h.small(class="variant", scope(v))
         },
         @h.time(stamp(v.submitted)),
+        provenance(v),
         verdict_note(s, v.subject(), v.id, scope(v), legacy=v.approved),
         if history.length() == 1 {
           @h.p("第一个版本")
@@ -132,8 +149,72 @@ fn studio(
             }),
           )
         },
+        if others.is_empty() {
+          @h.fragment([])
+        } else {
+          @h.div(
+            class="against",
+            attrs=@h.Attrs::build().aria_label("对照"),
+            [
+              @h.small("对照"),
+              ..others.map(p => {
+                @h.button(
+                  class=active(
+                    pair && previous.map(i => others[i].id) == Some(p.id),
+                  ),
+                  title=host(p),
+                  on_click=send(Against(p.id)),
+                  "v\{p.revision} · \{origin(p)}",
+                )
+              }),
+            ],
+          )
+        },
         panel(s, v, send),
       ]),
     ]),
   ])
+}
+
+///|
+/// Where a version was rendered, briefly: its target, or that it has none.
+fn origin(v : @review.Version) -> String {
+  if v.target == "" {
+    "旧图"
+  } else {
+    @review.target_label(v.target) +
+    (if v.eligibility == "" { "" } else { " · 不可认可" })
+  }
+}
+
+///|
+/// Where a version was rendered, in full: target, the runtime the provider
+/// observed, scale, text category and limitations.
+fn host(v : @review.Version) -> String {
+  let observed = @review.host_label(v.observation)
+  [
+    "目标 " + @review.target_label(v.target),
+    if observed == "" {
+      "实际宿主未知"
+    } else {
+      "实际宿主 " + observed
+    },
+  ].join("　")
+}
+
+///|
+/// A version's provenance, and whether it can stand for its target: one
+/// that cannot is labelled so, and kept as history (ADR 0007).
+fn provenance(v : @review.Version) -> @h.Html {
+  @h.div(
+    class="provenance" + (if v.eligibility == "" { "" } else { " ineligible" }),
+    [
+      @h.small(host(v)),
+      if v.eligibility == "" {
+        @h.fragment([])
+      } else {
+        @h.p("不可用于认可：" + @review.eligibility_label(v.eligibility))
+      },
+    ],
+  )
 }

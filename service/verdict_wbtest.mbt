@@ -141,21 +141,82 @@ fn png(red : Byte) -> Bytes {
 }
 
 ///|
-/// Ingests `bytes` as `screen` of Sky, in `variant`.
+/// A capture of the profile, as a provider's Capture answers it: `bytes`
+/// drawn at a 1×1 point scene, on the runtime `host` names
+/// (`platform/deviceFamily/environment`), for the session's `target` ("" for
+/// none), with the digest the provider gives, the PNG's own by default.
+fn profile_capture(
+  bytes : Bytes,
+  variant~ : String = "",
+  target~ : String = "ios/iphone",
+  host~ : String = "ios/iphone/device",
+  digest? : String,
+) -> Json {
+  let runtime = match host.split("/").collect() {
+    [p, f, e] =>
+      {
+        "platform": p.to_owned(),
+        "deviceFamily": f.to_owned(),
+        "environment": e.to_owned(),
+        "osVersion": "26.2",
+      }
+    _ => panic()
+  }
+  let observation : Map[String, Json] = {
+    "runtime": runtime,
+    "textCategory": "large",
+    "bounds": { "x": 0, "y": 0, "width": 1, "height": 1 },
+    "scale": 1,
+    "limitations": [],
+  }
+  if target != "" {
+    observation["target"] = @review.target_of_key(target)
+  }
+  {
+    "state": {
+      "provider": "tide-xcode",
+      "session": "s1",
+      "scenario": "moonlight.conformance",
+      "variant": variant,
+      "generation": 1,
+      "revision": 1,
+      "frame": 1,
+      "observation": Json::object(observation),
+    },
+    "image": @base64.encode(bytes),
+    "digest": digest.unwrap_or("sha256:" + hex(@crypto.sha256(bytes))),
+    "pixelWidth": 1,
+    "pixelHeight": 1,
+  }
+}
+
+///|
+/// Ingests `bytes` as `Home` of Sky, in `variant`: as a capture of the
+/// profile on an iPhone by default, or as `capture`, or with `png` a PNG
+/// alone, of unknown provenance.
 async fn shot(
   db : String,
   dir : String,
   bytes : Bytes,
   variant~ : String = "",
+  capture? : Json,
+  png~ : Bool = false,
 ) -> Json {
-  @fs.write_binary(dir + "/shot.png", bytes)
+  let file = if png {
+    @fs.write_binary(dir + "/shot.png", bytes)
+    dir + "/shot.png"
+  } else {
+    let json = capture.unwrap_or(profile_capture(bytes, variant~))
+    @fs.write_text(dir + "/shot.json", json.stringify())
+    dir + "/shot.json"
+  }
   guard handle(
       Ingest(
         project="Sky",
-        shots=["Home=" + dir + "/shot.png"],
+        shots=["Home=" + file],
         dry_run=false,
-        scenario="moonlight.conformance",
-        variant~,
+        scenario=if png { "moonlight.conformance" } else { "" },
+        variant=if png { variant } else { "" },
       ),
       db~,
     )
@@ -473,7 +534,7 @@ async test "migrating keeps history with legacy approvals and receipts while an 
       @db.Newer(version~, known~) => "\{version} > \{known}"
       _ => "refused otherwise"
     }
-    assert_eq(refused, "5 > 4")
+    assert_eq(refused, "6 > 4")
     // A failed step rolls back whole: the store stays as it was.
     let copy = dir + "/copy.db"
     let fresh = @db.open(copy, migrations=old)
@@ -571,4 +632,194 @@ async test "verdicts answers the owner's public key, whose SHA-256 is its finger
     )
     assert_true(refused.exit_code != 0)
   })
+}
+
+///|
+/// The library's versions: (id, target, eligibility).
+async fn library_versions(db : String) -> Array[(Int32, String, String)] {
+  guard handle(Feedback, db~) is Receipt(body~) &&
+    @json.parse(body) is Object(o) &&
+    o.get("versions") is Some(Array(rows)) else {
+    fail("no library")
+  }
+  let all = rows.map(row => {
+    guard row is Object(r) &&
+      r.get("id") is Some(Number(id, ..)) &&
+      r.get("target") is Some(String(target)) &&
+      r.get("eligibility") is Some(String(eligibility)) else {
+      panic()
+    }
+    (id.to_int(), target, eligibility)
+  })
+  all.sort()
+  all
+}
+
+///|
+async test "only a capture on the target's own device stands for it, whatever its pixels" {
+  with_dir((dir, db) => {
+    let owner = Passkey::new(dir, "owner")
+    ignore(enroll(db, owner.enrollment(db)))
+    let pixels = png(b'\x00')
+    // The same pixels from a Mac, an iOS app on an Apple silicon Mac, a
+    // simulator, a session without a target, a PNG alone and a capture
+    // whose digest is not its PNG's.
+    ignore(
+      shot(
+        db,
+        dir,
+        pixels,
+        capture=profile_capture(pixels, host="macos/mac/device"),
+      ),
+    )
+    ignore(
+      shot(
+        db,
+        dir,
+        pixels,
+        capture=profile_capture(pixels, host="ios/mac/compatibility"),
+      ),
+    )
+    ignore(
+      shot(
+        db,
+        dir,
+        pixels,
+        capture=profile_capture(pixels, host="ios/iphone/simulator"),
+      ),
+    )
+    ignore(
+      shot(
+        db,
+        dir,
+        pixels,
+        capture=profile_capture(pixels, target="", host="macos/mac/device"),
+      ),
+    )
+    ignore(shot(db, dir, pixels, png=true))
+    ignore(
+      shot(db, dir, pixels, capture=profile_capture(pixels, digest="sha256:00")),
+    )
+    // Pixels whose size disagrees with the observation's bounds and scale.
+    let wide = profile_capture(pixels)
+    if wide is Object(c) &&
+      c.get("state") is Some(Object(state)) &&
+      state.get("observation") is Some(Object(o)) {
+      o["scale"] = 3
+    }
+    ignore(shot(db, dir, pixels, capture=wide))
+    assert_eq(library_versions(db), [
+      (1, "ios/iphone", "target-mismatch"),
+      (2, "ios/iphone", "target-mismatch"),
+      (3, "ios/iphone", "target-mismatch"),
+      (4, "", "target-mismatch"),
+      (5, "", "unknown-provenance"),
+      (6, "ios/iphone", "digest-mismatch"),
+      (7, "ios/iphone", "inconsistent-observation"),
+    ])
+    // None of them is asked about, proposed or made current.
+    for id in 1..<=7 {
+      assert_true(
+        text(propose(db, { "decision": "approve", "version": id })).contains(
+          "认可",
+        ),
+      )
+      assert_true(
+        text(request(db, { "version": id })).contains("只作历史") ||
+        text(request(db, { "version": id })).contains("不能用于认可"),
+      )
+    }
+    // The iPhone's own capture of the same pixels is a version of its own,
+    // and the only one the owner can approve.
+    guard shot(db, dir, pixels) is Object(iphone) &&
+      iphone.get("id") is Some(Number(n, ..)) else {
+      fail("no version")
+    }
+    let id = n.to_int()
+    assert_eq(id, 8)
+    let approve = statement(db, { "decision": "approve", "version": id })
+    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
+    // A Mac capture afterwards neither replaces nor reopens it.
+    ignore(
+      shot(
+        db,
+        dir,
+        pixels,
+        capture=profile_capture(pixels, host="macos/mac/device"),
+      ),
+    )
+    assert_eq(listed(db), [("approve", true, true, "")])
+    // A statement the owner signs, edited to cover another host's version
+    // or a subject without a target, is refused.
+    let forged = approve.replace(old="\"version\":8", new="\"version\":1")
+    assert_true(text(decide(db, owner.sign(forged))).contains("已过时"))
+    let untargeted = approve.replace(old=",\"target\":\"ios/iphone\"", new="")
+    assert_true(untargeted != approve)
+    assert_true(
+      text(decide(db, owner.sign(untargeted))).contains("只作历史"),
+    )
+  })
+}
+
+///|
+async test "a request about an image without provenance is kept as history, superseded" {
+  with_dir((dir, db) => {
+    ignore(shot(db, dir, png(b'\x00'), variant="iphone-light", png=true))
+    // A request an earlier release kept, as TodoTide's were.
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute(
+        "INSERT INTO requests(subject,note) VALUES(?,'Approve only if it looks right')",
+        [
+          Text(
+            @review.visual_subject(
+              project="Sky",
+              screen="Home",
+              scenario="moonlight.conformance",
+              variant="iphone-light",
+            ).stringify(),
+          ),
+        ],
+      )
+    })
+    |> ignore
+    store.close()
+    assert_true(text(request(db, { "version": 1 })).contains("只作历史"))
+    guard verdicts(db) is Receipt(body~) &&
+      @json.parse(body) is Object(o) &&
+      o.get("requests") is Some(Array([Object(asked)])) else {
+      fail("no requests")
+    }
+    assert_eq(asked.get("note"), Some("Approve only if it looks right"))
+    guard asked.get("superseded") is Some(String(why)) else { fail(body) }
+    assert_true(why.contains("重新截取"))
+  })
+}
+
+///|
+async test "verify answers each of the protocol's verification fixtures" {
+  let profile = @json.parse(
+    @fs.read_text(
+      "node_modules/moonlight-protocol/profile/moonlight.profile.json",
+    ),
+  )
+  guard profile is Object(p) && p.get("verifications") is Some(Array(cases)) else {
+    fail("no verifications")
+  }
+  assert_true(cases.length() >= 13)
+  for case in cases {
+    guard case is Object(c) && c.get("name") is Some(String(name)) else {
+      fail("no case")
+    }
+    let expected = match c.get("expect") {
+      Some(String(reason)) => reason
+      _ => ""
+    }
+    let actual = match c.get("latest") {
+      Some(Object(_) as latest) =>
+        @review.verify(c["target"], c["capture"], latest~)
+      _ => @review.verify(c["target"], c["capture"])
+    }
+    assert_eq((name, actual), (name, expected))
+  }
 }
