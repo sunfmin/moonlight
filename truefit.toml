@@ -93,6 +93,18 @@ source = "docs/adr/0006-live-control.md:9"
 check = ["test an action reaches only the scene of the session whose token sent it"]
 
 [[promise]]
+name = "owner-sign-in"
+says = "The owner opens a session after signing in: the owner's passkey signs a one-time nonce, as a verdict's statement is signed in ADR 0005."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test only the owner's passkey signs in for live control, once per nonce"]
+
+[[promise]]
+name = "owner-session-cookie"
+says = "The owner's session needs both its token and that cookie, so an agent that reads a token still cannot act in the owner's session."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test a session token without the owner's cookie cannot act in the owner's session"]
+
+[[promise]]
 name = "owner-lists-sessions"
 says = "Only the owner lists the sessions."
 source = "docs/adr/0006-live-control.md:9"

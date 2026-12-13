@@ -713,20 +713,6 @@ async test "migrating keeps history with legacy approvals and receipts while an 
 }
 
 ///|
-async test "only the owner's passkey signs in for live control" {
-  with_dir((dir, db) => {
-    let owner = Passkey::new(dir, "owner")
-    let agent = Passkey::new(dir, "agent")
-    let statement = sign_in_statement("n1")
-    assert_false(attests(db, statement, owner.sign(statement)))
-    ignore(enroll(db, owner.enrollment(db)))
-    assert_true(attests(db, statement, owner.sign(statement)))
-    assert_false(attests(db, sign_in_statement("n2"), owner.sign(statement)))
-    assert_false(attests(db, statement, agent.sign(statement)))
-  })
-}
-
-///|
 /// A field of `json`'s object `key`, base64-decoded.
 fn bytes_of(json : Json, key : String) -> Bytes {
   guard json is Object(o) && o.get(key) is Some(String(text)) else { panic() }

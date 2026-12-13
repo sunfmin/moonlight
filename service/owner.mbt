@@ -22,7 +22,7 @@ fn hex(bytes : FixedArray[Byte]) -> String {
 
 ///|
 /// The challenge a ceremony signs: the statement's SHA-256, base64url.
-pub fn challenge(statement : String) -> String {
+fn challenge(statement : String) -> String {
   let digest = @crypto.sha256(@utf8.encode(statement))
   @base64.encode(
     Bytes::from_array(digest.iter().collect()),
@@ -282,34 +282,4 @@ pub async fn enroll(db : String, json : Json) -> @core.Answer {
       @core.Answer::usage(refusal)
     }
   })
-}
-
-///|
-/// What the owner signs to sign in for live control: a one-time `nonce`
-/// the server issued.
-pub fn sign_in_statement(nonce : String) -> String {
-  let json : Json = { "moonlight": "sign-in/1", "nonce": nonce }
-  json.stringify()
-}
-
-///|
-/// Whether `json` is the enrolled owner's assertion over `statement`: the
-/// same ceremony and signature a verdict needs, for a statement the caller
-/// issued and checks itself.
-pub async fn attests(db : String, statement : String, json : Json) -> Bool {
-  try {
-    let assertion = Assertion::from_json(json)
-    let store = @db.open(db, migrations=@core.migrations)
-    defer store.close()
-    let keys = store.read(tx => {
-      tx
-      .query("SELECT key FROM owners WHERE credential=?", [
-        Text(assertion.credential),
-      ])
-      .map(row => row.blob(0))
-    })
-    keys is [key] && assertion.verifies(key, statement)
-  } catch {
-    _ => false
-  }
 }
