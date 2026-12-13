@@ -69,8 +69,8 @@ function ledger(t) {
   return script
 }
 
-// Gives the submissions made here the fixed times the others have, and
-// shows them, so the pictures stay the same run to run.
+// Gives the submissions, verdicts and requests made here the fixed times
+// the others have, and shows them, so the pictures stay the same run to run.
 async function steady(t,page,ready) {
   pinTimes(t)
   await page.reload()
@@ -111,6 +111,7 @@ async function owner(t) {
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
   assert.equal(first.verdicts.length,1)
   assert.deepEqual([first.verdicts[0].verified,first.verdicts[0].current,first.verdicts[0].subject.screen],[true,true,'Lake'])
+  await steady(t,page,'.verdict.approved')
   await capture('studio','approved')
 
   // A forged, foreign or unsigned request records nothing. (An agent's own
