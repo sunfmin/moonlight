@@ -28,6 +28,14 @@
       "commits_90d": 21,
       "commits_total": 21,
       "reason": "the binary's entry point, already thin: each command's help text on the Command enum, the manual assembled from them, and one dispatch that maps parsed arguments to a @core.Request for @service.handle (the deep module). Its churn is commands and help being added, not logic leaking in; splitting it would spread one command's help and its argument mapping over two files"
+    },
+    {
+      "suite": "moonbit",
+      "file": "live/live.mbt",
+      "prod_lines": 732,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "already deep: Sessions is one small interface (open, find, state, frame, capture, act, targets, list, close) over the whole provider protocol client: profile binding, token checks, runtime and target matching with the compatibility opt-in, scroll deltas and the recording. Its callers (cmd/main/live.mbt, service/sign_in.mbt) see only that; splitting the private helpers out would make shallow modules that share Session state"
     }
   ],
   "kept_spans": [
