@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`/live/targets` lists targets device only; `?accept=compatibility` lists a target no device serves as available where a compatibility runtime serves it, with that runtime, and its row's `target` carries the opt-in that opens the session.",
+  "source": "docs/adr/0008-compatibility-opt-in.md:17"
+}

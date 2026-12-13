@@ -50,8 +50,13 @@ fn live_routes(
     })
   })
   // The targets a session can be opened for, and the runtimes behind them.
-  ctx.get("/live/targets", (_, res) => {
-    res.send_json(sessions.targets(), headers={ "Cache-Control": "no-store" })
+  // `?accept=compatibility` opts in to a target served in compatibility
+  // mode where no device serves it; without it, device only.
+  ctx.get("/live/targets", (req, res) => {
+    let accept = req.query().get_all("accept").iter().to_array()
+    res.send_json(sessions.targets(accept~), headers={
+      "Cache-Control": "no-store",
+    })
   })
   // The owner chooses among every session; an agent knows only its own.
   ctx.get("/live", (req, res) => {

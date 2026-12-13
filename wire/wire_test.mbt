@@ -99,6 +99,7 @@ test "a target is available with its runtime or names its remedy" {
       {
         "key": "macos/mac",
         "label": "macOS · Mac",
+        "target": { "platform": "macos", "accept": ["device"] },
         "available": true,
         "runtime": { "platform": "macos" },
       },
@@ -109,6 +110,7 @@ test "a target is available with its runtime or names its remedy" {
     ("macos/mac", true, ""),
   ])
   assert_eq(targets[1].runtime, { "platform": "macos" })
+  assert_eq(targets[1].target, { "platform": "macos", "accept": ["device"] })
 }
 
 ///|
