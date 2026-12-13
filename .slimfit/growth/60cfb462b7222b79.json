@@ -1,0 +1,10 @@
+{
+  "tree": "c6f213a7c9ad3dbb60f7e8c4346febc09ad5ef99+d1fba762150c532c",
+  "lines": 99,
+  "serves": "moonlight#17",
+  "considered": "Reusing the old public service functions behind handle (kept the four failure shapes); generating Request variants from the manual (tide-cli#90, not landed); carrying route bodies as one generic JSON variant (loses the typed command); the deleted with_store, deciding, reply, owner_reply and attests paths",
+  "reviewer": "codex:01a26f70-3464-7fe2-a2d0-f8d4708f1b38:default",
+  "author": "claude-code:b598f479-5fb2-5321-bb40-83a2b1ad6ee5:opus",
+  "cut": "In cmd/main/server.mbt, keep the PNG and store-error branches and use one JSON send with the status chosen from the answer. In service/service.mbt and service/verdict.mbt, pass the typed RequestReview fields and note directly into shared subject resolution, removing the JSON construction and note extraction. In service/verdict_wbtest.mbt, pass RequestReview values to handle and remove the requested helper and its JSON decoder. In service/owner.mbt and service/verdict.mbt, share the enrolled-key lookup and build both challenge responses from the same statement, challenge and credential fields, adding the nonce only for sign-in.",
+  "answer": "Made all four cuts in 2nd commit (render sends once; named/request_review take version, project, flow, note; requested helper removed, tests pass RequestReview to handle; owner_key and to_sign shared by decide, propose, sign_in and sign_in_challenge). Net source fell from +152 to +145; the rest is the 14 Request variants and their JSON, which the issue asks for and tide-cli#90 will later generate."
+}
