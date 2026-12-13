@@ -86,26 +86,19 @@ let ranking : String = "eligibility<>'',id DESC"
 
 ///|
 /// What a visual subject on `target` is now, from the first of its
-/// versions by `ranking`, `version`. A verdict covers the version by its ID,
-/// with the runtime that rendered it. A version of another host, of unknown
-/// provenance or mislabeled never becomes current, whatever its pixels
-/// (ADR 0007).
-fn Current::ranked(
-  version~ : Int32,
-  digest~ : String,
-  source~ : String,
-  provenance~ : String,
-  eligibility~ : String,
-  target~ : String,
-) -> Current raise Declined {
-  guard eligibility == "" else { raise uncaptured(target) }
+/// versions by `ranking`, whose row begins `id,digest,source,provenance,
+/// eligibility`. A verdict covers the version by its ID, with the runtime
+/// that rendered it. A version of another host, of unknown provenance or
+/// mislabeled never becomes current, whatever its pixels (ADR 0007).
+fn Current::ranked(row : @moondb.Row, target~ : String) -> Current raise {
+  guard row.text(4) == "" else { raise uncaptured(target) }
   {
     covers: {
-      "version": version,
-      "digest": digest,
-      "runtime": runtime_of(provenance),
+      "version": row.int(0),
+      "digest": row.text(1),
+      "runtime": runtime_of(row.text(3)),
     },
-    source,
+    source: row.text(2),
   }
 }
 
@@ -157,15 +150,7 @@ fn latest(tx : @db.Tx, subject : Subject) -> Current raise {
       "SELECT id,digest,source,provenance,eligibility FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? ORDER BY \{ranking} LIMIT 1",
       [Text(project), Text(screen), Text(scenario), Text(variant), Text(target)],
     ) {
-    [row] =>
-      Current::ranked(
-        version=row.int(0),
-        digest=row.text(1),
-        source=row.text(2),
-        provenance=row.text(3),
-        eligibility=row.text(4),
-        target~,
-      )
+    [row] => Current::ranked(row, target~)
     _ => raise uncaptured(target)
   }
 }
@@ -184,7 +169,12 @@ priv struct Ledger {
 
 ///|
 /// The flow `flow` of the repository at `root` as its ledger holds it now.
-async fn Ledger::read(root : String, flow : String) -> Ledger raise Declined {
+/// `known` is its definition when already read.
+async fn Ledger::read(
+  root : String,
+  flow : String,
+  known? : Definition,
+) -> Ledger raise Declined {
   guard root != "" &&
     flow != "" &&
     flow
@@ -192,7 +182,10 @@ async fn Ledger::read(root : String, flow : String) -> Ledger raise Declined {
     .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
     raise Declined("找不到项目的 trot-cli 流程")
   }
-  let definition = definition(root, flow)
+  let definition = match known {
+    Some(known) => known
+    None => definition(root, flow)
+  }
   let script = match definition.script {
     "" => ""
     path if !path.contains("..") =>

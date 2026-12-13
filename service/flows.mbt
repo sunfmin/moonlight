@@ -99,23 +99,13 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
       _ => continue
     }
     for flow in names {
-      // One that cannot be read now still lists, superseded, while its
-      // definition can.
-      let (definition, now) = match
-        (Ok(Ledger::read(root, flow)) catch { Declined(why) => Err(why) }) {
-        Ok(ledger) => {
-          let subject = Flow(project~, flow~, target=ledger.definition.target)
-          (
-            ledger.definition,
-            Ok(ledger.stands(subject)) catch {
-              Declined(why) => Err(why)
-            },
-          )
-        }
-        Err(why) => (definition(root, flow) catch { _ => continue }, Err(why))
-      }
+      let definition = definition(root, flow) catch { _ => continue }
       let { title, steps, target, .. } = definition
+      // One its ledger cannot stand for now still lists, superseded.
       let subject = Flow(project~, flow~, target~)
+      let now = Ok(Ledger::read(root, flow, known=definition).stands(subject)) catch {
+        Declined(why) => Err(why)
+      }
       let standing = store.read(tx => record.standing(tx, subject, 0, now))
       let steps = steps.map(step => {
         let field = (key : String) => {

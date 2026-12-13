@@ -1,13 +1,9 @@
 ///|
-/// Reads who the owner is.
-extern "js" fn read_owner() -> @js.Promise[String] =
-  #| () => fetch('/owner',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
-
-///|
-/// Reads the flows of every project's trot-cli ledger, each with where it
+/// Reads the server's answer at `path`, or "" when it gives none: `/owner`,
+/// who the owner is; `/flows`, every project's flows, each with where it
 /// stands.
-extern "js" fn read_flows() -> @js.Promise[String] =
-  #| () => fetch('/flows',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
+extern "js" fn read(path : String) -> @js.Promise[String] =
+  #| path => fetch(path,{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
 
 ///|
 /// The owner's passkey ceremony, all of it in the browser that holds the

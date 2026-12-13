@@ -95,12 +95,12 @@ fn fetch_library(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   @cmd.batch([
     @cmd.perform(t => send(Loaded(t)), () => request().wait() catch { _ => "" }),
     @cmd.perform(t => send(Judged(t)), () => {
-      read_owner().wait() catch {
+      read("/owner").wait() catch {
         _ => ""
       }
     }),
     @cmd.perform(t => send(Charted(t)), () => {
-      read_flows().wait() catch {
+      read("/flows").wait() catch {
         _ => ""
       }
     }),
