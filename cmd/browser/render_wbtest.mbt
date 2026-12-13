@@ -461,6 +461,9 @@ test "a project's flows show their steps and the owner's verdict on each" {
   })
   assert_true(unreplayed.contains("verdict superseded"), msg=unreplayed)
   assert_true(unreplayed.contains("trot-cli replay"))
+  let closed = "aria-label=\"认可\" title=\"认可\" class=\"tool approve\" disabled"
+  assert_true(unreplayed.contains(closed), msg=unreplayed)
+  assert_false(page.contains(closed), msg=page)
 }
 
 ///|
