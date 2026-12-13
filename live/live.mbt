@@ -343,44 +343,51 @@ fn frame_of(state : Json) -> Json? {
 /// Clicks, types into or clears one control, named by its semantic ID, or
 /// the control at a point of the scene for a tap: `{"kind": "click" |
 /// "type" | "clear", "semanticId": …, "text": …}` or `{"kind": "click",
-/// "x": …, "y": …}`. Answers the profile's ActionRecord of it, also kept
-/// for the recording: the stable action, and the outcome observed between
-/// the inspections before and after.
+/// "x": …, "y": …}`; or scrolls the scroll container under a control or a
+/// point by whole scene points, `{"kind": "scroll", "semanticId": … | "x":
+/// …, "y": …, "dx": …, "dy": …}`. Answers the profile's ActionRecord of it,
+/// also kept for the recording: the stable action, and the outcome observed
+/// between the inspections before and after.
 pub async fn Sessions::act(
   self : Sessions,
   session : Session,
   request : Json,
 ) -> Json raise Failed {
   guard request is Object(r) &&
-    r.get("kind") is Some(String("click" | "type" | "clear" as kind)) else {
+    r.get("kind") is Some(String("click" | "type" | "clear" | "scroll" as kind)) else {
     raise Failed(code="invalid argument", reason="", message="no action kind")
   }
   let before = self.inspect(session)
-  let control = target(before, r)
-  guard control.get("element") is Some(String(element)) &&
-    control.get("semanticId") is Some(String(semantic)) else {
-    raise Failed(
-      code="no such element",
-      reason="missing-target",
-      message="no control there",
+  let controls = controls_of(before)
+  let control = target(controls, r)
+  let verdict = if kind == "scroll" {
+    self.scroll(session, r, control, controls)
+  } else {
+    guard control.get("element") is Some(String(element)) &&
+      control.get("semanticId") is Some(String(semantic)) else {
+      raise Failed(
+        code="no such element",
+        reason="missing-target",
+        message="no control there",
+      )
+    }
+    let text = match r.get("text") {
+      Some(String(text)) => text
+      _ => ""
+    }
+    ignore(
+      self.run(session, wire => {
+        let path = "/session/\{wire}/element/\{element}"
+        match kind {
+          "click" => self.provider.call(Post, path + "/click", body={})
+          "clear" => self.provider.call(Post, path + "/clear", body={})
+          _ => self.provider.call(Post, path + "/value", body={ "text": text })
+        }
+      }),
     )
+    after => record(kind, semantic, text, control, before, after)
   }
-  let text = match r.get("text") {
-    Some(String(text)) => text
-    _ => ""
-  }
-  ignore(
-    self.run(session, wire => {
-      let path = "/session/\{wire}/element/\{element}"
-      match kind {
-        "click" => self.provider.call(Post, path + "/click", body={})
-        "clear" => self.provider.call(Post, path + "/clear", body={})
-        _ => self.provider.call(Post, path + "/value", body={ "text": text })
-      }
-    }),
-  )
-  let after = self.inspect(session)
-  let record = record(kind, semantic, text, control, before, after)
+  let record = verdict(self.inspect(session))
   session.actions.push(record)
   record
 }
@@ -389,14 +396,9 @@ pub async fn Sessions::act(
 /// The control an action names: by semantic ID, which must name one
 /// control, or the topmost control whose frame holds the point.
 fn target(
-  inspection : Json,
+  controls : Array[Map[String, Json]],
   request : Map[String, Json],
 ) -> Map[String, Json] raise Failed {
-  let controls = match inspection {
-    Object(i) if i.get("controls") is Some(Array(cs)) =>
-      cs.filter_map(c => if c is Object(o) { Some(o) } else { None })
-    _ => []
-  }
   match (request.get("semanticId"), request.get("x"), request.get("y")) {
     (Some(String(id)), _, _) =>
       match
@@ -415,18 +417,8 @@ fn target(
             message="several controls carry \{id}",
           )
       }
-    (_, Some(Number(x, ..)), Some(Number(y, ..))) => {
-      let hits = controls.filter(c => {
-        guard c.get("rect") is Some(Object(r)) &&
-          r.get("x") is Some(Number(rx, ..)) &&
-          r.get("y") is Some(Number(ry, ..)) &&
-          r.get("width") is Some(Number(w, ..)) &&
-          r.get("height") is Some(Number(h, ..)) else {
-          return false
-        }
-        x >= rx && x < rx + w && y >= ry && y < ry + h
-      })
-      match hits.last() {
+    (_, Some(Number(x, ..)), Some(Number(y, ..))) =>
+      match controls.filter(c => holds(c, x, y)).last() {
         Some(hit) => hit
         None =>
           raise Failed(
@@ -435,13 +427,151 @@ fn target(
             message="no control at that point",
           )
       }
-    }
     _ =>
       raise Failed(
         code="invalid argument",
         reason="",
         message="name a semanticId or a point",
       )
+  }
+}
+
+///|
+/// The controls of an inspection, in its order.
+fn controls_of(inspection : Json) -> Array[Map[String, Json]] {
+  match inspection {
+    Object(i) if i.get("controls") is Some(Array(cs)) =>
+      cs.filter_map(c => if c is Object(o) { Some(o) } else { None })
+    _ => []
+  }
+}
+
+///|
+/// A control's frame in the scene: x, y, width and height.
+fn bounds(control : Map[String, Json]) -> (Double, Double, Double, Double)? {
+  guard control.get("rect") is Some(Object(r)) &&
+    r.get("x") is Some(Number(x, ..)) &&
+    r.get("y") is Some(Number(y, ..)) &&
+    r.get("width") is Some(Number(w, ..)) &&
+    r.get("height") is Some(Number(h, ..)) else {
+    return None
+  }
+  Some((x, y, w, h))
+}
+
+///|
+/// Whether a control's frame holds the point.
+fn holds(control : Map[String, Json], x : Double, y : Double) -> Bool {
+  match bounds(control) {
+    Some((rx, ry, w, h)) => x >= rx && x < rx + w && y >= ry && y < ry + h
+    None => false
+  }
+}
+
+///|
+/// A whole number of scene points the request asks to scroll by, 0 when
+/// it names none: the profile takes no fraction of a point.
+fn delta(request : Map[String, Json], key : String) -> Int32 raise Failed {
+  match request.get(key) {
+    None => 0
+    Some(Number(d, ..)) if d == d.floor() && d.abs() < 1.0e9 => d.to_int()
+    _ =>
+      raise Failed(
+        code="invalid argument",
+        reason="",
+        message="\{key} must be a whole number of points",
+      )
+  }
+}
+
+///|
+/// Scrolls the scroll container under `control`'s centre, or under the
+/// request's point when it names no control: the profile's wheel source of
+/// Perform Actions, with the container as its origin. Answers how to record
+/// it from the inspection after: the action names the container, as a
+/// replay repeats it, and the outcome names it when what it shows moved.
+async fn Sessions::scroll(
+  self : Sessions,
+  session : Session,
+  request : Map[String, Json],
+  control : Map[String, Json],
+  controls : Array[Map[String, Json]],
+) -> ((Json) -> Json) raise Failed {
+  let (dx, dy) = (delta(request, "dx"), delta(request, "dy"))
+  let (x, y) = match (request.get("semanticId"), bounds(control)) {
+    (None, _) =>
+      match (request.get("x"), request.get("y")) {
+        (Some(Number(x, ..)), Some(Number(y, ..))) => (x, y)
+        _ => (-1.0, -1.0)
+      }
+    (_, Some((cx, cy, w, h))) => (cx + w / 2, cy + h / 2)
+    _ => (-1.0, -1.0)
+  }
+  let container = controls
+    .filter(c => {
+      holds(c, x, y) &&
+      c.get("traits") is Some(Array(ts)) &&
+      ts.contains(Json::string("scrollable"))
+    })
+    .last()
+  guard container is Some(box) &&
+    box.get("element") is Some(String(element)) &&
+    box.get("semanticId") is Some(String(semantic)) else {
+    raise Failed(
+      code="element not interactable",
+      reason="not-scrollable",
+      message="no scroll container there",
+    )
+  }
+  ignore(
+    self.run(session, wire => {
+      self.provider.call(Post, "/session/\{wire}/actions", body={
+        "actions": [
+          {
+            "type": "wheel",
+            "id": "wheel",
+            "actions": [
+              {
+                "type": "scroll",
+                "duration": 0,
+                "origin": { "element-6066-11e4-a52e-4f735466cecf": element },
+                "x": 0,
+                "y": 0,
+                "deltaX": dx,
+                "deltaY": dy,
+              },
+            ],
+          },
+        ],
+      })
+    }),
+  )
+  let placed = (controls : Array[Map[String, Json]]) => {
+    controls
+    .map(c => {
+      c.get("semanticId").map(v => v.stringify()).unwrap_or("") +
+      c.get("rect").map(v => v.stringify()).unwrap_or("")
+    })
+    .join(";")
+  }
+  let action : Map[String, Json] = {
+    "kind": Json::string("scroll"),
+    "semanticId": Json::string(semantic),
+    "deltaX": Json::number(dx.to_double()),
+    "deltaY": Json::number(dy.to_double()),
+    "redacted": Json::boolean(false),
+  }
+  let was = placed(controls)
+  after => {
+    recorded(
+      action,
+      if placed(controls_of(after)) == was {
+        []
+      } else {
+        [semantic]
+      },
+      after,
+    )
   }
 }
 
@@ -491,7 +621,6 @@ fn record(
       (id == semantic && kind is ("type" | "clear"))
     })
     .collect()
-  changed.sort()
   let action : Map[String, Json] = {
     "kind": Json::string(kind),
     "semanticId": Json::string(semantic),
@@ -500,6 +629,18 @@ fn record(
   if kind == "type" && !secure {
     action["text"] = Json::string(text)
   }
+  recorded(action, changed, after)
+}
+
+///|
+/// The ActionRecord of an action: the controls it changed, in order, the
+/// one focused after it, and the SceneState it left.
+fn recorded(
+  action : Map[String, Json],
+  changed : Array[String],
+  after : Json,
+) -> Json {
+  changed.sort()
   let outcome : Map[String, Json] = {
     "changed": Json::array(changed.map(Json::string)),
   }

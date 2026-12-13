@@ -21,6 +21,9 @@ priv struct Live {
   project : String
   screen : String
   busy : Bool
+  /// The wheel turned while an action ran, summed, scrolled once it ends:
+  /// `{"kind": "scroll", …}`, or null.
+  wheel : Json
 }
 
 ///|
@@ -38,6 +41,7 @@ let no_live : Live = {
   project: "",
   screen: "",
   busy: false,
+  wheel: Json::null(),
 }
 
 ///|
@@ -51,6 +55,7 @@ priv enum LiveMsg {
   Listed(String)
   Act(String)
   Tap(Double, Double)
+  Wheel(Double, Double, Double, Double)
   Scene(String, Int32)
   Done(String, String)
   Type(String)
@@ -125,6 +130,35 @@ extern "js" fn live_frame(
   #|   .then(r => r.ok ? r.blob() : null)
   #|   .then(b => { if (!b) return previous; if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(b) })
   #|   .catch(() => previous)
+
+///|
+/// Where a wheel turned over the scene and by how much, each a fraction of
+/// the scene's frame: x, y, and the deltas across and down, lines and pages
+/// counted as the browser scrolls them.
+extern "js" fn wheel_fractions(e : @dom.WheelEvent) -> FixedArray[Double] =
+  #| (e) => {
+  #|   const rect = e.currentTarget.getBoundingClientRect()
+  #|   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1
+  #|   return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height,
+  #|     e.deltaX * unit / rect.width, e.deltaY * unit / rect.height]
+  #| }
+
+///|
+/// Whether a scroll container of the scene is under a point of it.
+fn scrollable_at(controls : Array[Json], x : Double, y : Double) -> Bool {
+  controls
+  .iter()
+  .any(c => {
+    let r = field(c, "rect")
+    let (rx, ry) = (number(field(r, "x")), number(field(r, "y")))
+    let (w, h) = (number(field(r, "width")), number(field(r, "height")))
+    array(field(c, "traits")).contains(Json::string("scrollable")) &&
+    x >= rx.to_double() &&
+    x < (rx + w).to_double() &&
+    y >= ry.to_double() &&
+    y < (ry + h).to_double()
+  })
+}
 
 ///|
 /// Hands the recording to the owner as a file, for trot-cli.
@@ -355,6 +389,21 @@ fn live_update(
         "y": y * number(field(variant, "height")).to_double(),
       })
     }
+    // A scroll goes as whole scene points; what turns while an action runs
+    // is summed and sent once it ends.
+    Wheel(x, y, dx, dy) => {
+      let queued = if l.busy { l.wheel } else { Json::null() }
+      let dx = number(field(queued, "dx")) + dx.round().to_int()
+      let dy = number(field(queued, "dy")) + dy.round().to_int()
+      let body : Json = { "kind": "scroll", "x": x, "y": y, "dx": dx, "dy": dy }
+      if l.busy {
+        (with_live({ ..l, wheel: body, }), @cmd.none)
+      } else if dx == 0 && dy == 0 {
+        (s, @cmd.none)
+      } else {
+        act(l, body)
+      }
+    }
     Scene(verb, index) => {
       let body : Json = if verb == "select" && l.variants.get(index) is Some(v) {
         { "scenario": field(v, "scenario"), "variant": field(v, "variant") }
@@ -375,6 +424,15 @@ fn live_update(
         ("select", _) => "已切换，场景从头开始"
         ("capture", _) => "已截取为版本，可在项目里认可"
         _ => ""
+      }
+      if verb == "act" && l.wheel is Object(_) {
+        return (
+          with_live({ ..l, status, wheel: Json::null(), }),
+          @cmd.batch([
+            refresh(l),
+            call(l, "act", l.wheel.stringify(), t => Done("act", t), send),
+          ]),
+        )
       }
       (with_live({ ..l, busy: false, status, }), refresh(l))
     }
@@ -447,6 +505,20 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let attrs = @h.Attrs::build()
   attrs.on_click(e => send(Lived(Tap(fraction(e, true), fraction(e, false)))))
   |> ignore
+  // The wheel over a scroll container scrolls it in the app; elsewhere the
+  // browser pans the frame.
+  let (width, height) = (
+    number(field(variant, "width")).to_double(),
+    number(field(variant, "height")).to_double(),
+  )
+  attrs.on_wheel(e => {
+    let f = wheel_fractions(e)
+    let (x, y) = (f[0] * width, f[1] * height)
+    guard scrollable_at(l.controls, x, y) else { return @cmd.none }
+    e.prevent_default()
+    send(Lived(Wheel(x, y, f[2] * width, f[3] * height)))
+  })
+  |> ignore
   @h.section(class="live", [
     @h.div(class="line", [
       @h.h2("现场"),
@@ -457,8 +529,8 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     ]),
     say,
     @h.div(class="stage", [
-      // The scene scrolls and pans here, in the browser: the profile has
-      // no scroll command, so nothing of it reaches the provider.
+      // The frame pans here, in the browser; a scroll container of the
+      // scene scrolls in the app, by the wheel over it.
       @h.div(class="scene", [
         @h.div(class="screen", attrs~, [
           if l.frame == "" {

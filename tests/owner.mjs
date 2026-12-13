@@ -169,6 +169,24 @@ async function live(page,{url,cli,capture}) {
   }
   assert.equal(status,'已登录：Ada')
 
+  // The wheel over the scene's list scrolls it in the app: the row below
+  // its end comes into the inspection and the console's controls.
+  await page.$eval('.scene',s=>{s.scrollTop=s.scrollHeight})
+  const shown=await page.locator('.screen').boundingBox()
+  const at={x:shown.x+40*shown.width/390,y:shown.y+600*shown.height/844}
+  assert(at.y>0&&at.y<844,`the list is on screen: ${JSON.stringify(shown)}`)
+  await page.mouse.move(at.x,at.y)
+  await page.mouse.wheel(0,200)
+  await page.waitForSelector('.control small:text-is("message:5")')
+  assert((await call('inspect')).json.controls.some(c=>c.semanticId==='message:5'))
+  const scrolls=(await call('recording')).json.actions.filter(r=>r.action.kind==='scroll')
+  assert(scrolls.length>0&&scrolls.every(r=>r.action.semanticId==='feed'))
+  // Over no list the wheel pans the frame in the browser and reaches nothing.
+  await page.mouse.move(shown.x+100*shown.width/390,shown.y+240*shown.height/844)
+  await page.mouse.wheel(0,-200)
+  await page.waitForTimeout(300)
+  assert.equal((await call('recording')).json.actions.filter(r=>r.action.kind==='scroll').length,scrolls.length)
+
   // Reload keeps the text and says so; the frame is shown, never kept.
   await page.click('.console .reload')
   await page.waitForSelector('.live .status')
