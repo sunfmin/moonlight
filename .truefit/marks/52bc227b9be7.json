@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "For older projects accept only a unique exact repository name confirmed by Git.",
+  "source": "docs/adr/0002-annotation-delivery.md:5"
+}

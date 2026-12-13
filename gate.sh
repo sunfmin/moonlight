@@ -4,13 +4,12 @@
 set -eu
 cd "$(dirname "$0")"
 start=$(date +%s)
-# The moon scripts/moon-path names, at the version .moon-version pins,
-# whatever the PATH of the shell that started it: moving it is a change of
-# its own.
+# The toolchain MoonBit's default channel offers now, whatever the PATH of
+# the shell that started it: scripts/moon-path finds or installs it beside
+# any other, and fails unless it prints exactly the pair the channel names.
+# Every step below runs on that one pair, which the gate names first.
 . scripts/moon-path
-want=$(cat .moon-version)
-have=$(moon version)
-[ "$have" = "$want" ] || { echo "gate: moon is '$have', .moon-version pins '$want'" >&2; exit 1; }
+echo "gate: $TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC" >&2
 
 moon fmt --check
 # A warning is an error: a table's missing variant fails here.
@@ -28,6 +27,9 @@ ruby tests/release.rb
 # build after it then reuses cmd/main's, one release build per gate.
 packaging/release.sh dry _build/packaged
 npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
+# The headless Chromium playwright-core pins, under ~/Library/Caches/ms-playwright:
+# downloaded once on a host that lacks it, never a browser of the system's.
+node node_modules/playwright-core/cli.js install --no-progress chromium-headless-shell
 node tests/browser.mjs _build/packaged/moonlight
 node tests/sources.mjs _build/packaged/moonlight
 # The landing runs outside the worker guard, like the real tracker contract.
@@ -40,8 +42,9 @@ fi
 moon build --target native --release
 # The documents, each under its kind and within its budget.
 docfit check
-# Each promise an ADR makes, tied to the test that keeps it.
-truefit contract
+# Every tie truefit judges without the real system: each stand-in against its
+# cases, and each promise an ADR makes tied to the test that keeps it.
+truefit check
 # Each model truefit.toml declares, and the traces that back it, checked
 # here where no promotion stage checks them: no factorium.toml, or one whose
 # `[gate] slow` names no script (`tide-cli help gate`). Both are read as it

@@ -36,3 +36,47 @@ name = "annotation-outcome"
 says = "Only a response to that annotation changes its handling, even after closure or a new version."
 source = "docs/adr/0002-annotation-delivery.md:11"
 check = ["test closing the review leaves each original annotation unanswered until its own response"]
+
+[[promise]]
+name = "legacy-source"
+says = "For older projects accept only a unique exact repository name confirmed by Git."
+source = "docs/adr/0002-annotation-delivery.md:5"
+check = ["test older stores accept only a unique repository of the exact name"]
+
+# The promises of the live session and the verdicts, decided before they are
+# built: each is kept until its end, when the change that builds it names
+# the test that keeps it.
+[[promise]]
+name = "scene-scoped-controls"
+says = "Controls act only on the scene of their own session."
+source = "docs/adr/0003-remote-sessions.md:9"
+kept = "No live session is built yet: nothing sends a control to a scene."
+kept_until = "2027-03-31"
+
+[[promise]]
+name = "deliberate-capture"
+says = "Only a deliberate capture turns a frame into a version."
+source = "docs/adr/0003-remote-sessions.md:13"
+kept = "No live session is built yet: only ingest makes a version."
+kept_until = "2027-03-31"
+
+[[promise]]
+name = "owner-verdict"
+says = "Only an authenticated owner action records a verdict."
+source = "docs/adr/0004-approval.md:9"
+kept = "Verdicts with owner identity are not built yet: the approve toggle records none."
+kept_until = "2027-03-31"
+
+[[promise]]
+name = "stale-verdict"
+says = "A verdict against a version or flow that is no longer current is refused as stale."
+source = "docs/adr/0004-approval.md:9"
+kept = "Verdicts with owner identity are not built yet."
+kept_until = "2027-03-31"
+
+[[promise]]
+name = "digest-confers-no-behavior"
+says = "The PNG digest can share bytes but cannot confer behavior approval."
+source = "docs/adr/0004-approval.md:15"
+kept = "Flow approvals are not built yet: no verdict covers behavior."
+kept_until = "2027-03-31"

@@ -2,7 +2,8 @@
 #
 # A version tag vX.Y.Z on origin (factorium's cut pushes it through
 # packaging/release.sh cut, or a person does) builds the tool at the tag on
-# each platform's own GitHub runner, with the moon .moon-version pins, and
+# each platform's own GitHub runner, with MoonBit's default channel's toolchain
+# (scripts/moon-path), and
 # runs it once before it ships: it must say `<name> X.Y.Z`. The archives
 # `<name>-X.Y.Z-<os>-<arch>.tar.gz` (Windows `.zip`) and SHA256SUMS go to the
 # release vX.Y.Z here, made or updated, and published (`release.sh publish`):
@@ -73,11 +74,21 @@ jobs:
             echo "VERSION=${tag#v}"
           } >>"$GITHUB_ENV"
       - name: moon
-        # The moon .moon-version pins, which release.sh puts first on its
-        # own PATH: no later step runs moon but through it.
+        # release.sh sources scripts/moon-path itself: no later step runs
+        # moon but through it.
         run: |
           s=$(date +%s)
-          packaging/release.sh moon
+          # MoonBit's default channel's toolchain, found or installed by
+          # scripts/moon-path; its pair held for every later step, so one
+          # run builds and tests on one toolchain however the channel moves.
+          . scripts/moon-path
+          echo "$TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC"
+          {
+            echo "TIDE_CLI_MOON=$TIDE_CLI_MOON"
+            echo "TIDE_CLI_MOONC=$TIDE_CLI_MOONC"
+            echo "TIDE_CLI_MOON_HOME=$TIDE_CLI_MOON_HOME"
+            echo "MOON_HOME=$MOON_HOME"
+          } >>"$GITHUB_ENV"
           echo "moon: $(( $(date +%s) - s ))s"
       - name: Build, and it says its version
         run: |

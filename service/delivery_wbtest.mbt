@@ -1,5 +1,7 @@
 ///|
 async test "recovered receipts retain their action and only track the matching issue" {
+  host_programs.acquire()
+  defer host_programs.release()
   let dir = @fs.tmpdir(prefix="moonlight-recovery-")
   defer @fs.remove(dir, recursive=true)
   let db = dir + "/store.db"
