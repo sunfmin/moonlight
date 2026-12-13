@@ -9,12 +9,8 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {startReferenceProvider,REFERENCE_HOSTS,MAC_ONLY_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
-
-// The reference provider on `hosts`: by default an iPhone's, an iPad's and a Mac's.
-export async function provider(port=0,options={}) {
-  return startReferenceProvider({port,...options})
-}
+import {REFERENCE_HOSTS,MAC_ONLY_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
+import {provider,provenance} from './fixture.mjs'
 
 const iphone={platform:'ios',deviceFamily:'iphone'}
 const ipad={platform:'ipados',deviceFamily:'ipad'}
@@ -150,10 +146,9 @@ async function main() {
     assert.equal(light.scenario,'moonlight.conformance')
     assert.equal(light.variant,'en light 390×844')
     assert.equal(versions.find(v=>v.id===darkShot.versions[0].id).variant,'zh-Hans dark 390×844')
-    const provenance=JSON.parse(new (await import('node:sqlite')).DatabaseSync(env.MOONLIGHT_DB)
-      .prepare('SELECT provenance FROM versions WHERE id=?').get(light.id).provenance)
-    assert.equal(provenance.session,sa.state.session)
-    assert(provenance.frame>=shown)
+    const state=provenance({env},light.id)
+    assert.equal(state.session,sa.state.session)
+    assert(state.frame>=shown)
 
     // Reload keeps what was typed; reset starts the scenario again.
     await a.ok('reload',{})
@@ -177,8 +172,7 @@ async function main() {
     await a.ok('close',{})
     assert.equal((await a.call('state')).status,404)
     // A session started without a target captures for none: history only.
-    assert.equal(new (await import('node:sqlite')).DatabaseSync(env.MOONLIGHT_DB)
-      .prepare('SELECT eligibility FROM versions WHERE id=?').get(light.id).eligibility,'target-mismatch')
+    assert.equal(cli('feedback').versions.find(v=>v.id===light.id).eligibility,'target-mismatch')
     console.log(`Live sessions on the reference provider passed in ${Date.now()-started} ms`)
   } finally {
     server.kill()

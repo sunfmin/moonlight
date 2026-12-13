@@ -122,6 +122,8 @@ test "a version shows its target and actual host, and one of another host or non
     msg=page,
   )
   assert_false(page.contains("不可用于认可"))
+  // A device capture is the device, never named compatibility mode.
+  assert_false(page.contains("兼容模式的证据"), msg=page)
   // The old Mac rendering of the same screen, scenario and variant, kept
   // before targets: history, its approval closed, never on the wall.
   let mac : @review.Version = {
@@ -686,4 +688,46 @@ test "the live page opens a session only for a target a device serves, says what
   assert_false(shown.contains("未绑定平台"))
   let (left, _) = update(bound, Lived(Leave), send)
   assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
+}
+
+///|
+test "the wheel scrolls the app only over a scroll container's frame as the provider gave it" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", },
+  }
+  let inspection : Json = {
+    "controls": [
+      {
+        "element": "e-feed",
+        "semanticId": "feed",
+        "rect": { "x": 10.5, "y": 100, "width": 300, "height": 400 },
+        "traits": ["scrollable"],
+      },
+    ],
+  }
+  let (shown, _) = update(live, Lived(Inspected(inspection.stringify())), send)
+  // The server's scroll judges this point outside the list (live/live.mbt).
+  assert_true(@wire.scroll_container(shown.live.controls, 10.2, 200.0) is None)
+  assert_true(
+    @wire.scroll_container(shown.live.controls, 10.5, 200.0) is Some(_),
+  )
+}
+
+///|
+test "the wheels turned during an action are summed into one scroll" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let busy = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", busy: true, },
+  }
+  let (once, _) = update(busy, Lived(Wheel(10.0, 20.0, 1.0, 3.0)), send)
+  let (twice, _) = update(once, Lived(Wheel(10.0, 20.0, 0.0, 4.0)), send)
+  assert_eq(
+    twice.live.wheel.stringify(),
+    "{\"kind\":\"scroll\",\"x\":10,\"y\":20,\"dx\":1,\"dy\":7}",
+  )
 }

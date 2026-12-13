@@ -4,8 +4,7 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {promisify} from 'node:util'
 import assert from 'node:assert/strict'
-
-import {DatabaseSync} from 'node:sqlite'
+import {schema3} from './fixture.mjs'
 import {once} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 
@@ -99,16 +98,7 @@ async function migration(dir) {
   for(const project of ['atlas','Unknown','garden'])cli('ingest',project,...out)
   cli('bind','garden','garden')
   cli('unbind','garden')
-  const db=new DatabaseSync(env.MOONLIGHT_DB)
-  // Back to the schema of version 3: undo migrations 6, 5 and 4.
-  db.exec(`ALTER TABLE versions DROP COLUMN target; ALTER TABLE versions DROP COLUMN eligibility;
-    DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;
-    ALTER TABLE versions DROP COLUMN scenario; ALTER TABLE versions DROP COLUMN variant;
-    ALTER TABLE versions DROP COLUMN source; ALTER TABLE versions DROP COLUMN provenance;
-    DROP TABLE sources; ALTER TABLE deliveries DROP COLUMN origin;
-    PRAGMA user_version=3;
-    INSERT INTO annotations(version,x,y,body,token) VALUES(1,.1,.4,'old','old');`)
-  db.close()
+  schema3({env})
   await start()
   const [off,unknown,known]=await read()
   assert.equal(known.checkout,'atlas')

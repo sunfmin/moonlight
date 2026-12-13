@@ -1,0 +1,34 @@
+{
+  "tree": "3932b5af1a4d6aedf6eac6ec6101a6eb68c3cdcb+560af695b4aa1252",
+  "picker": "codex:01a26f33-cbaf-7db1-b380-f238345e6464:default",
+  "author": "claude-code:be7561c9-13dc-50b6-ae24-d0f5e20608e6:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/studio.mbt:217:30: replace && with || in provenance [m-bff4eda46db5f2ce]",
+        "why": "The comparison checks the refused Mac capture’s label and host, but may miss a positive compatibility banner when that capture is focused.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/studio.mbt:222:17: replace v.eligibility == \"\" with false in provenance [m-222efb45642bd689]",
+        "why": "The new warning assertion focuses an accepted compatibility capture, leaving an eligible device capture potentially untested for a spurious refusal warning.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "review/provenance.mbt:53:10: replace false with true in accepts [m-4940070e14f576c0]",
+        "why": "The visible tests use object targets, and satisfies rejects non-object targets before calling accepts, so the public helper’s fallback may go unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "review/provenance.mbt:70:10: replace false with true in satisfies [m-9a269f6a37a5af55]",
+        "why": "The simulator and virtual-machine examples list only device and compatibility, so they never exercise the final rejection of an environment the target explicitly accepts.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 59
+}

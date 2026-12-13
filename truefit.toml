@@ -3,9 +3,8 @@
 # ADR, docs/adr/<number>-<title>.md.
 [promises]
 sources = ["CLAUDE.md", "docs/adr/*.md"]
-# The suite's test names, read from the sources (scripts/test-names.sh):
-# MoonBit lists no test without running them all, and the gate's slimfit
-# check has run them already. A listing that fails fails `truefit check`.
+# Read from the sources, nothing built or run: `slimfit check` has run the
+# tests by then (`tide-cli help gate`).
 tests = "scripts/test-names.sh"
 
 [[standin]]
@@ -93,6 +92,18 @@ name = "session-token"
 says = "Every call on the session carries that token, and the token opens only its own session."
 source = "docs/adr/0006-live-control.md:9"
 check = ["test an action reaches only the scene of the session whose token sent it"]
+
+[[promise]]
+name = "owner-sign-in"
+says = "The owner opens a session after signing in: the owner's passkey signs a one-time nonce, as a verdict's statement is signed in ADR 0005."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test only the owner's passkey signs in for live control, once per nonce"]
+
+[[promise]]
+name = "owner-session-cookie"
+says = "The owner's session needs both its token and that cookie, so an agent that reads a token still cannot act in the owner's session."
+source = "docs/adr/0006-live-control.md:9"
+check = ["test a session token without the owner's cookie cannot act in the owner's session"]
 
 [[promise]]
 name = "owner-lists-sessions"
