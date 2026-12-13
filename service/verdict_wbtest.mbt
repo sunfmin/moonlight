@@ -506,3 +506,79 @@ async test "only the owner's passkey signs in for live control" {
     assert_false(attests(db, statement, agent.sign(statement)))
   })
 }
+
+///|
+/// A field of `json`'s object `key`, base64-decoded.
+fn bytes_of(json : Json, key : String) -> Bytes {
+  guard json is Object(o) && o.get(key) is Some(String(text)) else { panic() }
+  decode(text) catch {
+    _ => panic()
+  }
+}
+
+///|
+async test "verdicts answers the owner's public key, whose SHA-256 is its fingerprint and which openssl checks a verdict's signature with" {
+  with_dir((dir, db) => {
+    ignore(shot(db, dir, png(b'\x00')))
+    let owner = Passkey::new(dir, "owner")
+    assert_eq(text(enroll(db, owner.enrollment(db))), "{\"changed\":true}")
+    let approve = statement(db, { "decision": "approve", "version": 1 })
+    assert_eq(text(decide(db, owner.sign(approve))), "{\"changed\":true}")
+    guard verdicts(db) is Receipt(body~) &&
+      @json.parse(body) is Object(answer) &&
+      answer.get("owner") is Some(Object(_) as enrolled) &&
+      enrolled is Object(fields) &&
+      fields.get("key") is Some(String(fingerprint)) &&
+      answer.get("verdicts") is Some(Array([Object(verdict)])) &&
+      verdict.get("evidence") is Some(evidence) else {
+      fail("no owner or verdict")
+    }
+    let key = bytes_of(enrolled, "public_key")
+    assert_eq(hex(@crypto.sha256(key)), fingerprint)
+    assert_eq(key, @fs.read_binary(owner.dir + "/public.der"))
+    // A consumer holds only the pinned key and what `verdicts` answers.
+    let pinned = dir + "/pinned"
+    @fs.mkdir(pinned)
+    @fs.write_binary(pinned + "/key.der", key)
+    @fs.write_binary(pinned + "/sig", bytes_of(evidence, "signature"))
+    @fs.write_binary(
+      pinned + "/msg",
+      Bytes::from_array(
+        [
+          ..bytes_of(evidence, "authenticator").to_array(),
+          ..@crypto.sha256(bytes_of(evidence, "client")).iter().collect(),
+        ],
+      ),
+    )
+    openssl([
+      "dgst",
+      "-sha256",
+      "-verify",
+      pinned + "/key.der",
+      "-keyform",
+      "DER",
+      "-signature",
+      pinned + "/sig",
+      pinned + "/msg",
+    ])
+    // The same check refuses a message the owner did not sign.
+    @fs.write_binary(pinned + "/msg", b"not the owner's")
+    let refused = @process.run(
+      "/usr/bin/openssl",
+      [
+        "dgst",
+        "-sha256",
+        "-verify",
+        pinned + "/key.der",
+        "-keyform",
+        "DER",
+        "-signature",
+        pinned + "/sig",
+        pinned + "/msg",
+      ],
+      stdout=Collect,
+      stderr=Collect,
+    )
+    assert_true(refused.exit_code != 0)
+  })
+}

@@ -198,7 +198,8 @@ fn fingerprint(key : Bytes) -> String {
 
 ///|
 /// The owner, as the browser and `verdicts` show it: `null` before one is
-/// enrolled, else the credential to ask for, its key's fingerprint and when.
+/// enrolled, else the credential to ask for, its key's fingerprint, the key
+/// itself as base64 DER SubjectPublicKeyInfo for a consumer to pin, and when.
 fn owner(tx : @db.Tx) -> Json raise {
   match
     tx.query("SELECT credential,key,enrolled FROM owners ORDER BY rowid", []) {
@@ -207,6 +208,7 @@ fn owner(tx : @db.Tx) -> Json raise {
       {
         "credential": row.text(0),
         "key": fingerprint(row.blob(1)),
+        "public_key": @base64.encode(row.blob(1)),
         "enrolled": row.text(2),
       }
   }
