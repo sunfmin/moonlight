@@ -6,6 +6,11 @@ import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
 
+// A verdict's state reaches the page by its poll of /verdicts, whose every
+// read checks each signature with openssl: on a loaded host one read takes
+// seconds (moonlight#21), so a wait for it has 30 s, the rest the 10 s default.
+const polled={timeout:30000}
+
 await main(import.meta,async t=>{
   await rendered(t)
   await t.start()
@@ -45,7 +50,7 @@ function ledger(t) {
 async function steady(t,page,ready) {
   pinTimes(t)
   await page.reload()
-  await page.waitForSelector(ready)
+  await page.waitForSelector(ready,polled)
 }
 
 async function owner(t) {
@@ -77,7 +82,7 @@ async function owner(t) {
   assert.equal(new URL(page.url()).hostname,'localhost')
   // The owner enrolls once and approves: two ceremonies of their passkey.
   await page.click('.tools .approve')
-  await page.waitForSelector('.verdict.approved')
+  await page.waitForSelector('.verdict.approved',polled)
   const first=verdicts()
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
   assert.equal(first.verdicts.length,1)
@@ -101,11 +106,11 @@ async function owner(t) {
   await page.click('.back')
   await page.waitForSelector('.flows')
   await page.click('.flows .approve')
-  await page.waitForSelector('.flows .verdict.approved')
+  await page.waitForSelector('.flows .verdict.approved',polled)
   const ridge=cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Ridge')
   assert(cli('request','--version',String(ridge.id),'--note','Spacing adjusted').changed)
   await page.locator('.prints article').filter({hasText:'Ridge'}).locator('.print').click()
-  await page.waitForSelector('.notes .verdict.requested')
+  await page.waitForSelector('.notes .verdict.requested',polled)
   assert.match(await page.innerText('.notes .verdict'),/代理请求认可：Spacing adjusted/)
   assert.equal(verdicts().verdicts.length,2)
 
@@ -117,7 +122,7 @@ async function owner(t) {
   assert.deepEqual(after.map(v=>[v.subject.kind,v.current,v.reason]),
     [['visual',true,''],['flow',false,'动作或预期结果变了']])
   await page.click('.back')
-  await page.waitForSelector('.flows .verdict.reopened')
+  await page.waitForSelector('.flows .verdict.reopened',polled)
   assert.match(await page.innerText('.flows .verdict'),/需要重新认可：动作或预期结果变了。范围：流程 Save a trail/)
   await steady(t,page,'.flows .verdict.reopened')
   await capture('gallery','flows')
@@ -136,7 +141,7 @@ async function owner(t) {
   assert.match((await (await post('/verdict/propose',{decision:'approve',version:mac.id})).json()).error,/不能用于认可/)
   const approved=verdicts().verdicts[0].covers.version
   await page.goto(`${local}/#page=project%2FAtlas&version=${approved}`)
-  await page.waitForSelector('.notes .verdict.approved')
+  await page.waitForSelector('.notes .verdict.approved',polled)
   await page.locator('.against button').filter({hasText:'旧图'}).click()
   await page.waitForSelector('.pair')
   assert.match(await page.innerText('.canvas'),/旧图/)
@@ -157,7 +162,7 @@ async function owner(t) {
   const fresh=page.locator('.prints article').filter({hasText:'Lake'}).filter({hasText:`v${next.revision}`})
   await fresh.waitFor()
   await fresh.locator('.print').click()
-  await page.waitForSelector('.notes .verdict.reopened')
+  await page.waitForSelector('.notes .verdict.reopened',polled)
   assert.match(await page.innerText('.notes .verdict'),/需要重新认可：新版本 r\d+ 取代了认可的 r\d+。范围：Lake。/)
   await steady(t,page,'.notes .verdict.reopened')
   await capture('studio','reopened')
