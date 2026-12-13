@@ -38,6 +38,14 @@
       "end": 159,
       "hash": "8bcae477be0c0b71",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 344,
+      "end": 424,
+      "hash": "78e4eb205e5288d3",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--version, --help, an unknown command refused with exit 2, store_newer exit 4, cursor_expired exit 5, bad_store) and every other cmd/main *_wbtest that runs the binary: the binary's main, which coverage does not record"
     }
   ],
   "measured": {
