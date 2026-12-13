@@ -133,7 +133,7 @@ export async function owner({browser,url,cli,cwd,env,images,settle}) {
 
   // The owner reads the key to pin from their own screen, and copies it.
   await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:local})
-  await page.getByRole('button',{name:/^反馈/}).click()
+  await page.goto(local+'/#page=feedback')
   await page.waitForSelector('.owner .public-key')
   assert.equal(await page.innerText('.owner .public-key'),first.owner.public_key)
   await page.click('.owner .copy')
