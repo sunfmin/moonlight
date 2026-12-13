@@ -68,3 +68,24 @@ test "a recording keeps no text typed into a secure control" {
   }
   assert_false(session.recording().stringify().contains("hunter2"))
 }
+
+///|
+test "a scroll takes whole scene points only, none when it names none" {
+  let request : Map[String, Json] = {
+    "dx": Json::number(0.0),
+    "dy": Json::number(-112.0),
+    "half": Json::number(0.5),
+    "word": Json::string("down"),
+  }
+  assert_eq((delta(request, "dx"), delta(request, "dy")), (0, -112))
+  assert_eq(delta(request, "absent"), 0)
+  for key in ["half", "word"] {
+    let refused = try {
+      ignore(delta(request, key))
+      ""
+    } catch {
+      Failed(code~, ..) => code
+    }
+    assert_eq(refused, "invalid argument", msg=key)
+  }
+}

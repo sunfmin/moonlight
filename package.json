@@ -2,7 +2,7 @@
   "name": "moonlight",
   "private": true,
   "devDependencies": {
-    "moonlight-protocol": "github:sunfmin/moonlight-protocol#bf44861614f01033207007c5431979b83cb92a91",
+    "moonlight-protocol": "github:sunfmin/moonlight-protocol#b54ab83203d5a1a6360b31d17cef3d710ed9dd9c",
     "playwright-core": "1.62.0"
   }
 }

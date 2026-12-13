@@ -99,11 +99,35 @@ async function main() {
     assert.equal(missing.status,409)
     assert.equal(missing.json.reason,'missing-target')
 
+    // The wheel at a point of the list scrolls it: the row off screen comes
+    // into the inspection, and the action names the list and its deltas.
+    const rows=c=>c.controls.filter(x=>x.semanticId.startsWith('message:')).map(x=>x.semanticId)
+    const unscrolled=await a.ok('inspect')
+    assert.deepEqual(rows(unscrolled),['message:1','message:2','message:3'])
+    const feed=unscrolled.controls.find(x=>x.semanticId==='feed').rect
+    const scrolled=await a.ok('act',{kind:'scroll',x:feed.x+20,y:feed.y+20,dx:0,dy:112})
+    assert.deepEqual(scrolled.action,{kind:'scroll',semanticId:'feed',deltaX:0,deltaY:112,redacted:false})
+    assert.deepEqual(scrolled.outcome.changed,['feed'])
+    assert(scrolled.state.frame>unscrolled.state.frame)
+    assert.deepEqual(rows(await a.ok('inspect')),['message:3','message:4','message:5'])
+    await a.ok('act',{kind:'click',semanticId:'message:5'})
+    // Named by a row, the list it is in scrolls; past its end, nothing moves.
+    const back=await a.ok('act',{kind:'scroll',semanticId:'message:4',dx:0,dy:-500})
+    assert.deepEqual(back.action,{kind:'scroll',semanticId:'feed',deltaX:0,deltaY:-500,redacted:false})
+    assert.deepEqual(rows(await a.ok('inspect')),['message:1','message:2','message:3'])
+    assert.deepEqual((await a.ok('act',{kind:'scroll',semanticId:'feed',dy:-10})).outcome.changed,[])
+    // Outside every list, or by a fraction of a point, a scroll is refused.
+    const outside=await a.call('act',{kind:'scroll',semanticId:'submit',dx:0,dy:50})
+    assert.deepEqual([outside.status,outside.json.reason],[409,'not-scrollable'])
+    const fraction=await a.call('act',{kind:'scroll',semanticId:'feed',dx:0,dy:0.5})
+    assert.deepEqual([fraction.status,fraction.json.code],[409,'invalid argument'])
+
     // The recording is the profile's ActionRecords, the secret never in it.
     const recording=await a.ok('recording')
     assert.equal(recording.kind,'moonlight.recording')
     assert.equal(recording.scenario,'moonlight.conformance')
-    assert.deepEqual(recording.actions.map(r=>r.action.semanticId),['name','secret','submit'])
+    assert.deepEqual(recording.actions.map(r=>r.action.semanticId),['name','secret','submit','feed','message:5','feed','feed'])
+    assert.deepEqual(recording.actions[3].action,scrolled.action)
     assert(!JSON.stringify(recording).includes('hunter2'))
 
     // A frame is shown, not kept; a capture keeps it with its state.
