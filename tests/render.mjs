@@ -149,7 +149,6 @@ export async function render(browser,url,file,settle) {
     reset.exec("UPDATE deliveries SET issue=0,action='',failure='Factorium 命令不可用或超时' WHERE annotation=3")
     reset.close()
   }
-  writeFileSync(dir+'/lightbox.json',JSON.stringify({kind:'lightbox.manifest',version:1,images},null,2))
   console.log('Stable synthetic renders',Object.keys(images).length)
   return images
 }

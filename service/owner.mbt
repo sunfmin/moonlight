@@ -93,7 +93,7 @@ async fn signed(
   authenticator : Bytes,
   client : Bytes,
   signature : Bytes,
-) -> Bool {
+) -> Bool noraise {
   guard key.length() == 91 && key[0:26] == p256_prefix[:] else { return false }
   let dir = @fs.tmpdir(prefix="moonlight-verdict-") catch { _ => return false }
   defer (@fs.remove(dir, recursive=true) catch { _ => () })
@@ -126,6 +126,61 @@ async fn signed(
   } catch {
     _ => false
   }
+}
+
+///|
+/// An owner's WebAuthn assertion over a statement, as the browser sends it
+/// or the store keeps it.
+priv struct Assertion {
+  credential : String
+  authenticator : Bytes
+  client : Bytes
+  signature : Bytes
+}
+
+///|
+/// The assertion `json` carries: its credential and base64 parts.
+fn Assertion::from_json(json : Json) -> Assertion raise Declined {
+  guard json is Object(o) &&
+    o.get("credential") is Some(String(credential)) &&
+    o.get("authenticator") is Some(String(authenticator)) &&
+    o.get("client") is Some(String(client)) &&
+    o.get("signature") is Some(String(signature)) else {
+    raise Declined("认可内容无效")
+  }
+  {
+    credential,
+    authenticator: decode(authenticator),
+    client: decode(client),
+    signature: decode(signature),
+  }
+}
+
+///|
+/// Refuses the assertion unless its ceremony is over `statement` and `key`
+/// signed it, saying which failed.
+async fn Assertion::check(
+  self : Assertion,
+  key : Bytes,
+  statement : String,
+) -> Unit raise Declined {
+  ceremony("webauthn.get", statement, self.client, self.authenticator)
+  guard signed(key, self.authenticator, self.client, self.signature) else {
+    raise Declined("签名无效")
+  }
+}
+
+///|
+/// Whether the assertion is `key`'s, over `statement`.
+async fn Assertion::verifies(
+  self : Assertion,
+  key : Bytes,
+  statement : String,
+) -> Bool {
+  self.check(key, statement) catch {
+    _ => return false
+  }
+  true
 }
 
 ///|
@@ -240,28 +295,18 @@ pub fn sign_in_statement(nonce : String) -> String {
 /// same ceremony and signature a verdict needs, for a statement the caller
 /// issued and checks itself.
 pub async fn attests(db : String, statement : String, json : Json) -> Bool {
-  guard json is Object(o) &&
-    o.get("credential") is Some(String(credential)) &&
-    o.get("authenticator") is Some(String(authenticator)) &&
-    o.get("client") is Some(String(client)) &&
-    o.get("signature") is Some(String(signature)) else {
-    return false
-  }
   try {
-    let (authenticator, client, signature) = (
-      decode(authenticator),
-      decode(client),
-      decode(signature),
-    )
-    ceremony("webauthn.get", statement, client, authenticator)
+    let assertion = Assertion::from_json(json)
     let store = @db.open(db, migrations=@core.migrations)
     defer store.close()
     let keys = store.read(tx => {
       tx
-      .query("SELECT key FROM owners WHERE credential=?", [Text(credential)])
+      .query("SELECT key FROM owners WHERE credential=?", [
+        Text(assertion.credential),
+      ])
       .map(row => row.blob(0))
     })
-    keys is [key] && signed(key, authenticator, client, signature)
+    keys is [key] && assertion.verifies(key, statement)
   } catch {
     _ => false
   }

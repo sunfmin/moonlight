@@ -120,14 +120,13 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
         is [row] else {
         return Invalid
       }
-      let (field, old) = ("favourite", row.int(0))
-      if (old == 1) != value {
-        tx.execute("UPDATE versions SET \{field}=? WHERE id=?", [
+      if (row.int(0) == 1) != value {
+        tx.execute("UPDATE versions SET favourite=? WHERE id=?", [
           Int(if value { 1 } else { 0 }),
           Int(version),
         ])
         tx.change(
-          kind=field,
+          kind="favourite",
           id=version.to_string(),
           from=Some(ToJson::to_json(!value)),
           to=Some(ToJson::to_json(value)),

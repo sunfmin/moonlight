@@ -122,19 +122,42 @@ pub(all) enum Standing {
 ///|
 /// The subject a version's visual verdict is about, as the server signs it.
 pub fn Version::subject(self : Version) -> Json {
-  {
-    "kind": "visual",
-    "project": self.project,
-    "screen": self.screen,
-    "scenario": self.scenario,
-    "variant": self.variant,
-  }
+  visual_subject(
+    project=self.project,
+    screen=self.screen,
+    scenario=self.scenario,
+    variant=self.variant,
+  )
 }
 
 ///|
 /// The subject a flow's verdict is about, as the server signs it.
 pub fn Flow::subject(self : Flow) -> Json {
-  { "kind": "flow", "project": self.project, "flow": self.flow }
+  flow_subject(project=self.project, flow=self.flow)
+}
+
+///|
+/// A visual subject as a statement signs it and the store keeps it: its
+/// fields in this order, which the signature covers.
+pub fn visual_subject(
+  project~ : String,
+  screen~ : String,
+  scenario~ : String,
+  variant~ : String,
+) -> Json {
+  {
+    "kind": "visual",
+    "project": project,
+    "screen": screen,
+    "scenario": scenario,
+    "variant": variant,
+  }
+}
+
+///|
+/// A flow subject as a statement signs it and the store keeps it.
+pub fn flow_subject(project~ : String, flow~ : String) -> Json {
+  { "kind": "flow", "project": project, "flow": flow }
 }
 
 ///|

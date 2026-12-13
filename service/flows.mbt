@@ -2,10 +2,16 @@
 /// A flow's definition, `qa/flows/<flow>/flow.json` of the project's
 /// repository, as `trot-cli help ledger` describes it: read where it lives,
 /// never copied into the store (ADR 0003).
-async fn definition(
-  root : String,
-  flow : String,
-) -> Map[String, Json] raise Declined {
+priv struct Definition {
+  title : String
+  /// The route and each state on it.
+  steps : Array[Json]
+  /// The replay script's path in the repository, or "".
+  script : String
+}
+
+///|
+async fn definition(root : String, flow : String) -> Definition raise Declined {
   let text = @fs.read_text(root + "/qa/flows/\{flow}/flow.json") catch {
     _ => raise Declined("找不到流程 \{flow}")
   }
@@ -15,10 +21,16 @@ async fn definition(
   guard json is Object(o) &&
     o.get("kind") == Some("trot-cli.flow") &&
     o.get("version") == Some(1) &&
-    o.get("steps") is Some(Array(_)) else {
+    o.get("steps") is Some(Array(steps)) else {
     raise Declined("流程 \{flow} 不是 trot-cli 的格式")
   }
-  o
+  let text = (key : String, default : String) => {
+    match o.get(key) {
+      Some(String(value)) => value
+      _ => default
+    }
+  }
+  { title: text("title", flow), steps, script: text("script", ""), }
 }
 
 ///|
@@ -33,10 +45,10 @@ async fn flow_now(root : String, flow : String) -> Current raise Declined {
     .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
     raise Declined("找不到项目的 trot-cli 流程")
   }
-  let o = definition(root, flow)
-  guard o.get("steps") is Some(steps) else { raise Declined("流程无效") }
-  let script = match o.get("script") {
-    Some(String(path)) if !path.contains("..") =>
+  let { steps, script: path, .. } = definition(root, flow)
+  let script = match path {
+    "" => ""
+    path if !path.contains("..") =>
       hex(
         @crypto.sha256(
           @fs.read_binary(root + "/" + path) catch {
@@ -46,13 +58,12 @@ async fn flow_now(root : String, flow : String) -> Current raise Declined {
       )
     _ => ""
   }
-  let source = git(root, ["rev-parse", "HEAD"]) catch { _ => "" }
   {
     covers: {
-      "steps": hex(@crypto.sha256(@utf8.encode(steps.stringify()))),
+      "steps": hex(@crypto.sha256(@utf8.encode(Json::array(steps).stringify()))),
       "script": script,
     },
-    source,
+    source: head(root),
   }
 }
 
@@ -83,30 +94,22 @@ pub async fn flows(db : String) -> Json raise @db.StoreError {
       _ => continue
     }
     for flow in names {
-      let o = definition(root, flow) catch { _ => continue }
-      let title = match o.get("title") {
-        Some(String(title)) => title
-        _ => flow
-      }
-      let steps = match o.get("steps") {
-        Some(Array(steps)) =>
-          steps.map(step => {
-            let field = (key : String) => {
-              match step {
-                Object(s) if s.get(key) is Some(String(v)) => Json::string(v)
-                _ => Json::string("")
-              }
-            }
-            let json : Json = {
-              "name": field("name"),
-              "description": field("description"),
-              "screen": field("screen"),
-              "state": field("state"),
-            }
-            json
-          })
-        _ => []
-      }
+      let { title, steps, .. } = definition(root, flow) catch { _ => continue }
+      let steps = steps.map(step => {
+        let field = (key : String) => {
+          match step {
+            Object(s) if s.get(key) is Some(String(v)) => Json::string(v)
+            _ => Json::string("")
+          }
+        }
+        let json : Json = {
+          "name": field("name"),
+          "description": field("description"),
+          "screen": field("screen"),
+          "state": field("state"),
+        }
+        json
+      })
       list.push({
         "project": project,
         "flow": flow,

@@ -38,12 +38,28 @@ fn live_routes(
   sessions : @live.Sessions,
   owners : Owners,
 ) -> Unit raise {
-  ctx.get("/owner/nonce", (_, res) => {
+  // What the owner signs to sign in: a nonce, good once, for the
+  // enrolled passkey to sign as a verdict's statement is signed.
+  ctx.post("/owner/nonce", (req, res) => {
+    guard req.headers.get("x-moonlight") == Some("owner") else {
+      return res.send_void(status=403)
+    }
+    let state = @service.owner_state(db) catch { _ => Json::null() }
+    guard state is Object(s) &&
+      s.get("owner") is Some(Object(owner)) &&
+      owner.get("credential") is Some(credential) else {
+      return res.send_json({ "error": "请先登记主人" }, status=409)
+    }
     let nonce = @live.token()
     owners.nonces[nonce] = true
     let statement = @service.sign_in_statement(nonce)
     res.send_json(
-      { "statement": statement, "challenge": @service.challenge(statement) },
+      {
+        "nonce": nonce,
+        "statement": statement,
+        "challenge": @service.challenge(statement),
+        "credential": credential,
+      },
       headers={ "Cache-Control": "no-store" },
     )
   })

@@ -17,15 +17,8 @@ priv enum Subject {
 impl ToJson for Subject with fn to_json(self) {
   match self {
     Visual(project~, screen~, scenario~, variant~) =>
-      {
-        "kind": "visual",
-        "project": project,
-        "screen": screen,
-        "scenario": scenario,
-        "variant": variant,
-      }
-    Flow(project~, flow~) =>
-      { "kind": "flow", "project": project, "flow": flow }
+      @review.visual_subject(project~, screen~, scenario~, variant~)
+    Flow(project~, flow~) => @review.flow_subject(project~, flow~)
   }
 }
 
@@ -213,20 +206,11 @@ pub async fn propose(db : String, json : Json) -> @core.Answer {
 /// the enrolled owner's passkey. A statement about a subject that changed
 /// since, or after another verdict on it, is refused as stale.
 pub async fn decide(db : String, json : Json) -> @core.Answer {
-  guard json is Object(o) &&
-    o.get("statement") is Some(String(text)) &&
-    o.get("credential") is Some(String(credential)) &&
-    o.get("authenticator") is Some(String(authenticator)) &&
-    o.get("client") is Some(String(client)) &&
-    o.get("signature") is Some(String(signature)) else {
+  guard json is Object(o) && o.get("statement") is Some(String(text)) else {
     return @core.Answer::usage("invalid verdict")
   }
   deciding(db, store => {
-    let (authenticator, client, signature) = (
-      decode(authenticator),
-      decode(client),
-      decode(signature),
-    )
+    let assertion = Assertion::from_json(json)
     let statement = @json.parse(text) catch { _ => Json::null() }
     guard statement is Object(statement) &&
       statement.get("moonlight") == Some("verdict/1") &&
@@ -237,17 +221,16 @@ pub async fn decide(db : String, json : Json) -> @core.Answer {
       raise Declined("认可内容无效")
     }
     let subject = Subject::parse(subject)
-    ceremony("webauthn.get", text, client, authenticator)
     let key = reading(store, tx => {
       match
-        tx.query("SELECT key FROM owners WHERE credential=?", [Text(credential)]) {
+        tx.query("SELECT key FROM owners WHERE credential=?", [
+          Text(assertion.credential),
+        ]) {
         [row] => row.blob(0)
         _ => raise Declined("不是主人的通行密钥")
       }
     })
-    guard signed(key, authenticator, client, signature) else {
-      raise Declined("签名无效")
-    }
+    assertion.check(key, text)
     let current = now(store, subject)
     writing(store, tx => {
       let stale = reason(tx, covers, current.covers)
@@ -260,10 +243,10 @@ pub async fn decide(db : String, json : Json) -> @core.Answer {
         [
           Text(subject.key()),
           Text(text),
-          Text(credential),
-          Blob(authenticator),
-          Blob(client),
-          Blob(signature),
+          Text(assertion.credential),
+          Blob(assertion.authenticator),
+          Blob(assertion.client),
+          Blob(assertion.signature),
         ],
       )[0].int(0)
       tx.change(
@@ -345,15 +328,14 @@ pub async fn verdicts(db : String) -> @core.Answer {
         _ => Map([])
       }
       let subject_key = row.text(1)
-      let signed_ok = match keys.get(row.text(3)) {
-        Some(key) =>
-          (try {
-            ceremony("webauthn.get", text, row.blob(5), row.blob(4))
-            true
-          } catch {
-            _ => false
-          }) &&
-          signed(key, row.blob(4), row.blob(5), row.blob(6))
+      let kept : Assertion = {
+        credential: row.text(3),
+        authenticator: row.blob(4),
+        client: row.blob(5),
+        signature: row.blob(6),
+      }
+      let signed_ok = match keys.get(kept.credential) {
+        Some(key) => kept.verifies(key, text)
         None => false
       }
       let chained = fields.get("previous") ==

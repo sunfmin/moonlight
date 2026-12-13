@@ -227,6 +227,19 @@ async fn[T] Sessions::run(
 }
 
 ///|
+/// Keeps the scenario and variant a SceneState names, which a reconnection
+/// selects again.
+fn Session::shows(self : Session, state : Json) -> Unit {
+  guard state is Object(s) else { return }
+  if s.get("scenario") is Some(String(scenario)) {
+    self.scenario = scenario
+  }
+  if s.get("variant") is Some(variant) {
+    self.variant = variant
+  }
+}
+
+///|
 /// The session's SceneState: its identity, generation, revision and frame,
 /// the point to resynchronize from. Answers `lost` once, after a reconnection.
 pub async fn Sessions::state(
@@ -236,14 +249,7 @@ pub async fn Sessions::state(
   let state = self.run(session, wire => {
     self.provider.call(Get, "/session/\{wire}/moonlight/state")
   })
-  if state is Object(s) {
-    if s.get("scenario") is Some(String(scenario)) {
-      session.scenario = scenario
-    }
-    if s.get("variant") is Some(variant) {
-      session.variant = variant
-    }
-  }
+  session.shows(state)
   let lost = session.lost
   session.lost = ""
   { "id": session.id, "state": state, "lost": lost }
@@ -291,14 +297,7 @@ pub async fn Sessions::scene(
       self.provider.call(Post, "/session/\{wire}/moonlight/\{verb}", body={})
     }
   })
-  if verb == "select" && body is Object(b) {
-    if b.get("scenario") is Some(String(scenario)) {
-      session.scenario = scenario
-    }
-    if b.get("variant") is Some(variant) {
-      session.variant = variant
-    }
-  }
+  session.shows(state)
   state
 }
 
@@ -494,7 +493,7 @@ fn record(
     .collect()
   changed.sort()
   let action : Map[String, Json] = {
-    "kind": Json::string(if kind == "type" { "type" } else { kind }),
+    "kind": Json::string(kind),
     "semanticId": Json::string(semantic),
     "redacted": Json::boolean(kind == "type" && secure),
   }

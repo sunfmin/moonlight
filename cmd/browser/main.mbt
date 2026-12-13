@@ -139,7 +139,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       return (
         { ..s, signing: true, error: "", },
         @cmd.perform(why => send(Decided(why)), () => {
-          sign(subject, decision).wait() catch {
+          ceremony("/verdict/propose", "/verdict", proposal(subject, decision)).wait() catch {
             _ => "通行密钥不可用"
           }
         }),

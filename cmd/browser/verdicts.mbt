@@ -9,12 +9,17 @@ extern "js" fn read_flows() -> @js.Promise[String] =
   #| () => fetch('/flows',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():'')
 
 ///|
-/// The owner's ceremony for one verdict, all of it in the browser that holds
-/// the passkey: enroll it the first time, then sign the statement the server
-/// proposes. Answers "" once recorded, else why not. The relying party is
-/// localhost, so a page on 127.0.0.1 moves there first.
-extern "js" fn sign(subject : String, decision : String) -> @js.Promise[String] =
-  #| async (subject, decision) => {
+/// The owner's passkey ceremony, all of it in the browser that holds the
+/// passkey: enroll it the first time, then have the server propose a
+/// statement at `propose`, sign it, and submit the assertion with the
+/// proposal to `submit`. Answers "" once accepted, else why not. The relying
+/// party is localhost, so a page on 127.0.0.1 moves there first.
+extern "js" fn ceremony(
+  propose : String,
+  submit : String,
+  body : String,
+) -> @js.Promise[String] =
+  #| async (propose, submit, body) => {
   #|   if (location.hostname !== 'localhost') {
   #|     location.replace(location.href.replace(location.hostname, 'localhost'))
   #|     return '正在切换到 localhost'
@@ -39,19 +44,30 @@ extern "js" fn sign(subject : String, decision : String) -> @js.Promise[String] 
   #|         authenticator:b64(made.response.getAuthenticatorData())})
   #|       if (!enrolled.ok) return enrolled.body.error || '登记失败'
   #|     }
-  #|     const asked = await call('/verdict/propose', {...JSON.parse(subject), decision})
-  #|     if (!asked.ok) return asked.body.error || '无法认可'
+  #|     const asked = await call(propose, JSON.parse(body))
+  #|     if (!asked.ok) return asked.body.error || '主人验证失败'
   #|     const got = await navigator.credentials.get({publicKey:{challenge:bytes(asked.body.challenge),
   #|       rpId:'localhost', userVerification:'required',
   #|       allowCredentials:[{type:'public-key', id:bytes(asked.body.credential)}]}})
-  #|     const done = await call('/verdict', {statement:asked.body.statement, credential:asked.body.credential,
+  #|     const done = await call(submit, {...asked.body,
   #|       authenticator:b64(got.response.authenticatorData), client:b64(got.response.clientDataJSON),
   #|       signature:b64(got.response.signature)})
-  #|     return done.ok ? '' : (done.body.error || '认可失败')
+  #|     return done.ok ? '' : (done.body.error || '主人验证失败')
   #|   } catch (e) {
   #|     return e && e.name === 'NotAllowedError' ? '已取消' : '通行密钥不可用'
   #|   }
   #| }
+
+///|
+/// What the server proposes for the owner to sign about `subject`, a
+/// target's JSON: `decision` on it.
+fn proposal(subject : String, decision : String) -> String {
+  let parsed = @json.parse(subject) catch { _ => Json::null() }
+  guard parsed is Object(o) else { return subject }
+  let body = o.copy()
+  body["decision"] = Json::string(decision)
+  Json::object(body).stringify()
+}
 
 ///|
 /// What the owner can ask about a subject: `{"version": id}` or a flow.

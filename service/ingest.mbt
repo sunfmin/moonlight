@@ -33,6 +33,20 @@ priv struct Shot {
 }
 
 ///|
+/// The shot of `screen` when `bytes` is a PNG of bounded size, keyed by
+/// its SHA-256.
+fn Shot::of(screen : String, bytes : Bytes) -> Shot? {
+  (@png.decode(bytes, max_output=134217728) |> ignore) catch {
+    _ => return None
+  }
+  Some({
+    screen,
+    digest: @crypto.sha256(bytes).iter().map(b => b.to_hex()).join(""),
+    bytes,
+  })
+}
+
+///|
 fn invalid(why : String) -> @core.Answer {
   @core.Answer::refuse(
     InvalidShot,
@@ -72,11 +86,10 @@ async fn ingest(
     let bytes = @fs.read_binary(path) catch {
       _ => return invalid("cannot read \{screen}")
     }
-    (@png.decode(bytes, max_output=134217728) |> ignore) catch {
-      _ => return invalid("invalid or oversized PNG for \{screen}")
+    guard Shot::of(screen, bytes) is Some(shot) else {
+      return invalid("invalid or oversized PNG for \{screen}")
     }
-    let digest = @crypto.sha256(bytes).iter().map(b => b.to_hex()).join("")
-    batch.push({ screen, digest, bytes, })
+    batch.push(shot)
   }
   let source = evidence(paths, repo) catch {
     _ =>

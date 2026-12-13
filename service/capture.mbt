@@ -18,17 +18,16 @@ pub async fn capture(
     o.get("variant") is Some(variant) else {
     return invalid("the frame names no scenario or variant")
   }
-  (@png.decode(png, max_output=134217728) |> ignore) catch {
-    _ => return invalid("the provider's frame is not a PNG")
+  guard Shot::of(screen, png) is Some(shot) else {
+    return invalid("the provider's frame is not a PNG")
   }
-  let digest = @crypto.sha256(png).iter().map(b => b.to_hex()).join("")
   with_store(db, store => {
     let root = store.read(tx => root_of(tx, project))
     let revision = if root == "" { "" } else { head(root) }
     let lock = store_lock(db)
     defer lock.close()
     let (versions, changed) = store.write(dry_run=false, tx => {
-      save(tx, project, [{ screen, digest, bytes: png, }], {
+      save(tx, project, [shot], {
         scenario,
         variant: @review.variant_label(variant),
         revision,

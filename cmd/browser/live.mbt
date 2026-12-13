@@ -62,41 +62,38 @@ priv enum LiveMsg {
 }
 
 ///|
-/// Signs the owner in for live control with their passkey on localhost,
-/// then opens a session, or resumes this tab's. Answers the session's JSON,
-/// or `{"error": …}`.
-extern "js" fn live_open() -> @js.Promise[String] =
+/// This tab's live session, kept across a reload of the page, or "".
+extern "js" fn kept_session() -> String =
+  #| () => sessionStorage.getItem('moonlight-live') || ''
+
+///|
+/// Opens a live session as the signed-in owner, and keeps it for this tab.
+/// Answers the session's JSON, or `{"error": …}`.
+extern "js" fn open_session() -> @js.Promise[String] =
   #| async () => {
-  #|   const kept = sessionStorage.getItem('moonlight-live')
-  #|   if (kept) return kept
-  #|   if (location.hostname !== 'localhost') {
-  #|     location.replace(location.href.replace(location.hostname, 'localhost'))
-  #|     return JSON.stringify({error: '正在切换到 localhost'})
-  #|   }
-  #|   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)))
-  #|   const bytes = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')), c => c.charCodeAt(0))
-  #|   try {
-  #|     const {owner} = await fetch('/owner').then(r => r.json())
-  #|     if (!owner) return JSON.stringify({error: '还没有主人：先在一张截图上点 ✓ 登记通行密钥'})
-  #|     const asked = await fetch('/owner/nonce').then(r => r.json())
-  #|     const got = await navigator.credentials.get({publicKey: {challenge: bytes(asked.challenge),
-  #|       rpId: 'localhost', userVerification: 'required',
-  #|       allowCredentials: [{type: 'public-key', id: bytes(owner.credential)}]}})
-  #|     const signed = await fetch('/owner/session', {method: 'POST',
-  #|       headers: {'Content-Type': 'application/json', 'X-Moonlight': 'owner'},
-  #|       body: JSON.stringify({nonce: JSON.parse(asked.statement).nonce, credential: owner.credential,
-  #|         authenticator: b64(got.response.authenticatorData), client: b64(got.response.clientDataJSON),
-  #|         signature: b64(got.response.signature)})})
-  #|     if (!signed.ok) return JSON.stringify({error: '不是主人的通行密钥'})
-  #|     const opened = await fetch('/live', {method: 'POST', headers: {'X-Moonlight': 'live'}, body: '{}'})
-  #|     const text = await opened.text()
-  #|     if (opened.ok) sessionStorage.setItem('moonlight-live', text)
-  #|     else if (opened.status === 404) return JSON.stringify({error: '这个 Moonlight 没有接提供方：用 moonlight serve --provider 启动'})
-  #|     return text || JSON.stringify({error: '无法连接提供方'})
-  #|   } catch (e) {
-  #|     return JSON.stringify({error: e && e.name === 'NotAllowedError' ? '已取消' : '通行密钥不可用'})
-  #|   }
+  #|   const opened = await fetch('/live', {method: 'POST', headers: {'X-Moonlight': 'live'}, body: '{}'})
+  #|   const text = await opened.text()
+  #|   if (opened.ok) sessionStorage.setItem('moonlight-live', text)
+  #|   else if (opened.status === 404) return JSON.stringify({error: '这个 Moonlight 没有接提供方：用 moonlight serve --provider 启动'})
+  #|   return text || JSON.stringify({error: '无法连接提供方'})
   #| }
+
+///|
+/// Resumes this tab's session, or signs the owner in with the passkey and
+/// opens one. Answers the session's JSON, or `{"error": …}`.
+async fn live_open() -> String noraise {
+  let kept = kept_session()
+  if kept != "" {
+    return kept
+  }
+  let why = ceremony("/owner/nonce", "/owner/session", "{}").wait() catch {
+    _ => "通行密钥不可用"
+  }
+  guard why == "" else { return ({ "error": why } : Json).stringify() }
+  open_session().wait() catch {
+    _ => ({ "error": "无法连接提供方" } : Json).stringify()
+  }
+}
 
 ///|
 /// One call of the session's routes with its token: the answer's JSON, or
@@ -224,15 +221,19 @@ fn live_update(
       call(l, "inspect", "", t => Inspected(t), send),
     ])
   }
+  // Every input goes to the provider one at a time, as an action.
+  let act = (next : Live, body : Json) => {
+    guard !l.busy else { return (s, @cmd.none) }
+    (
+      with_live({ ..next, busy: true, }),
+      call(l, "act", body.stringify(), t => Done("act", t), send),
+    )
+  }
   match m {
     Start =>
       (
         with_live({ ..l, busy: true, status: "", }),
-        @cmd.perform(t => send(Lived(Opened(t))), () => {
-          live_open().wait() catch {
-            _ => ""
-          }
-        }),
+        @cmd.perform(t => send(Lived(Opened(t))), live_open),
       )
     Opened(body) => {
       let json = parsed(body)
@@ -334,41 +335,25 @@ fn live_update(
       (with_live({ ..l, variants, }), @cmd.none)
     }
     Act(id) => {
-      let control = l.controls.search_by(c => {
-        words(field(c, "semanticId")) == id
-      })
-      let typing = control
-        .map(i => {
-          array(field(l.controls[i], "traits")).contains(
-            Json::string("textField"),
-          )
+      // A text field clicked becomes where typing goes.
+      let typing = l.controls
+        .iter()
+        .any(c => {
+          words(field(c, "semanticId")) == id &&
+          array(field(c, "traits")).contains(Json::string("textField"))
         })
-        .unwrap_or(false)
-      let body : Json = { "kind": "click", "semanticId": id }
-      (
-        with_live({
-          ..l,
-          busy: true,
-          target: if typing {
-            id
-          } else {
-            l.target
-          },
-        }),
-        call(l, "act", body.stringify(), t => Done("act", t), send),
-      )
+      act({ ..l, target: if typing { id } else { l.target }, }, {
+        "kind": "click",
+        "semanticId": id,
+      })
     }
     Tap(x, y) => {
       let variant = field(l.state, "variant")
-      let body : Json = {
+      act(l, {
         "kind": "click",
         "x": x * number(field(variant, "width")).to_double(),
         "y": y * number(field(variant, "height")).to_double(),
-      }
-      (
-        with_live({ ..l, busy: true, }),
-        call(l, "act", body.stringify(), t => Done("act", t), send),
-      )
+      })
     }
     Scene(verb, index) => {
       let body : Json = if verb == "select" && l.variants.get(index) is Some(v) {
@@ -394,18 +379,16 @@ fn live_update(
       (with_live({ ..l, busy: false, status, }), refresh(l))
     }
     Type(text) => (with_live({ ..l, text, }), @cmd.none)
-    Typed => {
-      guard l.target != "" && !l.busy else { return (s, @cmd.none) }
-      let body : Json = {
-        "kind": "type",
-        "semanticId": l.target,
-        "text": l.text,
+    Typed =>
+      if l.target == "" {
+        (s, @cmd.none)
+      } else {
+        act({ ..l, text: "", }, {
+          "kind": "type",
+          "semanticId": l.target,
+          "text": l.text,
+        })
       }
-      (
-        with_live({ ..l, busy: true, text: "", }),
-        call(l, "act", body.stringify(), t => Done("type", t), send),
-      )
-    }
     Project(project) => (with_live({ ..l, project, }), @cmd.none)
     Screen(screen) => (with_live({ ..l, screen, }), @cmd.none)
     Capture => {
