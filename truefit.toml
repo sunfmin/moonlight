@@ -3,8 +3,10 @@
 # ADR, docs/adr/<number>-<title>.md.
 [promises]
 sources = ["CLAUDE.md", "docs/adr/*.md"]
-# moon test -v prints `[module] test <file>:<line> ("<name>") ok` for each test.
-tests = ". scripts/moon-path && moon test --target native -v 2>&1 | sed -n 's/.*(\"\\(.*\\)\") ok$/\\1/p'"
+# The suite's test names, read from the sources (scripts/test-names.sh):
+# MoonBit lists no test without running them all, and the gate's slimfit
+# check has run them already. A listing that fails fails `truefit check`.
+tests = "scripts/test-names.sh"
 
 [[standin]]
 name = "factorium"
