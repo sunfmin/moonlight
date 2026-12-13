@@ -15,19 +15,19 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "prod_lines": 332,
-      "commits_90d": 9,
-      "commits_total": 9,
-      "reason": "Command.help supplies both the parser and manual. The single dispatch match translates arguments for store operations and the loopback server, and finish owns JSON output and exit codes. Binary tests check these outcomes. Splitting the match would move option lookups away from their declarations without removing any."
-    },
-    {
-      "suite": "moonbit",
       "file": "cmd/browser/main.mbt",
       "prod_lines": 265,
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "prod_lines": 404,
+      "commits_90d": 21,
+      "commits_total": 21,
+      "reason": "the binary's entry point, already thin: each command's help text on the Command enum, the manual assembled from them, and one dispatch that maps parsed arguments to a @core.Request for @service.handle (the deep module). Its churn is commands and help being added, not logic leaking in; splitting it would spread one command's help and its argument mapping over two files"
     }
   ],
   "kept_spans": [
