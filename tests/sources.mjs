@@ -100,7 +100,11 @@ async function migration(dir) {
   cli('bind','garden','garden')
   cli('unbind','garden')
   const db=new DatabaseSync(env.MOONLIGHT_DB)
-  db.exec(`DROP TABLE sources; ALTER TABLE deliveries DROP COLUMN origin;
+  // Back to the schema of version 3: undo migrations 5 and 4.
+  db.exec(`DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;
+    ALTER TABLE versions DROP COLUMN scenario; ALTER TABLE versions DROP COLUMN variant;
+    ALTER TABLE versions DROP COLUMN source; ALTER TABLE versions DROP COLUMN provenance;
+    DROP TABLE sources; ALTER TABLE deliveries DROP COLUMN origin;
     PRAGMA user_version=3;
     INSERT INTO annotations(version,x,y,body,token) VALUES(1,.1,.4,'old','old');`)
   db.close()
