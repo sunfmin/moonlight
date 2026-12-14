@@ -18,10 +18,19 @@ async test "only new bound pins queue automatically and explicit send is idempot
     let export_path = db + ".original"
     let inspect = ["annotation", "1", "--db", db, "--png", export_path]
     let read_wrong = run([..inspect, "--store", "other"], exe~)
-    let info = @json.parse(run(inspect, exe~).1)
+    let marked_path = db + ".marked"
+    let info = @json.parse(run([..inspect, "--marked", marked_path], exe~).1)
     assert_eq(@fs.read_binary(export_path), lake_png())
+    // The marked picture is the version's, its notes drawn on it.
+    let marked = @fs.read_binary(marked_path)
+    assert_true(marked != lake_png() && @png.is_signature(marked))
     guard info is Object(fields) else { fail("missing data") }
     assert_eq(fields.get("text"), Some("first"))
+    assert_eq(fields.get("number"), Some(1))
+    assert_eq(
+      fields.get("place"),
+      Some("the point 20% across and 80% down the image"),
+    )
     guard fields.get("store") is Some(String(uuid)) else {
       fail("missing identity")
     }

@@ -172,8 +172,9 @@ pub fn targets_of(answer : Json) -> Array[Target] {
 ///|
 /// What a route of a live session answered the browser, each field empty
 /// when it gave none: the session opened (id, token), its SceneState, why
-/// its state was lost, the target it is bound to and the runtime it renders
-/// on; or the error, and whether the session has ended.
+/// its state was lost, the target it is bound to, the runtime it renders
+/// on and why it cannot be annotated; or the error, and whether the session
+/// has ended.
 pub(all) struct Answer {
   id : String
   token : String
@@ -181,6 +182,7 @@ pub(all) struct Answer {
   lost : String
   target : Json
   runtime : Json
+  annotation : String
   error : String
   ended : Bool
 }
@@ -201,6 +203,7 @@ pub fn answer_of(body : String) -> Answer {
     lost: words(field(json, "lost")),
     target: field(json, "target"),
     runtime: field(json, "runtime"),
+    annotation: words(field(json, "annotation")),
     error: words(field(json, "error")),
     ended: field(json, "ended") is True,
   }

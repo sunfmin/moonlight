@@ -63,7 +63,16 @@ fn read_location(s : Model) -> Model {
   }
   let name = param("filter")
   let filter = if filters.contains(name) { name } else { filters[0] }
-  { ..s, page, origin, focus, selected, filter, details: 0, }
+  let only = if page == Feedback {
+    param("notes")
+    .split(",")
+    .map(id => positive_id(id.to_owned()))
+    .filter(id => id > 0)
+    .collect()
+  } else {
+    []
+  }
+  { ..s, page, origin, focus, selected, filter, only, details: 0, }
 }
 
 ///|
@@ -101,8 +110,10 @@ fn navigate(
     },
     kind=AfterRender,
   )
+  // Only following a link keeps the notes it names.
+  let only = if m is Follow { next.only } else { [] }
   (
-    { ..next, draft: None, zoom: false, compare: false, against: 0, },
+    { ..next, draft: None, zoom: false, compare: false, against: 0, only, },
     if m is Navigate(_) {
       @cmd.batch([scroll, fetch_library(send)])
     } else {

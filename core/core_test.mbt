@@ -126,7 +126,7 @@ test "every command of argv and HTTP reads back" {
   let requests : Array[@core.Request] = [
     Bind(project="Sky", checkout=Some("atlas")),
     Bind(project="Sky", checkout=None),
-    Annotation(id="1", png=""),
+    Annotation(id="1", png="", marked="marked-1.png"),
     Verdicts,
     RequestReview(version=Some(3), project="", flow="", note="ready"),
     RequestReview(version=None, project="Sky", flow="login", note=""),
@@ -146,6 +146,17 @@ test "every command of argv and HTTP reads back" {
       state="{\"scenario\":\"a\"}",
       digest="",
       latest="null",
+    ),
+    Annotate(
+      project="MoonlightConformance",
+      origin="https://github.com/sunfmin/moonlight-protocol.git",
+      root="",
+      screen="Sign in",
+      png=b"\x89PNG\x00\xff",
+      state="{\"scenario\":\"a\"}",
+      digest="",
+      latest="null",
+      notes="[{\"x\":0.1,\"y\":0.2,\"text\":\"Lift\",\"token\":\"t\"}]",
     ),
   ]
   for request in requests {

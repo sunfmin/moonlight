@@ -42,6 +42,63 @@ fn position(x : Double, y : Double) -> Array[String] {
 }
 
 ///|
+/// Where a box lies on its picture, from its top left, all in fractions.
+fn area(
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+) -> Array[String] {
+  [..position(x, y), "width:\{width*100.0}%", "height:\{height*100.0}%"]
+}
+
+///|
+/// A kept note on its version's picture, numbered (ADR 0009).
+fn pin(
+  note : @review.Annotation,
+  number : String,
+  selected~ : Bool = false,
+) -> @h.Html {
+  marker(
+    note.x,
+    note.y,
+    note.width,
+    note.height,
+    number,
+    title=note.text,
+    selected~,
+  )
+}
+
+///|
+/// A note drawn on its picture, numbered: a pin at its point, or its box
+/// with the pin at the box's top left.
+fn marker(
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+  number : String,
+  title? : String,
+  selected~ : Bool = false,
+) -> @h.Html {
+  if width == 0.0 {
+    return @h.span(
+      class="pin" + active(selected),
+      style=position(x, y),
+      title?,
+      number,
+    )
+  }
+  @h.span(
+    class="box" + active(selected),
+    style=area(x, y, width, height),
+    title?,
+    [@h.span(class="pin", number)],
+  )
+}
+
+///|
 fn plate(
   v : @review.Version,
   draft : Draft?,
@@ -51,14 +108,7 @@ fn plate(
 ) -> @h.Html {
   let pins = []
   for i, note in v.annotations {
-    pins.push(
-      @h.span(
-        class="pin" + active(note.id == selected),
-        style=position(note.x, note.y),
-        title=note.text,
-        (i + 1).to_string(),
-      ),
-    )
+    pins.push(pin(note, (i + 1).to_string(), selected=note.id == selected))
   }
   if draft is Some(d) {
     pins.push(

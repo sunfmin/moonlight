@@ -55,12 +55,8 @@ async fn review(store : @db.Store, db : String, json : Json) -> @core.Answer {
   let projects = store.read(tx => {
     let rows = match edit {
       Pin(version, x, y, text, token) => {
-        guard x >= 0 &&
-          y >= 0 &&
-          x <= 1 &&
-          y <= 1 &&
-          text.trim() != "" &&
-          text.length() <= 500 &&
+        guard @review.valid_mark(x, y, 0, 0) &&
+          @review.valid_note(text) &&
           token != "" else {
           return []
         }
@@ -129,39 +125,67 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
         )
       }
     }
-    Pin(version, x, y, text, token) => {
-      let fields : Array[@moondb.Value] = [
-        Int(version),
-        Double(x),
-        Double(y),
-        Text(text),
-        Text(token),
-      ]
-      match
-        tx.query(
-          "INSERT INTO annotations(version,x,y,body,token,saved) VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(token) DO NOTHING RETURNING id",
-          fields,
-        ) {
-        [added] => {
-          tx.change(
-            kind="annotation",
-            id=added.int(0).to_string(),
-            from=None,
-            to=Some({ "version": version, "x": x, "y": y, "text": text }),
-          )
-          return enqueue(tx, added.int(0), 0)
-        }
-        _ =>
-          if tx
-            .query(
-              "SELECT id FROM annotations WHERE version=? AND x=? AND y=? AND body=? AND token=?",
-              fields,
-            )
-            .is_empty() {
-            return Invalid
-          }
-      }
-    }
+    Pin(version, x, y, text, token) =>
+      return note(tx, version, x, y, 0, 0, text, token).0
   }
   Applied
+}
+
+///|
+/// Keeps one note on `version`, marking a point or a box, and queues it for
+/// its project's checkout, with its id. The same `token` again keeps
+/// nothing more: the same note answers Applied, another one Invalid.
+fn note(
+  tx : @db.Tx,
+  version : Int32,
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+  text : String,
+  token : String,
+) -> (EditResult, Int32) raise {
+  let fields : Array[@moondb.Value] = [
+    Int(version),
+    Double(x),
+    Double(y),
+    Double(width),
+    Double(height),
+    Text(text),
+    Text(token),
+  ]
+  match
+    tx.query(
+      "INSERT INTO annotations(version,x,y,width,height,body,token,saved) VALUES (?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(token) DO NOTHING RETURNING id",
+      fields,
+    ) {
+    [added] => {
+      let to : Map[String, Json] = {
+        "version": Json::number(version.to_double()),
+        "x": Json::number(x),
+        "y": Json::number(y),
+        "text": Json::string(text),
+      }
+      if width > 0 {
+        to["width"] = Json::number(width)
+        to["height"] = Json::number(height)
+      }
+      tx.change(
+        kind="annotation",
+        id=added.int(0).to_string(),
+        from=None,
+        to=Some(Json::object(to)),
+      )
+      (enqueue(tx, added.int(0), 0), added.int(0))
+    }
+    _ =>
+      match
+        tx.query(
+          "SELECT id FROM annotations WHERE version=? AND x=? AND y=? AND width=? AND height=? AND body=? AND token=?",
+          fields,
+        ) {
+        [kept] => (Applied, kept.int(0))
+        _ => (Invalid, 0)
+      }
+  }
 }

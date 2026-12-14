@@ -100,6 +100,10 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
  box-shadow:0 1px 5px #0004; pointer-events:none
 }
 .pin svg {width:20px;height:20px;display:block;stroke-linecap:round}
+/* A box note (ADR 0009): the pin's colour as a frame over the area, its number at the top left corner. */
+.box {position:absolute;border:2px solid #cc481d;background:#cc481d14;box-shadow:0 0 0 1px #fff9;pointer-events:none}
+.box .pin {left:0;top:0}
+.box.active {box-shadow:0 0 0 5px #cc481d66}
 .heart.active {color:#b84645}
 .heart.active path {fill:currentColor}
 .approve.active {background:var(--positive);color:var(--bg)}
@@ -173,6 +177,14 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .original {gap:18px;text-align:left}
 .original div {min-width:0}
 .original img {height:86px;width:60px;object-fit:contain;background:var(--soft)}
+/* A feedback row's picture carries its note, point or box, where it lies. */
+.marked {flex:none;width:60px;height:86px;display:grid;place-items:center;background:var(--soft)}
+.marked>span {position:relative;display:block;line-height:0}
+.original .marked img {width:auto;height:auto;max-width:60px;max-height:86px;display:block}
+.marked .pin {width:16px;height:16px;font-size:9px;border-width:1px}
+.marked .box {border-width:1px}
+.inbox .only {justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--rule)}
+.inbox .only .all {color:var(--positive);font-weight:600}
 .original strong {font:21px var(--book)}
 .original small,.original span,.event small {display:block}
 .original small {margin:3px 0 6px}
@@ -197,6 +209,8 @@ html:has(.details[open]) {overflow:hidden}
  .feedback-row>div {margin-left:66px}
  .original {width:100%;gap:14px}
  .original img {width:52px;height:74px}
+ .marked {width:52px;height:74px}
+ .original .marked img {max-width:52px;max-height:74px}
  .filters {font-size:13px;justify-content:space-between;gap:4px}
  .inbox h1 {font-size:26px;margin:22px 0 10px}
 }
@@ -227,7 +241,26 @@ html:has(.details[open]) {overflow:hidden}
 .live .start,.console .export,.console form button,.console .line button {border:1px solid var(--rule);border-radius:4px;padding:7px 14px;font-size:13px}
 .stage {display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:28px;margin-top:24px;align-items:start}
 .scene {background:var(--soft);overflow:auto;max-height:calc(100vh - 220px);padding:28px;display:grid;justify-items:center}
-.screen {cursor:crosshair;box-shadow:0 10px 30px #0002;background:var(--bg)}
+/* The frame only takes notes: a press never reaches the app, so a finger draws rather than pans it. Frozen, it says so with the sand rule. */
+.screen {position:relative;cursor:crosshair;box-shadow:0 10px 30px #0002;background:var(--bg);touch-action:none;user-select:none}
+.screen.active {outline:3px solid var(--sand);outline-offset:4px}
+.screen .pin {width:24px;height:24px;font-size:12px}
+.console .annotate {display:grid;gap:10px;border-bottom:1px solid var(--rule);padding-bottom:16px}
+.annotate .hint {margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+.annotate ol {list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.annotate li {display:flex;align-items:center;gap:8px}
+.annotate li b {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:white;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
+.annotate .drop {color:var(--muted);padding:2px 6px;font-size:16px}
+.annotate .line {justify-content:flex-end;gap:8px}
+.annotate .deliver {background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.annotate .deliver:disabled {opacity:.4}
+.annotate .sent {margin:0;display:grid;gap:2px}
+.annotate .sent .view {justify-self:start;color:var(--positive);font-weight:600;font-size:14px;text-align:left}
+.scrolls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.scrolls li {display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--rule)}
+.scrolls li>span {flex:1;min-width:0;display:flex;justify-content:space-between;gap:12px}
+.scrolls button {border:1px solid var(--rule);border-radius:4px;width:30px;height:28px}
+.scrolls button:disabled,.control:disabled {opacity:.4}
 .screen img {max-width:none;max-height:none;image-rendering:pixelated;height:auto}
 .console {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;position:sticky;top:24px}
 .controls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}

@@ -29,7 +29,8 @@ pub impl ToJson for Request with fn to_json(self) {
         "project": project,
         "checkout": optional_json(checkout),
       }
-    Annotation(id~, png~) => { "command": "annotation", "id": id, "png": png }
+    Annotation(id~, png~, marked~) =>
+      { "command": "annotation", "id": id, "png": png, "marked": marked }
     Verdicts => { "command": "verdicts" }
     RequestReview(version~, project~, flow~, note~) =>
       {
@@ -60,6 +61,29 @@ pub impl ToJson for Request with fn to_json(self) {
         "state": state,
         "digest": digest,
         "latest": latest,
+      }
+    Annotate(
+      project~,
+      origin~,
+      root~,
+      screen~,
+      png~,
+      state~,
+      digest~,
+      latest~,
+      notes~,
+    ) =>
+      {
+        "command": "annotate",
+        "project": project,
+        "origin": origin,
+        "root": root,
+        "screen": screen,
+        "png": ToJson::to_json(png),
+        "state": state,
+        "digest": digest,
+        "latest": latest,
+        "notes": notes,
       }
   }
 }
@@ -113,7 +137,11 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         checkout=optional_from(object.get("checkout"), path),
       )
     "annotation" =>
-      Annotation(id=text(object, "id", path), png=text(object, "png", path))
+      Annotation(
+        id=text(object, "id", path),
+        png=text(object, "png", path),
+        marked=text(object, "marked", path),
+      )
     "verdicts" => Verdicts
     "request_review" =>
       RequestReview(
@@ -143,6 +171,18 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         state=text(object, "state", path),
         digest=text(object, "digest", path),
         latest=text(object, "latest", path),
+      )
+    "annotate" if object.get("png") is Some(png) =>
+      Annotate(
+        project=text(object, "project", path),
+        origin=text(object, "origin", path),
+        root=text(object, "root", path),
+        screen=text(object, "screen", path),
+        png=@json.from_json(png, path~),
+        state=text(object, "state", path),
+        digest=text(object, "digest", path),
+        latest=text(object, "latest", path),
+        notes=text(object, "notes", path),
       )
     _ => raise path.error("no command `\{command}`")
   }

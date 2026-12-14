@@ -195,3 +195,34 @@ name = "targets-device-only-unless-opted-in"
 says = "`/live/targets` lists targets device only; `?accept=compatibility` lists a target no device serves as available where a compatibility runtime serves it, with that runtime, and its row's `target` carries the opt-in that opens the session."
 source = "docs/adr/0008-compatibility-opt-in.md:17"
 check = ["test the targets list a target available in compatibility mode only when asked for the opt-in"]
+
+# The promises of live annotation.
+[[promise]]
+name = "frame-only-annotates"
+says = "A press on the live frame never reaches the app, and the wheel over the frame only pans the picture in the browser."
+source = "docs/adr/0009-live-annotation.md:7"
+check = ["test a click on the frame drops a point and a drag draws a box, freezing the frame and nothing reaching the app"]
+
+[[promise]]
+name = "send-in-one-submission"
+says = "«发送» captures the frozen frame as a version and keeps every note on that version, in one submission: `POST /live/:id/annotate {\"frame\", \"notes\"}`."
+source = "docs/adr/0009-live-annotation.md:13"
+check = ["test notes on one frozen frame make one version of the scene under the app's project"]
+
+[[promise]]
+name = "no-app-no-annotation"
+says = "A provider older than 1.4 names no app: its session cannot be annotated, and the console says which profile the provider must serve."
+source = "docs/adr/0009-live-annotation.md:19"
+check = ["test a provider older than profile 1.4 cannot be annotated, and says which profile it must serve", "test a refused filing keeps the notes, and a provider before 1.4 is not annotated"]
+
+[[promise]]
+name = "app-actions-in-console"
+says = "Every action on the app is in the console beside it: the controls, typing, and each scroll container of the scene with ↑ ↓ that scroll it."
+source = "docs/adr/0009-live-annotation.md:7"
+check = ["test each scroll container of the scene gets a row whose arrows scroll it in the app"]
+
+[[promise]]
+name = "project-from-provider"
+says = "The project is the app's, as the provider answers it from profile 1.4 (`moonlight:app`, [protocol ADR 0008](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0008-app-project-and-source.md)), matched by name and never chosen by the user; a project of that name is made when none exists."
+source = "docs/adr/0009-live-annotation.md:15"
+check = ["test notes on one frozen frame make one version of the scene under the app's project"]

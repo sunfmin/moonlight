@@ -6,6 +6,9 @@ priv struct Stub {
   clicks : Map[String, Int32]
   scrolls : Map[String, Int32]
   stale : Map[String, Bool]
+  /// The app each new session answers it shows, `null` for none: the stub
+  /// serves profile 1.3 until a test gives it one, and then 1.4.
+  mut app : Json
 }
 
 ///|
@@ -27,7 +30,7 @@ let stale_png : Bytes = @base64.decode(
 /// A provider of the profile reduced to what these tests read: each session
 /// one scene with one button over a scrollable list.
 async fn stub_provider(stub : Stub) -> @moonback.App {
-  let { clicks, scrolls, stale, } = stub
+  let { clicks, scrolls, stale, .. } = stub
   let advanced : Map[String, Int32] = Map([])
   let mut next = 0
   let value = (json : Json) => {
@@ -76,16 +79,27 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       // the iOS app on this Mac.
       let opted = body.contains("\"moonlight:profile\":\"1.3\"") &&
         body.contains("\"accept\":[\"device\",\"compatibility\"]")
+      let capabilities : Map[String, Json] = if opted {
+        { "moonlight:runtime": compatible }
+      } else if asked {
+        { "moonlight:runtime": mac }
+      } else {
+        {}
+      }
+      capabilities["moonlight:profile"] = Json::string(
+        if stub.app is Null {
+          "1.3"
+        } else {
+          "1.4"
+        },
+      )
+      if !(stub.app is Null) {
+        capabilities["moonlight:app"] = stub.app
+      }
       res.send_json(
         value({
           "sessionId": "s\{next}",
-          "capabilities": if opted {
-            { "moonlight:runtime": compatible }
-          } else if asked {
-            { "moonlight:runtime": mac }
-          } else {
-            {}
-          },
+          "capabilities": Json::object(capabilities),
         }),
       )
     })
@@ -108,6 +122,26 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
     }
     ctx.get("/session/:id/moonlight/state", (req, res) => {
       res.send_json(value(state(req.params["id"].to_owned())))
+    })
+    ctx.get("/session/:id/moonlight/scenarios", (_, res) => {
+      res.send_json(
+        value({
+          "scenarios": [
+            {
+              "id": "demo",
+              "title": "Demo start",
+              "variants": [
+                {
+                  "locale": "en",
+                  "appearance": "light",
+                  "width": 1,
+                  "height": 1,
+                },
+              ],
+            },
+          ],
+        }),
+      )
     })
     ctx.get("/session/:id/moonlight/inspect", (req, res) => {
       let id = req.params["id"].to_owned()
@@ -177,7 +211,12 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
 /// Moonlight serving live sessions on the stub provider, for `body` to call.
 async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
   with_store(db => {
-    let received = { clicks: Map([]), scrolls: Map([]), stale: Map([]), }
+    let received = {
+      clicks: Map([]),
+      scrolls: Map([]),
+      stale: Map([]),
+      app: Json::null(),
+    }
     let stub = stub_provider(received)
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
@@ -436,5 +475,123 @@ async test "the targets list a target available in compatibility mode only when 
     }
     assert_eq(opened, 200)
     assert_eq(served.get("environment"), Some("compatibility"))
+  })
+}
+
+///|
+/// The versions and notes the store at `db` keeps: each version's project
+/// and screen, and each note's version, shape and text.
+async fn kept_notes(db : String) -> (Array[String], Array[String]) {
+  let store = @db.open(db, migrations=@core.migrations)
+  defer store.close()
+  store.read(tx => {
+    (
+      tx
+      .query("SELECT id,project,screen FROM history ORDER BY id", [])
+      .map(r => "\{r.int(0)} \{r.text(1)} \{r.text(2)}"),
+      tx
+      .query(
+        "SELECT version,x,y,width,height,body FROM annotations ORDER BY id",
+        [],
+      )
+      .map(r => {
+        "\{r.int(0)} \{r.double(1)},\{r.double(2)} \{r.double(3)}×\{r.double(4)} \{r.text(5)}"
+      }),
+    )
+  })
+}
+
+///|
+async test "a provider older than profile 1.4 cannot be annotated, and says which profile it must serve" {
+  with_live((url, db, _) => {
+    let (a, token) = open_live(url)
+    let (_, state) = live_call(url, token, "/live/\{a}/state")
+    guard state is Object(s) && s.get("annotation") is Some(String(why)) else {
+      fail(state.stringify())
+    }
+    assert_true(why.contains("1.3") && why.contains("1.4"), msg=why)
+    let (refused, answer) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 1,
+      "notes": [{ "x": 0.5, "y": 0.5, "text": "Lift", "token": "t1" }],
+    })
+    guard answer is Object(o) else { fail(answer.stringify()) }
+    assert_eq((refused, o.get("reason")), (409, Some("no-app")))
+    assert_eq(o.get("error"), Some(Json::string(why)))
+    assert_eq(kept_notes(db), ([], []))
+  })
+}
+
+///|
+async test "notes on one frozen frame make one version of the scene under the app's project" {
+  with_live((url, db, stub) => {
+    stub.app = {
+      "project": "Demo",
+      "origin": "https://example.invalid/demo.git",
+      "root": "",
+    }
+    let (a, token) = open_live(url)
+    let (_, state) = live_call(url, token, "/live/\{a}/state")
+    guard state is Object(s) && s.get("annotation") is Some(String("")) else {
+      fail(state.stringify())
+    }
+    // Notes on a frame the app has left are refused: they would mark
+    // pixels nobody saw.
+    let (moved, why) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 7,
+      "notes": [{ "x": 0.5, "y": 0.5, "text": "Lift", "token": "t0" }],
+    })
+    guard why is Object(w) else { fail(why.stringify()) }
+    assert_eq((moved, w.get("reason")), (409, Some("frame-changed")))
+    // A box past the frame's edge is no note.
+    let (outside, _) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 1,
+      "notes": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.6,
+          "height": 0.1,
+          "text": "Wide",
+          "token": "t0",
+        },
+      ],
+    })
+    assert_eq(outside, 409)
+    let notes : Json = [
+      { "x": 0.25, "y": 0.5, "text": "Lift the title", "token": "t1" },
+      {
+        "x": 0.1,
+        "y": 0.2,
+        "width": 0.5,
+        "height": 0.25,
+        "text": "Tighten this group",
+        "token": "t2",
+      },
+    ]
+    let (sent, receipt) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 1,
+      "notes": notes,
+    })
+    assert_eq(sent, 200, msg=receipt.stringify())
+    guard receipt is Object(r) && r.get("annotations") is Some(Array(ids)) else {
+      fail(receipt.stringify())
+    }
+    assert_eq(ids.length(), 2)
+    assert_eq(r.get("project"), Some("Demo"))
+    // Sent again, as a retry, it keeps nothing more.
+    let (again, _) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 1,
+      "notes": notes,
+    })
+    assert_eq(again, 200)
+    assert_eq(
+      kept_notes(db),
+      (
+        ["1 Demo Demo start"],
+        [
+          "1 0.25,0.5 0×0 Lift the title", "1 0.1,0.2 0.5×0.25 Tighten this group",
+        ],
+      ),
+    )
   })
 }

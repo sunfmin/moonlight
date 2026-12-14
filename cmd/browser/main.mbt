@@ -39,6 +39,9 @@ priv struct Model {
   /// An owner's ceremony is in progress: one at a time.
   signing : Bool
   live : Live
+  /// The notes 反馈 shows alone, as a live filing links to them; none for
+  /// every note.
+  only : Array[Int32]
 }
 
 ///|
@@ -390,6 +393,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           flows: [],
           signing: false,
           live: no_live,
+          only: [],
         },
         send(Tick),
       )

@@ -80,7 +80,7 @@ async fn drain(store : @db.Store, path : String) -> Unit {
     tx
     .query(
       (
-        #|SELECT annotation,checkout,deliveries.target,project,origin FROM deliveries JOIN annotations a ON annotation=a.id
+        #|SELECT annotation,checkout,deliveries.target,project,origin,x,y,width,height FROM deliveries JOIN annotations a ON annotation=a.id
         #|JOIN history h ON h.id=a.version WHERE issue=0 AND failure='' ORDER BY annotation
       ),
       [],
@@ -92,6 +92,12 @@ async fn drain(store : @db.Store, path : String) -> Unit {
       project: row.text(3),
       origin: row.text(4),
       uuid,
+      place: @review.place(
+        row.double(5),
+        row.double(6),
+        row.double(7),
+        row.double(8),
+      ),
     })
   })
   for j in jobs {

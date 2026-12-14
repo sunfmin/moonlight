@@ -1,0 +1,10 @@
+{
+  "tree": "a1b10435e21aaff154925decc2dba33f0fd2e936+d1fba762150c532c",
+  "lines": 836,
+  "serves": "moonlight#28",
+  "considered": "The capture form and its Tap/Wheel/Project/Screen/Capture messages in cmd/browser/live.mbt (deleted); the Pin path in service/review.mbt, whose insert became the shared note() both use; ADR 0002's remember/reconcile/destination for the project and checkout (reused, not copied); the agent capture route (kept, reused via Sessions::capture inside freeze); gaato/png for encoding the marked picture (it decodes only, and its crc32 is internal, so service/marked.mbt encodes by hand over gaato/deflate)",
+  "reviewer": "codex:01a2724b-2818-7e02-b3d5-c90d2b05a689:default",
+  "author": "claude-code:f383ced0-f3d1-5661-8a0c-611eaf324d75:opus",
+  "cut": "In cmd/browser/annotations.mbt and cmd/browser/live.mbt, share one point-and-box renderer with optional title and selection, replace lesser and greater with Double.min and Double.max, render the scroll arrows from one button template, and use a hash link for the sent notes so follow and its custom command can go. In live/live.mbt and cmd/main/live.mbt, have freeze return the app it already validates so the route does not look it up again. In service/review.mbt and service/capture.mbt, return the annotation ID from note for both inserts and matching retries, and use those IDs in the receipt instead of querying each token again.",
+  "answer": "Made all but one: marker() renders a point or a box for both the studio and the live frame; Double::min/max replace lesser/greater; one arrow template draws ↑ and ↓; freeze returns the app; note() answers its id for an insert and a matching retry, used in the receipt. Not made: the hash link. As an <a href=\"#page=feedback&notes=…\"> the click never reached the feedback page in the packaged browser test (tests/owner.mjs timed out on the filtered rows), so the button that sets location.hash stays."
+}

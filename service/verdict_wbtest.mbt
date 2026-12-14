@@ -758,7 +758,7 @@ async test "migrating keeps history with legacy approvals and receipts while an 
       @db.Newer(version~, known~) => "\{version} > \{known}"
       _ => "refused otherwise"
     }
-    assert_eq(refused, "6 > 4")
+    assert_eq(refused, "\{@core.migrations.length()} > 4")
     // A failed step rolls back whole: the store stays as it was.
     let copy = dir + "/copy.db"
     let fresh = @db.open(copy, migrations=old)

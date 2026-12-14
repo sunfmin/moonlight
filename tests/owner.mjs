@@ -246,8 +246,9 @@ async function live(page,{url,cli,capture,images}) {
   await page.fill('.type input','Ada')
   await page.click('.type button')
   await page.waitForFunction(()=>document.querySelector('.type input').value==='')
-  const box=await page.locator('.screen').boundingBox()
-  await page.mouse.click(box.x+100*box.width/390,box.y+240*box.height/844)
+  // The app is acted on from the console only: submit is its control there.
+  const actions=async()=>(await call('recording')).json.actions.length
+  await page.locator('.control').filter({has:page.locator('small',{hasText:/^submit$/})}).click()
   let status
   for (let i=0;i<50 && status!=='已登录：Ada';i++) {
     const {json}=await call('inspect')
@@ -256,41 +257,90 @@ async function live(page,{url,cli,capture,images}) {
   }
   assert.equal(status,'已登录：Ada')
 
-  // The wheel over the scene's list scrolls it in the app: the row below
+  // The console's ↓ beside the list scrolls it in the app: the row below
   // its end comes into the inspection and the console's controls.
-  await page.$eval('.scene',s=>{s.scrollTop=s.scrollHeight})
-  const shown=await page.locator('.screen').boundingBox()
-  const at={x:shown.x+40*shown.width/390,y:shown.y+600*shown.height/844}
-  assert(at.y>0&&at.y<844,`the list is on screen: ${JSON.stringify(shown)}`)
-  await page.mouse.move(at.x,at.y)
-  await page.mouse.wheel(0,200)
+  await page.waitForFunction(()=>!document.querySelector('.scrolls .down')?.disabled)
+  await page.locator('.scrolls li').filter({has:page.locator('small',{hasText:/^feed$/})}).locator('.down').click()
   await page.waitForSelector('.control small:text-is("message:5")')
   assert((await call('inspect')).json.controls.some(c=>c.semanticId==='message:5'))
   const scrolls=(await call('recording')).json.actions.filter(r=>r.action.kind==='scroll')
-  assert(scrolls.length>0&&scrolls.every(r=>r.action.semanticId==='feed'))
-  // Over no list the wheel pans the frame in the browser and reaches nothing.
-  await page.mouse.move(shown.x+100*shown.width/390,shown.y+240*shown.height/844)
-  await page.mouse.wheel(0,-200)
+  assert(scrolls.length===1&&scrolls[0].action.semanticId==='feed'&&scrolls[0].action.deltaY>0)
+  // The wheel over the frame, over the list too, only pans the picture: the
+  // app sees nothing.
+  await page.$eval('.scene',s=>{s.scrollTop=s.scrollHeight})
+  const shown=await page.locator('.screen').boundingBox()
+  const at=(x,y)=>({x:shown.x+x*shown.width/390,y:shown.y+y*shown.height/844})
+  const list=at(40,600)
+  assert(list.y>0&&list.y<844,`the list is on screen: ${JSON.stringify(shown)}`)
+  const before=await actions()
+  await page.mouse.move(list.x,list.y)
+  await page.mouse.wheel(0,200)
   await page.waitForTimeout(300)
-  assert.equal((await call('recording')).json.actions.filter(r=>r.action.kind==='scroll').length,scrolls.length)
 
-  // Reload keeps the text and says so; the frame is shown, never kept.
+  // Reload keeps the text and says so.
   await page.click('.console .reload')
   await page.waitForSelector('.live .status')
   assert.match(await page.innerText('.live .status'),/重载/)
-  const before=cli('feedback').versions.length
-  await page.fill('.capture input >> nth=0','Reference')
-  await page.fill('.capture input >> nth=1','Sign in')
-  await page.click('.capture button')
-  await page.waitForFunction(()=>document.querySelector('.live .status')?.textContent.includes('已截取'))
+  await page.waitForFunction(()=>!document.querySelector('.console .reload')?.disabled)
+  // The reloaded frame is the one shown before it is annotated.
+  const reloaded=(await call('state')).json.state.frame
+  await page.waitForFunction(n=>document.querySelector('.identity')?.textContent.includes(`第 ${n} 帧`),reloaded)
+
+  // A click on the frame acts on nothing: it freezes the frame and drops a
+  // numbered point. A drag draws a numbered box on the same frame.
+  const acted=await actions()
+  assert.equal(acted,before,'the wheel over the frame reaches no app')
+  await page.$eval('.scene',s=>{s.scrollTop=0})
+  await page.evaluate(()=>scrollTo(0,0))
+  const framed=await page.locator('.screen').boundingBox()
+  const on=(x,y)=>({x:framed.x+x*framed.width/390,y:framed.y+y*framed.height/844})
+  const submit=on(100,240)
+  await page.mouse.click(submit.x,submit.y)
+  await page.waitForSelector('.screen.active .pin')
+  // The note's field takes the keys without moving the frame under the
+  // pointer.
+  assert.deepEqual(await page.locator('.screen').boundingBox(),framed)
+  const [from,to]=[on(16,96),on(374,312)]
+  await page.mouse.move(from.x,from.y)
+  await page.mouse.down()
+  await page.mouse.move((from.x+to.x)/2,(from.y+to.y)/2,{steps:4})
+  await page.mouse.move(to.x,to.y,{steps:4})
+  await page.mouse.up()
+  await page.waitForFunction(()=>document.querySelectorAll('.annotate li').length===2 &&
+    document.querySelector('.screen .box .pin')?.textContent==='2',null,{timeout:3000}).catch(async e=>{
+    throw new Error(e.message+' '+await page.innerHTML('.screen')+' | '+await page.innerText('.annotate'))
+  })
+  assert.equal(await actions(),acted,'a click or a drag on the frame sends no action')
+  assert(await page.locator('.annotate .deliver').isDisabled())
+  // Frozen, the console's actions wait, so the app stays on the frame.
+  assert(await page.locator('.console .reload').isDisabled())
+  await page.fill('.annotate li >> nth=0 >> input','Submit sits too close to the field above')
+  await page.fill('.annotate li >> nth=1 >> input','Tighten this group')
+  await page.mouse.move(0,0)
+  await capture('live','annotating')
+
+  // «发送» files both notes on one version of the frame, under the app's
+  // project as the provider answers it, the scene's title its screen.
+  const count=cli('feedback').versions.length
+  await page.click('.annotate .deliver')
+  await page.waitForSelector('.annotate .sent')
+  assert.match(await page.innerText('.annotate .sent'),/已发送 · 2 条 → 查看/)
+  assert.match(await page.innerText('.annotate .sent'),/MoonlightConformance 未绑定，绑定后投递/)
+  assert.equal(await page.locator('.screen .pin').count(),0)
   const versions=cli('feedback').versions
-  assert.equal(versions.length,before+1)
-  const shot=versions.find(v=>v.project==='Reference')
-  assert.equal(shot.variant,'zh-Hans dark 390×844')
-  assert.equal(shot.scenario,'moonlight.conformance')
+  assert.equal(versions.length,count+1)
+  const shot=versions.find(v=>v.project==='MoonlightConformance')
+  assert.deepEqual([shot.screen,shot.scenario,shot.variant],['Conformance','moonlight.conformance','zh-Hans dark 390×844'])
   // The session opened for the first target a device serves, the iPhone's.
   assert.deepEqual([shot.target,shot.eligibility,shot.observation.runtime.environment],['ios/iphone','','device'])
+  assert.equal(shot.annotations.length,2)
+  const [point,area]=shot.annotations
+  assert.deepEqual([point.width,point.height],[0,0])
+  assert(Math.abs(point.x-100/390)<0.01&&Math.abs(point.y-240/844)<0.01,JSON.stringify(point))
+  assert(Math.abs(area.x-16/390)<0.01&&Math.abs(area.width-358/390)<0.01&&Math.abs(area.height-216/844)<0.01,JSON.stringify(area))
+  assert.equal(area.text,'Tighten this group')
   assert.match(await page.innerText('.live .host'),/目标 iOS · iPhone　实际宿主 iOS 26.2 · iPhone 真机/)
+  await capture('live','sent')
 
   // An agent's session is its own: it cannot read the owner's, the owner's
   // token is no use without the owner's browser, and only the owner lists.
@@ -302,7 +352,28 @@ async function live(page,{url,cli,capture,images}) {
   const listed=await page.evaluate(async ()=>(await fetch('/live')).json())
   assert.deepEqual(listed.sessions.map(s=>s.role).sort(),['agent','owner'])
   assert(!JSON.stringify(listed).includes(session.token))
-  await capture('live','owner')
+  // Narrow, the frame takes a tap as a point, and the notes sit under it.
   await page.setViewportSize({width:390,height:844})
-  await shooter(page,{images,touch:true,width:390,appearance:'light'})('live','owner')
+  const narrow=shooter(page,{images,touch:true,width:390,appearance:'light'})
+  await narrow('live','sent')
+  const small=await page.locator('.screen').boundingBox()
+  await page.mouse.click(small.x+small.width/2,small.y+small.height*0.4)
+  await page.waitForSelector('.screen.active .pin')
+  await page.fill('.annotate li >> nth=0 >> input','Status line wraps')
+  await narrow('live','annotating')
+  await page.click('.annotate .discard')
+  await page.waitForSelector('.screen:not(.active)')
+
+  // The link opens 反馈 on those two notes alone, the box drawn on its
+  // picture; the studio draws it on the version.
+  await page.setViewportSize({width:1280,height:844})
+  await page.click('.annotate .sent .view')
+  await page.waitForFunction(()=>document.querySelectorAll('.feedback-row').length===2).catch(async e=>{throw new Error(page.url()+' '+await page.locator('.feedback-row').count()+' '+(await page.innerText('body')).slice(0,600))})
+  assert.equal(await page.locator('.feedback-row .marked .box').count(),1)
+  assert.equal(await page.locator('.feedback-row .marked .pin').count(),2)
+  assert.match(await page.innerText('.inbox .only'),/现场发送的 2 条/)
+  await capture('feedback','sent')
+  await page.locator('.feedback-row').filter({hasText:'Tighten this group'}).locator('.original').click()
+  await page.waitForSelector('.paper .box')
+  await capture('studio','box')
 }

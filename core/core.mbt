@@ -26,8 +26,9 @@ pub(all) enum Request {
   /// `moonlight bind <project> <checkout>`, or `unbind <project>` with no
   /// checkout.
   Bind(project~ : String, checkout~ : String?)
-  /// `moonlight annotation <id> [--png <path>]`: `png` is "" for none.
-  Annotation(id~ : String, png~ : String)
+  /// `moonlight annotation <id> [--png <path>] [--marked <path>]`: each
+  /// path "" for none.
+  Annotation(id~ : String, png~ : String, marked~ : String)
   /// `moonlight verdicts`, and `GET /verdicts`.
   Verdicts
   /// `moonlight request`: a version by its ID, else a project's flow.
@@ -66,6 +67,21 @@ pub(all) enum Request {
     state~ : String,
     digest~ : String,
     latest~ : String,
+  )
+  /// `POST /live/<id>/annotate`: the notes `notes`, their JSON as text,
+  /// made on a frozen frame `png` at `state`, which becomes a version of
+  /// `screen` under `project`, the app the provider answered, whose source
+  /// is `origin` at `root` ("" for none) (ADR 0009).
+  Annotate(
+    project~ : String,
+    origin~ : String,
+    root~ : String,
+    screen~ : String,
+    png~ : Bytes,
+    state~ : String,
+    digest~ : String,
+    latest~ : String,
+    notes~ : String,
   )
 }
 
