@@ -146,14 +146,14 @@ fn fetch_project(send : @cmd.Emit[Msg], query : String) -> @cmd.Cmd {
 }
 
 ///|
-/// `listed` and `project` as one list, in the library's order: by
-/// submission, latest first, then as submitted.
+/// `older` and `newer` as one list, a version in both as `newer` read it,
+/// in the library's order: by submission, latest first, then as submitted.
 fn merged(
-  listed : Array[@review.Version],
-  project : Array[@review.Version],
+  older : Array[@review.Version],
+  newer : Array[@review.Version],
 ) -> Array[@review.Version] {
   let by_id : Map[Int32, @review.Version] = Map([])
-  for v in [..listed, ..project] {
+  for v in [..older, ..newer] {
     by_id[v.id] = v
   }
   let all = by_id.values().to_array()
@@ -399,7 +399,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       if next.opened != query {
         return navigate(next, next, Follow, send)
       }
-      next
+      return notify(next, send)
     }
     Loaded(body) => {
       let (projects, rows) : (Array[@review.Listing], Array[@review.Version]) = try {
@@ -416,7 +416,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         ..s,
         projects,
         listed: rows,
-        versions: merged(rows, s.project),
+        versions: merged(s.project, rows),
         minute: minute(),
         loading: false,
         error: "",

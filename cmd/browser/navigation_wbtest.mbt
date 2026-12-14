@@ -193,3 +193,26 @@ test "a library the server refused shows its message and fix; no answer, the loc
   let (silent, _) = step(gallery, Loaded(""))
   assert_eq(silent.error, "读取失败，请检查本地服务")
 }
+
+///|
+test "each read's versions replace what the other read held of them" {
+  let cleanup = browser("")
+  defer cleanup()
+  let stale = { ..gallery, project: [current], listed: [current], }
+  let starred = { ..current, favourite: true, }
+  let body = ToJson::to_json({ "projects": [], "versions": [starred] })
+  let (loaded, _) = step(stale, Loaded(body.stringify()))
+  assert_true(
+    loaded.versions.search_by(v => v.id == 2 && v.favourite) is Some(_),
+  )
+  let (opened, _) = step(
+    { ..loaded, focus: None, },
+    Opened(
+      "project=Sky",
+      ToJson::to_json({ "versions": [current] }).stringify(),
+    ),
+  )
+  assert_true(
+    opened.versions.search_by(v => v.id == 2 && !v.favourite) is Some(_),
+  )
+}
