@@ -10,6 +10,7 @@ fn identity(tx : @db.Tx) -> String raise {
 /// drawn and numbered to `marked`, each a new file, unless that is "".
 async fn annotation(
   store : @db.Store,
+  db : String,
   id : String,
   png : String,
   marked : String,
@@ -17,8 +18,8 @@ async fn annotation(
   let result = store.read(tx => {
     guard tx.query(
         (
-          #|SELECT project,screen,h.id,revision,digest,a.id,x,y,width,height,body,png FROM annotations a
-          #|JOIN history h ON a.version=h.id JOIN images USING(digest) WHERE cast(a.id AS TEXT)=?
+          #|SELECT project,screen,h.id,revision,digest,a.id,x,y,width,height,body FROM annotations a
+          #|JOIN history h ON a.version=h.id WHERE cast(a.id AS TEXT)=?
         ),
         [Text(id)],
       )
@@ -69,10 +70,16 @@ async fn annotation(
       "place": @review.place(x, y, width, height),
       "text": row.text(10),
     }
-    Some((data, row.blob(11), notes.map(n => n.1)))
+    Some((data, row.int(2), notes.map(n => n.1)))
   })
-  guard result is Some((data, bytes, notes)) else {
+  guard result is Some((data, version, notes)) else {
     raise Declined("unknown annotation, read feedback for its id")
+  }
+  // Only what is written is read, verified (ADR 0011).
+  let bytes = if png != "" || marked != "" {
+    version_original(store, db, version).unwrap_or(b"")
+  } else {
+    b""
   }
   if png != "" {
     @fs.write_binary(png, bytes, create_mode=CreateNew, permission=0o600) catch {

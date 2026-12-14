@@ -360,3 +360,20 @@ pub fn place(x : Double, y : Double, width : Double, height : Double) -> String 
   }
   "the box from \{pc(x)} across and \{pc(y)} down the image, \{pc(width)} of its width wide and \{pc(height)} of its height high"
 }
+
+///|
+/// A project as the studio's overview lists it: its cover, the first
+/// version of its latest submission, which it was and when, how many
+/// versions the project has and how many that submission made. The studio
+/// reads a project's versions only when it is opened (ADR 0011).
+#derive(Eq, ToJson, @json.FromJson)
+pub(all) struct Listing {
+  project : String
+  checkout : String
+  reason : String
+  cover : Int32
+  submission : Int32
+  submitted : String
+  mut versions : Int32
+  mut batch : Int32
+}

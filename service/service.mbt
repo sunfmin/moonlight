@@ -35,6 +35,10 @@ async fn answer(
     Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
       ingest(store, db, project, shots, dry_run, repo, scenario~, variant~)
     Feedback => Receipt(body=library(store).stringify())
+    Library(project~, version~) =>
+      Receipt(
+        body=library(store, scope=scope(store, project, version)).stringify(),
+      )
     Handle(id~, response~, dry_run~) => respond(store, id, response, dry_run)
     Doctor => Doctor(findings=[])
     Changes(since~) => {
@@ -65,7 +69,7 @@ async fn answer(
       Exported(store=dump.stringify())
     }
     Bind(project~, checkout~) => bind(store, db, project, checkout)
-    Annotation(id~, png~, marked~) => annotation(store, id, png, marked)
+    Annotation(id~, png~, marked~) => annotation(store, db, id, png, marked)
     Verdicts => verdicts(store)
     RequestReview(version~, project~, flow~, note~) =>
       request_review(store, version, project, flow, note)
@@ -73,9 +77,10 @@ async fn answer(
     Flows => Receipt(body=flows(store).stringify())
     Owner => Receipt(body=owner_state(store).stringify())
     Enroll(registration~) => enroll(store, body(registration))
-    Propose(proposal~) => propose(store, body(proposal))
+    Propose(proposal~) => propose(store, db, body(proposal))
     Decide(verdict~) => decide(store, body(verdict))
-    Image(digest~) => image(store, digest)
+    Image(digest~, thumbnail=false) => image(store, db, digest)
+    Image(digest~, thumbnail=true) => thumbnail(store, db, digest)
     SignInChallenge(nonce~) => sign_in_challenge(store, nonce)
     SignIn(nonce~, assertion~) => sign_in(store, nonce, body(assertion))
     Capture(project~, screen~, png~, state~, digest~, latest~) =>
@@ -92,7 +97,7 @@ async fn answer(
     Annotate(frame~, notes~) => annotate(store, db, frame, body(notes))
     Context(frame~, marks~, session~) =>
       context(store, db, frame, body(marks), body(session))
-    Picture(version~, out~, marks~) => picture(store, version, out, marks)
+    Picture(version~, out~, marks~) => picture(store, db, version, out, marks)
     Discussion(id~) => discussion(store, id)
     Discuss(id~, kind~, text~, agent~, session~, commit~, after~, proposal~) =>
       discuss(store, id, kind, text, agent, session, commit, after, proposal)
@@ -125,6 +130,20 @@ async fn[T] opened(db : String, body : async (@db.Store) -> T) -> T {
 fn refused(error : Error, db : String) -> @core.Answer {
   match error {
     Declined(why) => @core.Answer::usage(why)
+    Unverified(why) =>
+      @core.Answer::refuse(
+        BadImage,
+        why,
+        "restore the file from a backup, or ingest the shot again; it is never served as it is",
+      )
+    @db.Failed(why) if why.contains(
+        @help.Table::code(@core.Refusal::ImagesInStore),
+      ) =>
+      @core.Answer::refuse(
+        ImagesInStore,
+        "the store keeps its images in SQLite, as moonlight before 0.1.15 did; they are not converted",
+        "empty the store's images and versions (keep `owners`, `identity` and `store_config`), or point `--db` at a new store",
+      )
     @db.Newer(version~, known~) =>
       @core.Answer::refuse(
         StoreNewer,

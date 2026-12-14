@@ -15,6 +15,7 @@ import {
   "gaato/deflate/zlib",
   "moonbitlang/x/crypto",
   "moonlight/core",
+  "moonlight/help",
   "moonlight/db",
   "moonlight/live",
   "moonlight/wire",

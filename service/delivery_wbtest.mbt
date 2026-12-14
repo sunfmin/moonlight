@@ -9,7 +9,6 @@ async test "recovered receipts retain their action and only track the matching i
   defer store.close()
   // Simulate a restart after filing one note and commenting on another issue.
   let (uuid, _) = store.write(dry_run=false, tx => {
-    tx.execute("INSERT INTO images VALUES ('lake', X'00')", [])
     tx.execute("INSERT INTO submissions(id,project) VALUES (1,'Sky')", [])
     tx.execute(
       "INSERT INTO versions(id,submission,screen,revision,digest) VALUES (1,1,'Lake',1,'lake')",

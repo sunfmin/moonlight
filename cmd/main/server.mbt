@@ -74,7 +74,18 @@ async fn serve(
         @static.from_assets(assets, rewrite_trailing_slash_index=true),
       )
       let ask = (request : @core.Request) => @service.handle(request, db~)
-      ctx.get("/library", (_, res) => render(res, ask(Feedback)))
+      // The overview, or with `project` or `version` one project's versions:
+      // the studio never reads every version at once (ADR 0011).
+      ctx.get("/library", (req, res) => {
+        let query = req.query()
+        let version : Int32 = @json.from_json(
+          @json.parse(query.get("version").unwrap_or("0")),
+        ) catch {
+          _ => return res.send_void(status=400)
+        }
+        let project = query.get("project").unwrap_or("")
+        render(res, ask(Library(project~, version~)))
+      })
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
           return res.send_void(status=403)
@@ -111,9 +122,14 @@ async fn serve(
           @service.SignIns::new(),
         )
       }
+      // The URL is the digest: both answers are immutable.
       ctx.get("/image/:digest", (req, res) => {
         let digest = req.params["digest"].to_owned()
-        render(res, ask(Image(digest~)), declined=404)
+        render(res, ask(Image(digest~, thumbnail=false)), declined=404)
+      })
+      ctx.get("/thumb/:digest", (req, res) => {
+        let digest = req.params["digest"].to_owned()
+        render(res, ask(Image(digest~, thumbnail=true)), declined=404)
       })
     })
     defer app.close()

@@ -50,8 +50,13 @@ pub(all) enum Request {
   Propose(proposal~ : String)
   /// `POST /verdict`: a signed statement, its JSON as text.
   Decide(verdict~ : String)
-  /// `GET /image/<digest>`: an original PNG.
-  Image(digest~ : String)
+  /// `GET /image/<digest>`: an original PNG, verified; with `thumbnail`,
+  /// `GET /thumb/<digest>`: its preview, made when missing (ADR 0011).
+  Image(digest~ : String, thumbnail~ : Bool)
+  /// `GET /library`: the projects, each with one cover, and the versions the
+  /// studio's lists need; with `project`, every version of that project;
+  /// with `version` (0 for none), every version of its project.
+  Library(project~ : String, version~ : Int32)
   /// `POST /owner/nonce`: what the owner signs to sign in with `nonce`.
   SignInChallenge(nonce~ : String)
   /// `POST /owner/session`: the owner's assertion over `nonce`'s statement,
@@ -146,12 +151,25 @@ pub(all) enum Refusal {
   /// `changes --since` names a cursor older than the changes kept.
   CursorExpired
   InvalidShot
+  /// An original's file is missing, or its bytes no longer have the
+  /// SHA-256 its version records.
+  BadImage
+  /// The store keeps its images in SQLite, as releases before 0.1.15 did.
+  ImagesInStore
 }
 
 ///|
 /// Every refusal, in the order the manual lists them.
 pub fn Refusal::all() -> Array[Refusal] {
-  [Usage, BadStore, StoreNewer, CursorExpired, InvalidShot]
+  [
+    Usage,
+    BadStore,
+    StoreNewer,
+    CursorExpired,
+    InvalidShot,
+    BadImage,
+    ImagesInStore,
+  ]
 }
 
 ///|
@@ -162,6 +180,8 @@ pub impl @help.Table for Refusal with fn code(self) {
     BadStore => "bad_store"
     StoreNewer => "store_newer"
     CursorExpired => "cursor_expired"
+    BadImage => "bad_image"
+    ImagesInStore => "store_has_images"
   }
 }
 
@@ -177,6 +197,10 @@ pub impl @help.Table for Refusal with fn help(self) {
       "The store is at a version newer than this binary knows: upgrade `moonlight`; an older binary never writes it."
     CursorExpired =>
       "`changes --since` names a cursor older than the changes the store keeps: read the store whole again, then follow on from the cursor it answers."
+    BadImage =>
+      "An original image beside the store is missing, or its bytes no longer have the SHA-256 its version records: it is never served or written. The message names the version and the file; restore the file, or ingest the shot again."
+    ImagesInStore =>
+      "The store keeps its images in SQLite, as releases before 0.1.15 did, and they are not converted: empty its images and versions, or point `--db` at a new store."
   }
 }
 
@@ -247,6 +271,8 @@ pub fn Refusal::exit_code(
     BadStore => ExitCode::new(3)
     StoreNewer => ExitCode::new(4)
     CursorExpired => ExitCode::new(5)
+    BadImage => ExitCode::new(7)
+    ImagesInStore => ExitCode::new(8)
   }
 }
 
