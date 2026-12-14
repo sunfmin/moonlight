@@ -96,4 +96,14 @@ pub let migrations : Array[String] = [
     #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     #|  CHECK (kind<>'change' OR "commit"<>''));
   ),
+  // Images are files beside the store, not rows (ADR 0011). A store that
+  // still keeps some is refused by the constraint named for the refusal,
+  // `store_has_images`, and left as it was: never converted. With foreign
+  // keys off, as the store keeps them, `versions.digest` names no table.
+  (
+    #|CREATE TEMP TABLE kept(images INTEGER CONSTRAINT store_has_images CHECK (images = 0));
+    #|INSERT INTO kept SELECT count(*) FROM images;
+    #|DROP TABLE kept;
+    #|DROP TABLE images;
+  ),
 ]

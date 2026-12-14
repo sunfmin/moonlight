@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A store that still has image rows is refused `store_has_images` and left as it was, never converted.",
+  "source": "docs/adr/0011-image-files.md:17"
+}

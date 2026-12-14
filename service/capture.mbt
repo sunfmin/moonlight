@@ -31,6 +31,7 @@ async fn capture(
   let revision = if root == "" { "" } else { head(root) }
   let lock = store_lock(db)
   defer lock.close()
+  Images::beside(db).keep(shot)
   let (versions, changed) = store.write(dry_run=false, tx => {
     save(tx, project, [(shot, assess(shot, state, digest~, latest~, revision~))])
   })
@@ -153,6 +154,7 @@ async fn[T] keep_frozen(
   store.write(dry_run=false, tx => remember(tx, f.project, source, true))
   |> ignore
   reconcile(store, f.project)
+  Images::beside(db).keep(shot)
   store.write(dry_run=false, tx => {
     let kept = tx.query(
       "SELECT id FROM history WHERE id=? AND project=? AND eligibility=?",

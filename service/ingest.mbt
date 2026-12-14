@@ -92,21 +92,22 @@ priv struct Shot {
   bytes : Bytes
   width : Int32
   height : Int32
+  /// Its preview, made as it is decoded to be validated (ADR 0011).
+  thumbnail : Bytes
 }
 
 ///|
 /// The shot of `screen` when `bytes` is a PNG of bounded size, keyed by
-/// its SHA-256.
+/// its SHA-256, with its thumbnail.
 fn Shot::of(screen : String, bytes : Bytes) -> Shot? {
-  let image = @png.decode(bytes, max_output=134217728) catch {
-    _ => return None
-  }
+  guard Canvas::of(bytes) is Some(canvas) else { return None }
   Some({
     screen,
-    digest: @crypto.sha256(bytes).iter().map(b => b.to_hex()).join(""),
+    digest: sha256_hex(bytes),
     bytes,
-    width: image.width,
-    height: image.height,
+    width: canvas.width,
+    height: canvas.height,
+    thumbnail: thumbnail_of(bytes, canvas),
   })
 }
 
@@ -174,6 +175,17 @@ async fn ingest(
   let revision = head(if repo != "" { repo } else { paths[0] })
   let lock = store_lock(db)
   defer lock.close()
+  if !dry_run {
+    let images = Images::beside(db)
+    for item in batch {
+      images.keep(item.0) catch {
+        error =>
+          raise @db.Failed(
+            "cannot keep the image of \{item.0.screen}: \{error}",
+          )
+      }
+    }
+  }
   let (versions, changed) = store.write(dry_run~, tx => {
     let versions = save(
       tx,
@@ -230,7 +242,7 @@ fn save(
   let versions = []
   let mut submission = 0
   for item in batch {
-    let ({ screen, digest, bytes, .. }, provenance) = item
+    let ({ screen, digest, .. }, provenance) = item
     let {
       scenario,
       variant,
@@ -272,10 +284,6 @@ fn save(
         [Text(project)],
       )[0].int(0)
     }
-    tx.execute("INSERT OR IGNORE INTO images VALUES (?,?)", [
-      Text(digest),
-      Blob(bytes),
-    ])
     let fields : Array[@moondb.Value] = [
       Int(submission),
       Text(screen),

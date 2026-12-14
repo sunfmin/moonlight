@@ -266,3 +266,49 @@ source = "docs/adr/0010-live-context.md:19"
 check = ["test a discussion forwarded becomes one note queued for the project's checkout, and its entry points at it"]
 why = "The note and its pointer entry are kept in one write transaction under the store's lock, its token unique, so a second forward finds the note and keeps nothing more; its delivery is the annotation's, whose order ADR 0002's checks keep."
 why_forever = true
+
+# The promises of image files (ADR 0011).
+[[promise]]
+name = "images-beside-store"
+says = "Each is written to a temporary file and renamed into place before its version commits; a file already there with that digest is reused."
+source = "docs/adr/0011-image-files.md:7"
+check = ["test ingest keeps each original and a 480 px thumbnail as files beside the store, none in SQLite"]
+
+[[promise]]
+name = "thumbnail-remade"
+says = "A missing thumbnail is made on its first request, so deleting `thumbs/` or changing the size is never a migration."
+source = "docs/adr/0011-image-files.md:9"
+check = ["test a deleted thumbnail is made again from its original on its first request"]
+
+[[promise]]
+name = "original-verified"
+says = "Each original served at `/image/<digest>`, written by `moonlight image` or `annotation --png`, or proposed for a verdict over has its SHA-256 recomputed: a missing or changed file is refused `bad_image`, naming the version and the file, never served."
+source = "docs/adr/0011-image-files.md:13"
+check = ["test an original whose bytes changed or went missing is refused naming its version and file, never served, drawn or signed over"]
+
+[[promise]]
+name = "images-in-store-refused"
+says = "A store that still has image rows is refused `store_has_images` and left as it was, never converted."
+source = "docs/adr/0011-image-files.md:17"
+check = ["test a store that still keeps images in SQLite is refused store_has_images and left as it was"]
+
+[[promise]]
+name = "library-overview"
+says = "`/library` answers the projects, each with one cover, and only the versions a list shows across projects: each cover, each favourite, each with a note or a discussion."
+source = "docs/adr/0011-image-files.md:21"
+check = [
+  "test the studio's library reads the projects with one cover each, and a project's versions only when it is opened",
+  "test a project's versions are read only when it or one of its versions is opened",
+]
+
+[[promise]]
+name = "thumbnails-in-lists"
+says = 'Lists and strips show `/thumb/<digest>` with `loading="lazy"`; only an opened version reads its original.'
+source = "docs/adr/0011-image-files.md:21"
+check = ["test lists show each version's thumbnail, read lazily, and only the version opened its original"]
+
+[[promise]]
+name = "feedback-every-version"
+says = "`moonlight feedback` still answers every version."
+source = "docs/adr/0011-image-files.md:21"
+check = ["test the studio's library reads the projects with one cover each, and a project's versions only when it is opened"]

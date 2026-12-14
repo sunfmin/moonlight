@@ -150,28 +150,99 @@ fn Canvas::draw(self : Canvas, note : Drawn) -> Unit {
 }
 
 ///|
-/// The PNG of the canvas: RGBA, eight bits, each row unfiltered.
+/// The PNG of the canvas: eight bits, RGB when every pixel is solid, else
+/// RGBA, each row filtered by whichever of PNG's filters leaves it the
+/// smallest sum, as encoders commonly choose.
 fn Canvas::png(self : Canvas) -> Bytes {
-  let stride = self.width * 4
+  let mut solid = true
+  for i in 0..<(self.width * self.height) {
+    if self.pixels[i * 4 + 3] != b'\xff' {
+      solid = false
+      break
+    }
+  }
+  let channels = if solid { 3 } else { 4 }
+  let stride = self.width * channels
   let raw = FixedArray::make((stride + 1) * self.height, b'\x00')
+  let previous = FixedArray::make(stride, b'\x00')
+  let current = FixedArray::make(stride, b'\x00')
+  let trial = FixedArray::make(stride, b'\x00')
   for y in 0..<self.height {
-    self.pixels.blit_to(
-      raw,
-      len=stride,
-      src_offset=y * stride,
-      dst_offset=y * (stride + 1) + 1,
-    )
+    for x in 0..<self.width {
+      for c in 0..<channels {
+        current[x * channels + c] = self.pixels[(y * self.width + x) * 4 + c]
+      }
+    }
+    let mut best = -1
+    let mut kind = 0
+    for f in 0..<5 {
+      let sum = filter(f, current, previous, channels, trial)
+      if best < 0 || sum < best {
+        best = sum
+        kind = f
+      }
+    }
+    filter(kind, current, previous, channels, trial) |> ignore
+    raw[y * (stride + 1)] = kind.to_byte()
+    trial.blit_to(raw, len=stride, dst_offset=y * (stride + 1) + 1)
+    current.blit_to(previous, len=stride)
   }
   let header = Buffer()
   header.write_uint_be(self.width.reinterpret_as_uint())
   header.write_uint_be(self.height.reinterpret_as_uint())
-  header.write_bytesview(b"\x08\x06\x00\x00\x00")
+  header.write_bytesview(
+    if solid {
+      b"\x08\x02\x00\x00\x00"
+    } else {
+      b"\x08\x06\x00\x00\x00"
+    },
+  )
   let out = Buffer()
   out.write_bytesview(b"\x89PNG\r\n\x1a\n")
   chunk(out, "IHDR", header.to_bytes())
   chunk(out, "IDAT", @zlib.compress(Bytes::from_array(raw[:])))
   chunk(out, "IEND", b"")
   out.to_bytes()
+}
+
+///|
+/// Filters the row `row`, below `above`, with PNG filter `kind` (0 none, 1
+/// sub, 2 up, 3 average, 4 Paeth) into `out`, and answers the sum of the
+/// filtered bytes read as signed, the smaller the better to compress.
+fn filter(
+  kind : Int32,
+  row : FixedArray[Byte],
+  above : FixedArray[Byte],
+  channels : Int32,
+  out : FixedArray[Byte],
+) -> Int32 {
+  let mut sum = 0
+  for i in 0..<row.length() {
+    let a = if i >= channels { row[i - channels].to_int() } else { 0 }
+    let b = above[i].to_int()
+    let c = if i >= channels { above[i - channels].to_int() } else { 0 }
+    let predicted = match kind {
+      1 => a
+      2 => b
+      3 => (a + b) / 2
+      4 => {
+        let p = a + b - c
+        let (pa, pb, pc) = ((p - a).abs(), (p - b).abs(), (p - c).abs())
+        if pa <= pb && pa <= pc {
+          a
+        } else if pb <= pc {
+          b
+        } else {
+          c
+        }
+      }
+      _ => 0
+    }
+    let v = (row[i].to_int() - predicted) & 0xff
+    out[i] = v.to_byte()
+    sum += if v < 128 { v } else { 256 - v }
+  }
+  sum
 }
 
 ///|

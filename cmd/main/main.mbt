@@ -366,7 +366,7 @@ fn manual() -> @help.Help[Command] {
       @help.Arg::option(
         "db",
         env="MOONLIGHT_DB",
-        help="SQLite file, defaults to moonlight/moonlight.db under XDG_DATA_HOME or ~/.local/share.",
+        help="SQLite file, defaults to moonlight/moonlight.db under XDG_DATA_HOME or ~/.local/share. Its images are kept beside it, under images/ and thumbs/.",
       ),
     ],
     commands=[

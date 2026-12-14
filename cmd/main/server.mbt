@@ -122,7 +122,18 @@ async fn serve(
         @static.from_assets(assets, rewrite_trailing_slash_index=true),
       )
       let ask = (request : @core.Request) => @service.handle(request, db~)
-      ctx.get("/library", (_, res) => render(res, ask(Feedback)))
+      // The overview, or with `project` or `version` one project's versions:
+      // the studio never reads every version at once (ADR 0011).
+      ctx.get("/library", (req, res) => {
+        let query = req.query()
+        let version : Int32 = @json.from_json(
+          @json.parse(query.get("version").unwrap_or("0")),
+        ) catch {
+          _ => return res.send_void(status=400)
+        }
+        let project = query.get("project").unwrap_or("")
+        render(res, ask(Library(project~, version~)))
+      })
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
           return res.send_void(status=403)
@@ -159,10 +170,14 @@ async fn serve(
           @service.SignIns::new(),
         )
       }
-      ctx.get("/image/:digest", (req, res) => {
-        let digest = req.params["digest"].to_owned()
-        render(res, ask(Image(digest~)), declined=404)
-      })
+      // The URL is the digest: both answers are immutable.
+      for route in [("/image/:digest", false), ("/thumb/:digest", true)] {
+        let (path, thumbnail) = route
+        ctx.get(path, (req, res) => {
+          let digest = req.params["digest"].to_owned()
+          render(res, ask(Image(digest~, thumbnail~)), declined=404)
+        })
+      }
     })
     defer app.close()
     run(app)
@@ -180,6 +195,12 @@ async fn serve_command(
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
+  }
+  // A store it cannot read refuses the start, as any command would say it,
+  // rather than a server that answers nothing.
+  let checked = @service.handle(Doctor, db~)
+  if checked is Refused(..) {
+    return finish(checked)
   }
   let providers = []
   for url in urls {

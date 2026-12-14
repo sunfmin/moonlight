@@ -60,7 +60,15 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
+/// A version's thumbnail, read only as it nears the screen: the lists and
+/// strips show these (ADR 0011).
 fn image(v : @review.Version) -> @h.Html {
+  @h.img(src="/thumb/" + v.digest, alt=v.screen, loading="lazy")
+}
+
+///|
+/// A version's original: only the version opened reads it.
+fn original(v : @review.Version) -> @h.Html {
   @h.img(src="/image/" + v.digest, alt=v.screen)
 }
 
@@ -80,33 +88,27 @@ fn journal(
       },
     ])
   }
-  let groups : Map[String, Array[@review.Version]] = Map([])
-  for v in rows {
-    let id = if s.page == Today { v.submission.to_string() } else { v.project }
-    groups.get_or_init(id, () => []).push(v)
-  }
+  // Each project with its cover, as the overview lists them (ADR 0011).
   let stories = []
-  for _, batch in groups {
-    let v = batch[0]
+  for c in covered(s) {
+    let (p, v) = c
     let action = send(Navigate(Wall(v.project)))
-    let leaves = batch[:if batch.length() > 3 { 3 } else { batch.length() }]
-      .to_owned()
-      .map(row => {
-        @h.button(class="leaf", title=row.screen, on_click=send(Open(row.id)), [
-          image(row),
-        ])
-      })
+    let count = if s.page == Today { p.batch } else { p.versions }
     stories.push(
       @h.article(class="entry", [
         @h.div(class="summary", [
           @h.div(class="line", [
-            @h.time(stamp(v.submitted)),
-            @h.span("\{batch.length()} 个版本"),
+            @h.time(stamp(p.submitted)),
+            @h.span("\{count} 个版本"),
           ]),
           @h.h1([@h.button(class="project", on_click=action, v.project)]),
           @h.button(class="read", on_click=action, "查看项目　→"),
         ]),
-        @h.div(class="spread", leaves),
+        @h.div(class="spread", [
+          @h.button(class="leaf", title=v.screen, on_click=send(Open(v.id)), [
+            image(v),
+          ]),
+        ]),
       ]),
     )
   }
@@ -124,7 +126,7 @@ fn journal(
             "还没有项目"
           },
         ),
-        if s.versions.is_empty() {
+        if s.projects.is_empty() {
           @h.code("moonlight ingest Atlas --shot Map=map.png")
         } else {
           @h.button(
@@ -147,16 +149,13 @@ fn wall(
   name : String,
   send : @cmd.Emit[Msg],
 ) -> @h.Html {
-  let projects : Map[String, Bool] = Map([])
-  for v in s.versions {
-    projects[v.project] = true
-  }
-  let tabs = projects
-    .keys()
-    .map(p => {
-      @h.button(class=active(p == name), on_click=send(Navigate(Wall(p))), p)
-    })
-    .to_array()
+  let tabs = s.projects.map(p => {
+    @h.button(
+      class=active(p.project == name),
+      on_click=send(Navigate(Wall(p.project))),
+      p.project,
+    )
+  })
   @h.div(class="gallery", [
     @h.div(class="line path", [
       @h.button(

@@ -520,6 +520,7 @@ fn picture_mark(text : String, at : Int32) -> Drawn? {
 /// Nothing drawn is kept (ADR 0010).
 async fn picture(
   store : @db.Store,
+  db : String,
   version : String,
   out : String,
   marks : FixedArray[String],
@@ -537,15 +538,7 @@ async fn picture(
     }
     drawn.push(d)
   }
-  let png = store.read(tx => {
-    tx
-    .query(
-      "SELECT png FROM versions JOIN images USING(digest) WHERE versions.id=?",
-      [Int(id)],
-    )
-    .map(r => r.blob(0))
-  })
-  guard png is [png] else {
+  guard version_original(store, db, id) is Some(png) else {
     raise Declined("unknown version, read feedback for its id")
   }
   let bytes = if drawn.is_empty() {

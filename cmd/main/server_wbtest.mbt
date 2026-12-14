@@ -58,6 +58,21 @@ async test "browser views render under the JavaScript target" {
 }
 
 ///|
+async test "serve on a store that still keeps images in SQLite says so and does not start" {
+  with_store(db => {
+    let store = @db.open(db, migrations=@core.migrations[:8].to_owned())
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO images VALUES('d',x'00')", [])
+    })
+    |> ignore
+    store.close()
+    let (code, out, _) = run(["serve", "--db", db, "--port", "0"])
+    assert_eq(code, 8, msg=out)
+    assert_true(out.contains("\"code\":\"store_has_images\""), msg=out)
+  })
+}
+
+///|
 async test "a server older than its store answers /library a JSON refusal naming the restart, never the store's path" {
   with_store(db => {
     let mut answer = (0, "")

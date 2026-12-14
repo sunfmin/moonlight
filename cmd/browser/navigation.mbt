@@ -112,10 +112,25 @@ fn navigate(
   )
   // Only following a link keeps the notes it names.
   let only = if m is Follow { next.only } else { [] }
+  let next = {
+    ..next,
+    draft: None,
+    zoom: false,
+    compare: false,
+    against: 0,
+    only,
+  }
+  // A project's versions are read when it is opened (ADR 0011).
+  let query = wanted(next)
   (
-    { ..next, draft: None, zoom: false, compare: false, against: 0, only, },
+    next,
     if m is Navigate(_) {
-      @cmd.batch([scroll, fetch_library(send)])
+      @cmd.batch([scroll, fetch_library(send, query~)])
+    } else if query != next.opened && query != next.asking {
+      return (
+        { ..next, asking: query, },
+        @cmd.batch([scroll, fetch_project(send, query)]),
+      )
     } else {
       scroll
     },

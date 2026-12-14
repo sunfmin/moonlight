@@ -16,7 +16,7 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
 /// The statement the owner signs to approve or reopen a subject as it is now:
 /// `{"decision": "approve" | "reopen", "version": id}` or with `project` and
 /// `flow`. Answers it with its WebAuthn challenge and the owner's credential.
-async fn propose(store : @db.Store, json : Json) -> @core.Answer {
+async fn propose(store : @db.Store, db : String, json : Json) -> @core.Answer {
   guard json is Object(o) &&
     o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
     raise Declined("认可决定无效")
@@ -32,6 +32,13 @@ async fn propose(store : @db.Store, json : Json) -> @core.Answer {
     _ => None
   }
   let (subject, current) = named(store, version, text("project"), text("flow"))
+  // The statement signs the picture's digest: its file is checked first
+  // (ADR 0011).
+  if current.covers is Object(covers) &&
+    covers.get("digest") is Some(String(_)) &&
+    covers.get("version") is Some(Number(id, ..)) {
+    version_original(store, db, id.to_int()) |> ignore
+  }
   reading(store, tx => {
     let statement : Json = {
       "moonlight": "verdict/1",

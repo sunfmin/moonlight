@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Ingest decodes each PNG to validate it, and from that decode writes one thumbnail 480 px wide to `<dir>/thumbs/<2 hex>/<sha256>.w480.png`. A missing thumbnail is made on its first request, so deleting `thumbs/` or changing the size is never a migration.",
+  "source": "docs/adr/0011-image-files.md:9"
+}
