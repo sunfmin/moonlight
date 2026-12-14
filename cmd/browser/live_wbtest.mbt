@@ -28,15 +28,6 @@ test "a session opens on the chosen row's target, opt-in and all" {
 /// first.
 fn two_scenes() -> Model {
   let send = @cmd.Emit(_ => @cmd.none)
-  let variant = (appearance : String) => {
-    let v : Json = {
-      "locale": "en_US",
-      "appearance": appearance,
-      "width": 1024,
-      "height": 720,
-    }
-    v
-  }
   let scenarios : Json = {
     "scenarios": [
       {
@@ -69,12 +60,7 @@ fn scene(scenario : String, frame : Int32) -> String {
   let state : Json = {
     "state": {
       "scenario": scenario,
-      "variant": {
-        "locale": "en_US",
-        "appearance": appearance,
-        "width": 1024,
-        "height": 720,
-      },
+      "variant": variant(appearance),
       "generation": 1,
       "frame": frame,
     },
@@ -105,10 +91,7 @@ test "the live list shows each scene's title once, its variants under it, and pr
 test "three nexts clicked while the session is busy end in one switch, to the third after" {
   let send = @cmd.Emit(_ => @cmd.none)
   let (busy, _) = update(two_scenes(), Lived(Scene("reload")), send)
-  let next = (m : Model) => {
-    let n = m.live.variants.length()
-    update(m, Lived(Pick(beside(m.live.at, n, 1))), send).0
-  }
+  let next = (m : Model) => update(m, Step(1), send).0
   // The clicks wait; the highlight and the count follow the last at once.
   let clicked = next(next(next(busy)))
   assert_eq((clicked.live.at, clicked.live.queued), (3, true))
@@ -158,4 +141,10 @@ test "the arrows step through the live variants, wrapping at the ends" {
   assert_eq((back.live.at, back.live.busy), (3, true))
   let (queued, _) = update(back, Step(1), send)
   assert_eq((queued.live.at, queued.live.queued), (0, true))
+}
+
+///|
+/// A variant the provider offers, in light or dark.
+fn variant(appearance : String) -> Json {
+  { "locale": "en_US", "appearance": appearance, "width": 1024, "height": 720 }
 }

@@ -622,7 +622,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         ]),
       ]),
       @h.aside(class="console", [
-        steps(l.at, l.variants.length(), at => send(Lived(Pick(at)))),
+        steps(l.at, l.variants.length(), send),
         @h.div(class="line", [
           @h.button(
             class="reload",
@@ -772,17 +772,12 @@ fn switch_to(l : Live, send : @cmd.Emit[Msg]) -> @cmd.Cmd {
 /// Every variant, scene by scene: the scene's title once, then a row for
 /// each of its variants, the one at `l.at` highlighted.
 fn scenes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
-  let groups : Array[@h.Html] = []
-  let rows : Array[@h.Html] = []
+  let groups : Array[Array[@h.Html]] = []
   for i, v in l.variants {
     if i == 0 || l.variants[i - 1].scenario != v.scenario {
-      if rows.length() > 0 {
-        groups.push(@h.div(class="scenario", rows.copy()))
-        rows.clear()
-      }
-      rows.push(@h.small(v.title))
+      groups.push([@h.small(v.title)])
     }
-    rows.push(
+    groups[groups.length() - 1].push(
       @h.button(
         class="pick" + active(i == l.at),
         on_click=send(Lived(Pick(i))),
@@ -790,8 +785,5 @@ fn scenes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
     )
   }
-  if rows.length() > 0 {
-    groups.push(@h.div(class="scenario", rows))
-  }
-  @h.aside(class="rail", groups)
+  @h.aside(class="rail", groups.map(g => @h.div(class="scenario", g)))
 }

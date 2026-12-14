@@ -115,7 +115,7 @@ fn studio(
         ],
       ),
       @h.aside(class="notes", [
-        steps(i, n, at => send(Open(rows[at].id))),
+        steps(i, n, send),
         @h.small(v.project),
         @h.h2(v.screen),
         if v.scenario == "" && v.variant == "" {
@@ -228,14 +228,14 @@ fn beside(i : Int32, n : Int32, d : Int32) -> Int32 {
 ///|
 /// The previous and the next of `n`, and which one of them `i` is: the
 /// same on every screen that steps through a list.
-fn steps(i : Int32, n : Int32, go : (Int32) -> @cmd.Cmd) -> @h.Html {
+fn steps(i : Int32, n : Int32, send : @cmd.Emit[Msg]) -> @h.Html {
   guard n > 0 else { return @h.fragment([]) }
   @h.div(class="steps", [
     tool(
       "prev",
       "上一个",
       "M15 5 L9 12 L15 19",
-      go(beside(i, n, -1)),
+      send(Step(-1)),
       disabled=n == 1,
     ),
     @h.span("\{i + 1} / \{n}"),
@@ -243,7 +243,7 @@ fn steps(i : Int32, n : Int32, go : (Int32) -> @cmd.Cmd) -> @h.Html {
       "next",
       "下一个",
       "M9 5 L15 12 L9 19",
-      go(beside(i, n, 1)),
+      send(Step(1)),
       disabled=n == 1,
     ),
   ])
