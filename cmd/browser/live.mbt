@@ -12,6 +12,12 @@ priv struct Live {
   shown : Int32
   controls : Array[@wire.Control]
   variants : Array[@wire.Variant]
+  /// The variant the list highlights and the steps count from: the last
+  /// one chosen, or the scene's own.
+  at : Int32
+  /// A switch to `at` waits for the action running: clicks while busy
+  /// switch once, to the last one.
+  queued : Bool
   /// What changed the scene, said until the next change: a reload, a
   /// reset, a lost scene, a refusal.
   status : String
@@ -41,6 +47,8 @@ let no_live : Live = {
   shown: 0,
   controls: [],
   variants: [],
+  at: 0,
+  queued: false,
   status: "",
   target: "",
   text: "",
@@ -65,7 +73,10 @@ priv enum LiveMsg {
   Act(String)
   Tap(Double, Double)
   Wheel(Double, Double, Double, Double)
-  Scene(String, Int32)
+  /// Reload or reset the scene.
+  Scene(String)
+  /// Switch to this variant, at once or once the session is free.
+  Pick(Int32)
   Done(String, String)
   Type(String)
   Typed
@@ -343,6 +354,14 @@ fn live_update(
         ..l,
         state,
         status,
+        // Only a scene that changed moves the list: a poll answered before
+        // a switch ended is stale.
+        at: if state.scenario == l.state.scenario &&
+          state.variant == l.state.variant {
+          l.at
+        } else {
+          scene_at(l, state)
+        },
         platform: @review.target_key(stated.target),
         runtime: stated.runtime,
       }
@@ -367,11 +386,10 @@ fn live_update(
         with_live({ ..l, controls: @wire.controls_of(@wire.parsed(body)), }),
         @cmd.none,
       )
-    Listed(body) =>
-      (
-        with_live({ ..l, variants: @wire.variants_of(@wire.parsed(body)), }),
-        @cmd.none,
-      )
+    Listed(body) => {
+      let listed = { ..l, variants: @wire.variants_of(@wire.parsed(body)), }
+      (with_live({ ..listed, at: scene_at(listed, l.state), }), @cmd.none)
+    }
     Act(id) => {
       // A text field clicked becomes where typing goes.
       let typing = l.controls
@@ -407,17 +425,20 @@ fn live_update(
         act(l, body)
       }
     }
-    Scene(verb, index) => {
-      let body : Json = if verb == "select" && l.variants.get(index) is Some(v) {
-        { "scenario": v.scenario, "variant": v.variant }
-      } else {
-        {}
-      }
+    Scene(verb) =>
       (
         with_live({ ..l, busy: true, target: "", }),
-        call(l, verb, body.stringify(), t => Done(verb, t), send),
+        call(l, verb, "{}", t => Done(verb, t), send),
       )
-    }
+    // The highlight and the count follow the click at once; the session
+    // switches now, or once the action running ends.
+    Pick(at) =>
+      if l.busy {
+        (with_live({ ..l, at, queued: true, }), @cmd.none)
+      } else {
+        let next = { ..l, at, busy: true, target: "", }
+        (with_live(next), switch_to(next, send))
+      }
     Done(verb, body) => {
       let status = match (verb, @wire.answer_of(body).error) {
         (_, why) if why != "" => "未执行：" + why
@@ -429,6 +450,21 @@ fn live_update(
         ("capture", _) => "已截取为版本，可在项目里认可"
         _ => ""
       }
+      // A switch chosen meanwhile starts the scene again: what turned
+      // before it is dropped.
+      if l.queued {
+        let next = {
+          ..l,
+          status,
+          queued: false,
+          wheel: Json::null(),
+          target: "",
+        }
+        return (
+          with_live(next),
+          @cmd.batch([refresh(l), switch_to(next, send)]),
+        )
+      }
       if verb == "act" && l.wheel is Object(_) {
         return (
           with_live({ ..l, status, wheel: Json::null(), }),
@@ -438,7 +474,14 @@ fn live_update(
           ]),
         )
       }
-      (with_live({ ..l, busy: false, status, }), refresh(l))
+      let idle = { ..l, busy: false, status, }
+      // A switch refused leaves the scene where it was: so does the list.
+      let at = if verb == "select" && status.has_prefix("未执行") {
+        scene_at(idle, l.state)
+      } else {
+        l.at
+      }
+      (with_live({ ..idle, at, }), refresh(l))
     }
     Type(text) => (with_live({ ..l, text, }), @cmd.none)
     Typed =>
@@ -509,8 +552,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
     ])
   }
-  let variant = l.state.variant
-  let current = @review.variant_label(variant)
+  let current = @review.variant_label(l.state.variant)
   let attrs = @h.Attrs::build()
   attrs.on_click(e => send(Lived(Tap(fraction(e, true), fraction(e, false)))))
   |> ignore
@@ -567,6 +609,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     ]),
     say,
     @h.div(class="stage", [
+      scenes(l, send),
       // The frame pans here, in the browser; a scroll container of the
       // scene scrolls in the app, by the wheel over it.
       @h.div(class="scene", [
@@ -579,33 +622,18 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         ]),
       ]),
       @h.aside(class="console", [
+        steps(l.at, l.variants.length(), at => send(Lived(Pick(at)))),
         @h.div(class="line", [
-          @h.select(
-            class="variants",
-            disabled=l.busy,
-            on_change=send.map(i => {
-              let index = if @wire.parsed(i) is Number(n, ..) { n } else { 0 }
-              Lived(Scene("select", index.to_int()))
-            }),
-            l.variants.mapi((i, v) => {
-              let label = "\{v.title} · \{@review.variant_label(v.variant)}"
-              @h.option(
-                value=i.to_string(),
-                selected=v.variant == variant,
-                label,
-              )
-            }),
-          ),
           @h.button(
             class="reload",
             disabled=l.busy,
-            on_click=send(Lived(Scene("reload", 0))),
+            on_click=send(Lived(Scene("reload"))),
             "重载",
           ),
           @h.button(
             class="reset",
             disabled=l.busy,
-            on_click=send(Lived(Scene("reset", 0))),
+            on_click=send(Lived(Scene("reset"))),
             "重置",
           ),
         ]),
@@ -718,4 +746,52 @@ fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     ),
     remedy,
   ])
+}
+
+///|
+/// Where the scene `state` names is in the list, while no switch is under
+/// way; the one chosen otherwise.
+fn scene_at(l : Live, state : @wire.State) -> Int32 {
+  guard !l.busy && !l.queued else { return l.at }
+  l.variants
+  .search_by(v => v.scenario == state.scenario && v.variant == state.variant)
+  .unwrap_or(l.at)
+}
+
+///|
+/// Switches the session to the variant `l.at` names.
+fn switch_to(l : Live, send : @cmd.Emit[Msg]) -> @cmd.Cmd {
+  guard l.variants.get(l.at) is Some(v) else {
+    return send(Lived(Done("select", "{}")))
+  }
+  let body : Json = { "scenario": v.scenario, "variant": v.variant }
+  call(l, "select", body.stringify(), t => Done("select", t), send)
+}
+
+///|
+/// Every variant, scene by scene: the scene's title once, then a row for
+/// each of its variants, the one at `l.at` highlighted.
+fn scenes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  let groups : Array[@h.Html] = []
+  let rows : Array[@h.Html] = []
+  for i, v in l.variants {
+    if i == 0 || l.variants[i - 1].scenario != v.scenario {
+      if rows.length() > 0 {
+        groups.push(@h.div(class="scenario", rows.copy()))
+        rows.clear()
+      }
+      rows.push(@h.small(v.title))
+    }
+    rows.push(
+      @h.button(
+        class="pick" + active(i == l.at),
+        on_click=send(Lived(Pick(i))),
+        @review.variant_label(v.variant),
+      ),
+    )
+  }
+  if rows.length() > 0 {
+    groups.push(@h.div(class="scenario", rows))
+  }
+  @h.aside(class="rail", groups)
 }

@@ -202,7 +202,7 @@ async function owner(t) {
   await page.waitForSelector('.owner .copy:text-is("已复制")')
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first.owner.public_key)
   console.log('Owner public key shown and copied passed')
-  await live(page,{url:local,cli,capture})
+  await live(page,{url:local,cli,capture,images:manifest})
   console.log('Owner live session on the reference provider, capture and isolation passed')
   await page.close()
   return manifest
@@ -211,7 +211,7 @@ async function owner(t) {
 // The owner's live session: signed in with the passkey, it drives the
 // reference provider's scene, captures a frame, and stays out of reach of
 // an agent's session and token.
-async function live(page,{url,cli,capture}) {
+async function live(page,{url,cli,capture,images}) {
   await page.goto(url)
   await page.getByRole('button',{name:'现场',exact:true}).click()
   await page.click('.live .start')
@@ -224,9 +224,24 @@ async function live(page,{url,cli,capture}) {
     return {status:r.status,json:await r.json().catch(()=>null)}
   },[path,body,token,id])
 
-  // Another variant, a field typed into, and a tap on the image's button.
-  await page.selectOption('.variants',{index:1})
-  await page.waitForFunction(()=>document.querySelector('.identity')?.textContent.includes('zh-Hans dark'))
+  // Another variant, from the list, by the next and by the arrows; in a
+  // field the arrows stay in it.
+  const shows=(label,count)=>page.waitForFunction(([label,count])=>
+    document.querySelector('.identity')?.textContent.includes(label) &&
+    document.querySelector('.rail .pick.active')?.textContent===label &&
+    document.querySelector('.console .steps span')?.textContent===count,[label,count])
+  const first=await page.innerText('.rail .pick >> nth=0')
+  assert.equal(await page.locator('.rail .scenario small').count(),1)
+  await page.click('.rail .pick >> nth=1')
+  await shows('zh-Hans dark 390×844','2 / 2')
+  await page.click('.console .next')
+  await shows(first,'1 / 2')
+  await page.keyboard.press('ArrowLeft')
+  await shows('zh-Hans dark 390×844','2 / 2')
+  await page.focus('.type input')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForTimeout(300)
+  await shows('zh-Hans dark 390×844','2 / 2')
   await page.getByRole('button',{name:/姓名/}).click()
   await page.fill('.type input','Ada')
   await page.click('.type button')
@@ -288,4 +303,6 @@ async function live(page,{url,cli,capture}) {
   assert.deepEqual(listed.sessions.map(s=>s.role).sort(),['agent','owner'])
   assert(!JSON.stringify(listed).includes(session.token))
   await capture('live','owner')
+  await page.setViewportSize({width:390,height:844})
+  await shooter(page,{images,touch:true,width:390,appearance:'light'})('live','owner')
 }
