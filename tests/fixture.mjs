@@ -217,7 +217,8 @@ export function loseReceipts(t) {
 // Takes the store back to the schema of version 3, undoing migrations 7, 6, 5
 // and 4, with a note of that time.
 export function schema3(t) {
-  sql(t,`ALTER TABLE annotations DROP COLUMN width; ALTER TABLE annotations DROP COLUMN height;
+  sql(t,`DROP TABLE entries; DROP TABLE discussions;
+    ALTER TABLE annotations DROP COLUMN width; ALTER TABLE annotations DROP COLUMN height;
     ALTER TABLE versions DROP COLUMN target; ALTER TABLE versions DROP COLUMN eligibility;
     DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;
     ALTER TABLE versions DROP COLUMN scenario; ALTER TABLE versions DROP COLUMN variant;

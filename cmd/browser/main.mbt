@@ -301,14 +301,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     Locate(id, selected) => return go({ ..s, focus: Some(id), selected, })
     Discussed(id, discussion) =>
       return go({ ..s, focus: Some(id), selected: 0, discussion, })
-    Contrast(before, after) =>
-      return go({
-        ..s,
-        focus: Some(after),
-        selected: 0,
-        compare: true,
-        against: before,
-      })
+    // Opening a version clears any comparison: this one is set after.
+    Contrast(before, after) => {
+      let (opened, cmd) = go({ ..s, focus: Some(after), selected: 0, })
+      return ({ ..opened, compare: true, against: before, }, cmd)
+    }
     Filter(filter) => return go({ ..s, filter, })
     Back =>
       if s.focus is Some(_) {

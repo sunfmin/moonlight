@@ -50,9 +50,19 @@
       "description": "选一个目标平台，用通行密钥登录，在右侧面板操作和滚动场景，在画面上点出问题或框出一块，写好意见一起发送，到反馈里看它们。",
       "steps": [
         {"name":"定格并标注","description":"在画面上点一下放一个编号的点，拖一下画一个编号的框；画面定格，每处写一条意见。","screen":"live","state":"annotating"},
-        {"name":"发送","description":"按「发送」，这一帧成为 App 自己项目下的一个版本，意见都挂在上面；面板说已发送几条，链到反馈。","screen":"live","state":"sent"},
+        {"name":"复制上下文","description":"按回车或「复制上下文」，选区的上下文进了剪贴板，交给自己的代理；画面仍定格，面板说已复制和讨论编号。","screen":"live","state":"copied"},
+        {"name":"发反馈","description":"按「发反馈」，同一张现场截图成为 App 自己项目下的历史版本，意见都挂在上面；面板说已发送几条，链到反馈。","screen":"live","state":"sent"},
         {"name":"在反馈里看","description":"只列这次发送的意见，缩略图上画着点和框。","screen":"feedback","state":"sent"},
         {"name":"在工作室里看框","description":"版本上画出编号的框和点，右栏列出每条意见。","screen":"studio","state":"box"}
+      ]
+    },
+    {
+      "name": "回看和代理的讨论",
+      "description": "代理把方案、决定和改动记回选区的讨论里，所有者在反馈和工作室里回看。",
+      "steps": [
+        {"name":"找到讨论","description":"反馈页的「讨论」按时间列出每个讨论，缩略图上画着选区。","screen":"feedback","state":"discussions"},
+        {"name":"读时间线","description":"版本上画出讨论的框，右栏是代理记下的方案、决定（Agent 记录）、改动和摘要。","screen":"studio","state":"discussion"},
+        {"name":"对照改动前后","description":"改动带着之后的版本，和讨论所在的版本并排看。","screen":"studio","state":"change"}
       ]
     }
   ]

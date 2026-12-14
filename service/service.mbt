@@ -49,12 +49,14 @@ async fn answer(
     Db(Export) => {
       let dump = store.dump()
       if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
-        for table in ["sources", "deliveries"] {
+        // Host-only paths: a source's root and origin, an agent's session.
+        for table in ["sources", "deliveries", "entries"] {
           if tables.get(table) is Some(Array(rows)) {
             for row in rows {
               if row is Object(fields) {
                 fields.remove("root")
                 fields.remove("origin")
+                fields.remove("session")
               }
             }
           }
