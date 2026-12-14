@@ -34,9 +34,7 @@ fn discussions(tx : @db.Tx) -> Map[Int32, Array[@review.Discussion]] raise {
   let kept : Map[Int32, Array[@review.Discussion]] = Map([])
   for
     row in tx.query("SELECT id,version,marks,at FROM discussions ORDER BY id", []) {
-    let marks : Array[@review.Mark] = @json.from_json(@json.parse(row.text(2))) catch {
-      _ => []
-    }
+    let marks = kept_marks(row.text(2))
     kept
     .get_or_init(row.int(1), () => [])
     .push({
@@ -51,36 +49,27 @@ fn discussions(tx : @db.Tx) -> Map[Int32, Array[@review.Discussion]] raise {
 }
 
 ///|
-/// The marks of a selection `json` lists, `{"x", "y", "width", "height",
-/// "text"}` each, a point with no width or height and a mark with no words
-/// with no text; none when one of them is not a mark on the frame.
+/// The marks of a selection `json` lists (`mark_of`), each with the
+/// owner's words, trimmed, or none; none when one of them is not a mark on
+/// the frame.
 fn marks_of(json : Json) -> Array[@review.Mark]? {
   guard json is Array(items) && !items.is_empty() else { return None }
   let marks = []
   for item in items {
-    guard item is Object(o) else { return None }
-    let number = (key : String) => {
-      match o.get(key) {
-        Some(Number(n, ..)) => Some(n)
-        None => Some(0.0)
-        _ => None
-      }
-    }
-    let text = match o.get("text") {
-      Some(String(text)) => text.trim().to_owned()
-      _ => ""
-    }
-    guard number("x") is Some(x) &&
-      number("y") is Some(y) &&
-      number("width") is Some(width) &&
-      number("height") is Some(height) &&
-      @review.valid_mark(x, y, width, height) &&
-      text.length() <= 500 else {
+    guard mark_of(item) is Some(m) && m.text.length() <= 500 else {
       return None
     }
-    marks.push(({ x, y, width, height, text, } : @review.Mark))
+    marks.push({ ..m, text: m.text.trim().to_owned(), })
   }
   Some(marks)
+}
+
+///|
+/// The marks a discussion keeps, as its `marks` holds them.
+fn kept_marks(marks : String) -> Array[@review.Mark] {
+  @json.from_json(@json.parse(marks)) catch {
+    _ => []
+  }
 }
 
 ///|
@@ -174,6 +163,10 @@ fn Context::markdown(self : Context) -> String {
   let run = (args : String) => {
     "`\{@core.binary} \{args} --db \{quoted(self.db)}`"
   }
+  // An entry's command, signed by the agent with its session.
+  let entry = (args : String) => {
+    run("discuss \{d} \{args} --agent <you> --session <your session log>")
+  }
   let lines = [
     "# Moonlight context: discussion \{d}",
     "",
@@ -223,22 +216,17 @@ fn Context::markdown(self : Context) -> String {
     "",
     "Moonlight keeps what comes of this conversation on discussion \{d}, pinned to the selection, so the owner can later see it there. Write one entry per proposal you make, one per decision the owner takes and one per commit, and a summary when the conversation ends; not one per message.",
     "",
-    "- A proposal: " +
-    run(
-      "discuss \{d} proposal \"<the way to do it>\" --agent <you> --session <your session log>",
-    ),
+    "- A proposal: " + entry("proposal \"<the way to do it>\""),
     "- A decision: " +
-    run(
-      "discuss \{d} decision \"<what the owner chose, and why>\" --proposal <its proposal's entry ID> --agent <you> --session <your session log>",
+    entry(
+      "decision \"<what the owner chose, and why>\" --proposal <its proposal's entry ID>",
     ),
     "- A commit: " +
-    run(
-      "discuss \{d} change \"<what was done>\" --commit <sha> --after <version ID of a capture after the change> --agent <you> --session <your session log>",
+    entry(
+      "change \"<what was done>\" --commit <sha> --after <version ID of a capture after the change>",
     ),
     "- The end of the conversation: " +
-    run(
-      "discuss \{d} summary \"<where the discussion stands>\" --agent <you> --session <your session log>",
-    ),
+    entry("summary \"<where the discussion stands>\""),
     "",
     "`<you>` names you, such as `claude-code`; `--session` is the path of your session's log, so the whole conversation can be found from it (leave it out if you have none); `--after` only when a version shows the change. Each command answers the entry's ID. A decision is your report of the owner's words, shown as «Agent 记录», never the owner's verdict. Read the discussion back with \{run("discussion \{d}")}.",
   ])
@@ -467,9 +455,7 @@ async fn forward(
   guard found is [(project, version, marks)] else {
     raise Declined("unknown discussion, read feedback for its id")
   }
-  let marks : Array[@review.Mark] = @json.from_json(@json.parse(marks)) catch {
-    _ => []
-  }
+  let marks = kept_marks(marks)
   guard !marks.is_empty() else {
     raise Declined("the discussion marks nothing")
   }

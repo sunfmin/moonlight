@@ -269,9 +269,7 @@ fn talks(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         Some(e) => "\{entry_kind(e.kind)}：\{e.text}"
         None => "代理还没有记录"
       }
-      let marks = d.marks.map(m => {
-        marker(m.x, m.y, m.width, m.height, "#\{d.id}", kind=" discussion")
-      })
+      let marks = selection(d)
       rows.push(
         (
           d.at,

@@ -43,46 +43,49 @@ async fn capture(
 }
 
 ///|
-/// One note of a frozen live frame, as the browser made it: a point, or a
-/// box from it, and its text, with the token that keeps a retry from
-/// keeping it twice.
-priv struct LiveNote {
-  x : Double
-  y : Double
-  width : Double
-  height : Double
-  text : String
-  token : String
+/// The point, or the box from it, that `item` marks on the frame, `{"x",
+/// "y", "width", "height", "text"}`, a point with no width or height, with
+/// its text as given, "" for none; none when it is not a mark on the frame.
+fn mark_of(item : Json) -> @review.Mark? {
+  guard item is Object(o) else { return None }
+  let number = (key : String) => {
+    match o.get(key) {
+      Some(Number(n, ..)) => Some(n)
+      None => Some(0.0)
+      _ => None
+    }
+  }
+  let text = match o.get("text") {
+    Some(String(text)) => text
+    None => ""
+    _ => return None
+  }
+  guard number("x") is Some(x) &&
+    number("y") is Some(y) &&
+    number("width") is Some(width) &&
+    number("height") is Some(height) &&
+    @review.valid_mark(x, y, width, height) else {
+    return None
+  }
+  Some({ x, y, width, height, text, })
 }
 
 ///|
-/// The notes `json` lists, `{"x", "y", "width", "height", "text",
-/// "token"}` each, a point with no width or height; none when one of them
+/// The notes `json` lists, each a mark (`mark_of`) with its words and the
+/// token that keeps a retry from keeping it twice; none when one of them
 /// is not a note that can be kept.
-fn live_notes(json : Json) -> Array[LiveNote]? {
+fn live_notes(json : Json) -> Array[(@review.Mark, String)]? {
   guard json is Array(items) && !items.is_empty() else { return None }
   let notes = []
   for item in items {
-    guard item is Object(o) else { return None }
-    let number = (key : String) => {
-      match o.get(key) {
-        Some(Number(n, ..)) => Some(n)
-        None => Some(0.0)
-        _ => None
-      }
-    }
-    guard number("x") is Some(x) &&
-      number("y") is Some(y) &&
-      number("width") is Some(width) &&
-      number("height") is Some(height) &&
-      o.get("text") is Some(String(text)) &&
+    guard mark_of(item) is Some(mark) &&
+      @review.valid_note(mark.text) &&
+      item is Object(o) &&
       o.get("token") is Some(String(token)) &&
-      token != "" &&
-      @review.valid_mark(x, y, width, height) &&
-      @review.valid_note(text) else {
+      token != "" else {
       return None
     }
-    notes.push({ x, y, width, height, text, token, })
+    notes.push((mark, token))
   }
   Some(notes)
 }
@@ -195,7 +198,8 @@ async fn annotate(
   let (id, ids, (checkout, reason)) = keep_frozen(store, db, f, (tx, id) => {
     let ids = []
     for n in notes {
-      guard note(tx, id, n.x, n.y, n.width, n.height, n.text, n.token)
+      let (m, token) = n
+      guard note(tx, id, m.x, m.y, m.width, m.height, m.text, token)
         is (Queued(_) | Applied, kept) else {
         raise Declined("a note's token was used for another note")
       }

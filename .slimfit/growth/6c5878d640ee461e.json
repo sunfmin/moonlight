@@ -1,0 +1,10 @@
+{
+  "tree": "a95efd317106c3e4ae3e9f35e0c6c655a133099c+dd9be797a72a7ca5",
+  "lines": 1024,
+  "serves": "moonlight#29",
+  "considered": "Reusing ADR 0009's annotate path (keep_frozen now serves annotate and context), marked.mbt's Canvas and draw_notes for moonlight image, ingest's save with its dedup, the library read for discussions, note() and the delivery queue for forward; deleting LiveNote in favour of review.Mark",
+  "reviewer": "codex:01a27266-68b3-73f3-9e3c-ca7d42daa6c2:default",
+  "author": "claude-code:bf187cfd-0f31-5d54-a997-90575d62da3c:opus",
+  "cut": "In cmd/browser/live.mbt, parse Handed once and read both IDs from the same object, and have ready reuse selected before checking note text. In cmd/browser/annotations.mbt and cmd/browser/feedback.mbt, share the discussion marker renderer, keeping the studio tooltip and selection options. In cmd/main/live.mbt, share the header, session, body and frozen-frame handling for annotate and context. In service/capture.mbt and service/discussion.mbt, share point and box decoding, keeping each action’s text and token rules, and reuse one stored-marks decoder for listing and forwarding. In service/discussion.mbt, share the write-back commands’ --agent and --session suffix. In service/ingest.mbt, use one subject query that prefers the matching capture class and also returns the maximum revision across both classes, then reuse the existing eligibility check and remove the second query.",
+  "answer": "Made every cut: Handed parses once and ready reuses selected; one selection() renderer for the studio and 反馈; one on_frozen route helper for annotate and context; one mark_of decoder for notes and marks and one kept_marks for listing and forwarding; one entry() suffix for the write-back commands; one ingest query ordering by capture class with max(revision) OVER (). Tests: 91 native, 39 browser, and every packaged browser scenario pass after the cuts."
+}

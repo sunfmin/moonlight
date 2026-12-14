@@ -114,20 +114,7 @@ fn plate(
   }
   // Each discussion's selection, labelled with its ID (ADR 0010).
   for d in v.discussions {
-    for m in d.marks {
-      pins.push(
-        marker(
-          m.x,
-          m.y,
-          m.width,
-          m.height,
-          "#\{d.id}",
-          title=m.text,
-          selected=d.id == discussion,
-          kind=" discussion",
-        ),
-      )
-    }
+    pins.append(selection(d, selected=d.id == discussion))
   }
   if draft is Some(d) {
     pins.push(
@@ -329,4 +316,25 @@ fn discussions(
       }),
     ],
   )
+}
+
+///|
+/// A discussion's selection drawn on its picture, each mark labelled with
+/// the discussion's ID.
+fn selection(
+  d : @review.Discussion,
+  selected~ : Bool = false,
+) -> Array[@h.Html] {
+  d.marks.map(m => {
+    marker(
+      m.x,
+      m.y,
+      m.width,
+      m.height,
+      "#\{d.id}",
+      title=m.text,
+      selected~,
+      kind=" discussion",
+    )
+  })
 }

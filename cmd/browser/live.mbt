@@ -590,12 +590,6 @@ fn live_update(
       )
     }
     Handed(body) => {
-      let number = (key : String) => {
-        match @wire.parsed(body) {
-          Object(o) if o.get(key) is Some(Number(n, ..)) => n.to_int()
-          _ => 0
-        }
-      }
       guard @wire.parsed(body) is Object(o) &&
         o.get("markdown") is Some(String(markdown)) else {
         let why = @wire.answer_of(body).error
@@ -608,6 +602,12 @@ fn live_update(
           }),
           @cmd.none,
         )
+      }
+      let number = (key : String) => {
+        match o.get(key) {
+          Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        }
       }
       (
         with_live({
@@ -718,10 +718,7 @@ fn selected(l : Live) -> Bool {
 /// Whether the notes can be sent: there are some, each has words, and
 /// nothing else is under way.
 fn ready(l : Live) -> Bool {
-  !l.notes.is_empty() &&
-  l.notes.iter().all(n => @review.valid_note(n.text)) &&
-  !l.busy &&
-  l.drawing is None
+  selected(l) && l.notes.iter().all(n => @review.valid_note(n.text))
 }
 
 ///|
