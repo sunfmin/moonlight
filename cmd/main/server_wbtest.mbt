@@ -112,3 +112,20 @@ test "a server says a store refusal on its terminal once, until the store answer
   )
   assert_eq(say(said, Receipt(body="{}")), None)
 }
+
+///|
+test "a server's store refusal that cannot open its store names neither the store's path nor SQLite's reason" {
+  let fault : @core.Fault = {
+    code: BadStore,
+    message: "cannot open the store `/secret/moonlight.db`: disk I/O error",
+    fix: "check the file",
+  }
+  let said = served(fault)
+  assert_eq(said.code, BadStore)
+  assert_false(said.message.contains("/secret/moonlight.db"), msg=said.message)
+  assert_false(said.message.contains("disk I/O error"), msg=said.message)
+  assert_true(
+    said.message.contains("cannot open, read or write its store"),
+    msg=said.message,
+  )
+}
