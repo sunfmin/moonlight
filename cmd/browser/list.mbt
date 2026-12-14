@@ -88,12 +88,10 @@ fn journal(
       },
     ])
   }
-  // Each project with its cover, as the overview lists them (ADR 0011):
-  // today, those whose latest submission was today.
+  // Each project with its cover, as the overview lists them (ADR 0011).
   let stories = []
-  for p in s.projects {
-    guard rows.search_by(v => v.id == p.cover) is Some(i) else { continue }
-    let v = rows[i]
+  for c in covered(s) {
+    let (p, v) = c
     let action = send(Navigate(Wall(v.project)))
     let count = if s.page == Today { p.batch } else { p.versions }
     stories.push(

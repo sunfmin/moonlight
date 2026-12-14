@@ -130,16 +130,19 @@ fn wanted(s : Model) -> String {
 }
 
 ///|
-/// Reads the versions of the project `query` names (`wanted`), none for "".
-fn fetch_project(send : @cmd.Emit[Msg], query : String) -> @cmd.Cmd {
-  if query == "" {
-    return send(Opened("", ""))
+/// The versions of the project `query` names (`wanted`), as `/library`
+/// answers them; "" for none, or no answer.
+async fn project_read(query : String) -> String noraise {
+  guard query != "" else { return "" }
+  request("/library?" + query).wait() catch {
+    _ => ""
   }
-  @cmd.perform(body => send(Opened(query, body)), () => {
-    request("/library?" + query).wait() catch {
-      _ => ""
-    }
-  })
+}
+
+///|
+/// Reads the versions of the project `query` names (`wanted`).
+fn fetch_project(send : @cmd.Emit[Msg], query : String) -> @cmd.Cmd {
+  @cmd.perform(body => send(Opened(query, body)), () => project_read(query))
 }
 
 ///|
@@ -149,17 +152,11 @@ fn merged(
   listed : Array[@review.Version],
   project : Array[@review.Version],
 ) -> Array[@review.Version] {
-  let seen : Map[Int32, Bool] = Map([])
-  let all = []
-  for v in project {
-    seen[v.id] = true
-    all.push(v)
+  let by_id : Map[Int32, @review.Version] = Map([])
+  for v in [..listed, ..project] {
+    by_id[v.id] = v
   }
-  for v in listed {
-    if !seen.contains(v.id) {
-      all.push(v)
-    }
-  }
+  let all = by_id.values().to_array()
   all.sort_by((a, b) => {
     if a.submission != b.submission {
       b.submission.compare(a.submission)
@@ -193,18 +190,10 @@ fn fetch_library(
 ) -> @cmd.Cmd {
   @cmd.perform(cmd => cmd, () => {
     let library = request("/library")
-    let project = if query == "" {
-      None
-    } else {
-      Some(request("/library?" + query))
-    }
     let owner = read("/owner")
     let flows = read("/flows")
     let library = library.wait() catch { _ => "" }
-    let project = match project {
-      Some(p) => p.wait() catch { _ => "" }
-      None => ""
-    }
+    let project = project_read(query)
     let owner = owner.wait() catch { _ => "" }
     let flows = flows.wait() catch { _ => "" }
     @cmd.batch([
@@ -473,8 +462,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
 ///|
 fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
-    Today => covers(s, s.projects.filter(p => today(p.submitted)))
-    Projects => covers(s, s.projects)
+    Today | Projects => covered(s).map(c => c.1)
     Stars => s.versions.filter(v => v.favourite)
     Feedback | Live => s.versions
     // The current version of each screen in each scenario, variant and
@@ -484,15 +472,14 @@ fn visible(s : Model) -> Array[@review.Version] {
 }
 
 ///|
-/// The cover of each project of `projects`, as the overview read it.
-fn covers(
-  s : Model,
-  projects : Array[@review.Listing],
-) -> Array[@review.Version] {
+/// Each project the page lists with its cover, as the overview read them:
+/// on Today, those whose latest submission was today.
+fn covered(s : Model) -> Array[(@review.Listing, @review.Version)] {
   let rows = []
-  for p in projects {
-    if s.versions.search_by(v => v.id == p.cover) is Some(i) {
-      rows.push(s.versions[i])
+  for p in s.projects {
+    if (s.page != Today || today(p.submitted)) &&
+      s.versions.search_by(v => v.id == p.cover) is Some(i) {
+      rows.push((p, s.versions[i]))
     }
   }
   rows

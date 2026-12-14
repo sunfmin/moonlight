@@ -171,14 +171,13 @@ async fn serve(
         )
       }
       // The URL is the digest: both answers are immutable.
-      ctx.get("/image/:digest", (req, res) => {
-        let digest = req.params["digest"].to_owned()
-        render(res, ask(Image(digest~, thumbnail=false)), declined=404)
-      })
-      ctx.get("/thumb/:digest", (req, res) => {
-        let digest = req.params["digest"].to_owned()
-        render(res, ask(Image(digest~, thumbnail=true)), declined=404)
-      })
+      for route in [("/image/:digest", false), ("/thumb/:digest", true)] {
+        let (path, thumbnail) = route
+        ctx.get(path, (req, res) => {
+          let digest = req.params["digest"].to_owned()
+          render(res, ask(Image(digest~, thumbnail~)), declined=404)
+        })
+      }
     })
     defer app.close()
     run(app)

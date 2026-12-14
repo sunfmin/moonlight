@@ -217,21 +217,23 @@ fn pictured(store : @db.Store, digest : String) -> String raise {
 }
 
 ///|
-/// The original PNG of `digest`, verified as it is read (ADR 0011).
-async fn image(store : @db.Store, db : String, digest : String) -> @core.Answer {
-  let what = pictured(store, digest)
-  Image(png=Images::beside(db).original(digest, what))
-}
-
-///|
-/// The thumbnail of `digest`, made when missing (ADR 0011).
-async fn thumbnail(
+/// The original PNG of `digest`, verified as it is read, or with
+/// `thumbnail` its thumbnail, made when missing (ADR 0011).
+async fn image(
   store : @db.Store,
   db : String,
   digest : String,
+  thumbnail~ : Bool,
 ) -> @core.Answer {
   let what = pictured(store, digest)
-  Image(png=Images::beside(db).thumbnail(digest, what))
+  let images = Images::beside(db)
+  Image(
+    png=if thumbnail {
+      images.thumbnail(digest, what)
+    } else {
+      images.original(digest, what)
+    },
+  )
 }
 
 ///|

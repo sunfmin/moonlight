@@ -79,8 +79,7 @@ async fn answer(
     Enroll(registration~) => enroll(store, body(registration))
     Propose(proposal~) => propose(store, db, body(proposal))
     Decide(verdict~) => decide(store, body(verdict))
-    Image(digest~, thumbnail=false) => image(store, db, digest)
-    Image(digest~, thumbnail=true) => thumbnail(store, db, digest)
+    Image(digest~, thumbnail~) => image(store, db, digest, thumbnail~)
     SignInChallenge(nonce~) => sign_in_challenge(store, nonce)
     SignIn(nonce~, assertion~) => sign_in(store, nonce, body(assertion))
     Capture(project~, screen~, png~, state~, digest~, latest~) =>
