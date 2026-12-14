@@ -148,3 +148,50 @@ test "the arrows step through the live variants, wrapping at the ends" {
 fn variant(appearance : String) -> Json {
   { "locale": "en_US", "appearance": appearance, "width": 1024, "height": 720 }
 }
+
+///|
+test "a poll naming another variant of the same scene moves the list to it" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (dark, _) = update(two_scenes(), Lived(Stated(scene("sign-in", 2))), send)
+  assert_eq(dark.live.at, 1)
+}
+
+///|
+test "a switch that succeeds keeps the list where it was chosen" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (picked, _) = update(two_scenes(), Lived(Pick(2)), send)
+  let (done, _) = update(picked, Lived(Done("select", "{}")), send)
+  assert_eq((done.live.at, done.live.busy), (2, false))
+}
+
+///|
+test "a poll answered while a switch runs moves nothing, even one naming another scene" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (picked, _) = update(two_scenes(), Lived(Pick(2)), send)
+  assert_eq((picked.live.busy, picked.live.queued), (true, false))
+  let (polled, _) = update(picked, Lived(Stated(scene("sign-in", 2))), send)
+  assert_eq(polled.live.at, 2)
+}
+
+///|
+test "the arrows do nothing in a session whose variants have not arrived" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let empty = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", },
+  }
+  let (stepped, _) = update(empty, Step(1), send)
+  assert_eq((stepped.live.at, stepped.live.busy), (0, false))
+}
+
+///|
+test "only an arrow pressed alone steps" {
+  let none = [false, false, false, false]
+  assert_eq(arrow_step("ArrowLeft", none), -1)
+  assert_eq(arrow_step("ArrowRight", none), 1)
+  assert_eq(arrow_step("ArrowUp", none), 0)
+  assert_eq(arrow_step("ArrowRight", [false, false, false, true]), 0)
+  assert_eq(arrow_step("ArrowLeft", [true, false, false, false]), 0)
+  assert_eq(arrow_step("ArrowLeft", [true, true, true, true]), 0)
+}
