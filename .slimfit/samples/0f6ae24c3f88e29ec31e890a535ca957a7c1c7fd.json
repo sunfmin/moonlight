@@ -1,0 +1,29 @@
+{
+  "tip": "0f6ae24c3f88e29ec31e890a535ca957a7c1c7fd",
+  "from": "6c2d8b4021d57518027b793abe0203affe45f4f0",
+  "pool": 180,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/main.mbt:407:49: replace && with || in update [m-fc49cd3b0b764a1e]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/images.mbt:67:6: replace !@fs.exists(thumbnail) with true in Images::keep [m-993e92facb271e5a]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:129:15: replace query != next.opened && query != next.asking with true in navigate [m-7c9530eb7c6bf48c]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/marked.mbt:230:47: replace - with + in filter [m-35c9a67f06377bb5]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/images.mbt:172:36: replace + with - in Canvas::scaled [m-c3360e5557dc1555]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
