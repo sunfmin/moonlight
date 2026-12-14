@@ -29,7 +29,8 @@ pub impl ToJson for Request with fn to_json(self) {
         "project": project,
         "checkout": optional_json(checkout),
       }
-    Annotation(id~, png~) => { "command": "annotation", "id": id, "png": png }
+    Annotation(id~, png~, marked~) =>
+      { "command": "annotation", "id": id, "png": png, "marked": marked }
     Verdicts => { "command": "verdicts" }
     RequestReview(version~, project~, flow~, note~) =>
       {
@@ -136,7 +137,11 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         checkout=optional_from(object.get("checkout"), path),
       )
     "annotation" =>
-      Annotation(id=text(object, "id", path), png=text(object, "png", path))
+      Annotation(
+        id=text(object, "id", path),
+        png=text(object, "png", path),
+        marked=text(object, "marked", path),
+      )
     "verdicts" => Verdicts
     "request_review" =>
       RequestReview(

@@ -12,6 +12,7 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitstack/moondb",
   "gaato/png",
+  "gaato/deflate/zlib",
   "moonbitlang/x/crypto",
   "moonlight/core",
   "moonlight/db",

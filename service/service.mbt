@@ -63,7 +63,7 @@ async fn answer(
       Exported(store=dump.stringify())
     }
     Bind(project~, checkout~) => bind(store, db, project, checkout)
-    Annotation(id~, png~) => annotation(store, id, png)
+    Annotation(id~, png~, marked~) => annotation(store, id, png, marked)
     Verdicts => verdicts(store)
     RequestReview(version~, project~, flow~, note~) =>
       request_review(store, version, project, flow, note)

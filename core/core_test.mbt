@@ -126,7 +126,7 @@ test "every command of argv and HTTP reads back" {
   let requests : Array[@core.Request] = [
     Bind(project="Sky", checkout=Some("atlas")),
     Bind(project="Sky", checkout=None),
-    Annotation(id="1", png=""),
+    Annotation(id="1", png="", marked="marked-1.png"),
     Verdicts,
     RequestReview(version=Some(3), project="", flow="", note="ready"),
     RequestReview(version=None, project="Sky", flow="login", note=""),

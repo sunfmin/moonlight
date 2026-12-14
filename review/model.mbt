@@ -291,3 +291,14 @@ pub fn valid_mark(
 pub fn valid_note(text : String) -> Bool {
   text.trim() != "" && text.length() <= 500
 }
+
+///|
+/// Where a note is on its version, in words, for whoever acts on it: a
+/// point, or a box from that point, in percent from the top left.
+pub fn place(x : Double, y : Double, width : Double, height : Double) -> String {
+  let pc = (f : Double) => (f * 100.0).round().to_int().to_string() + "%"
+  if width == 0.0 && height == 0.0 {
+    return "the point \{pc(x)} across and \{pc(y)} down the image"
+  }
+  "the box from \{pc(x)} across and \{pc(y)} down the image, \{pc(width)} of its width wide and \{pc(height)} of its height high"
+}

@@ -26,8 +26,9 @@ pub(all) enum Request {
   /// `moonlight bind <project> <checkout>`, or `unbind <project>` with no
   /// checkout.
   Bind(project~ : String, checkout~ : String?)
-  /// `moonlight annotation <id> [--png <path>]`: `png` is "" for none.
-  Annotation(id~ : String, png~ : String)
+  /// `moonlight annotation <id> [--png <path>] [--marked <path>]`: each
+  /// path "" for none.
+  Annotation(id~ : String, png~ : String, marked~ : String)
   /// `moonlight verdicts`, and `GET /verdicts`.
   Verdicts
   /// `moonlight request`: a version by its ID, else a project's flow.
