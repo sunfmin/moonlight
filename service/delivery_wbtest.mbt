@@ -49,7 +49,9 @@ async test "recovered receipts retain their action and only track the matching i
       permission=0o700,
     )
     let path = @env.get_env_var("PATH").unwrap()
-    @env.set_env_var("PATH", dir)
+    // Ahead of the PATH, not in place of it: other tests of this process run
+    // programs meanwhile (a scratch directory is removed by `rm`).
+    @env.set_env_var("PATH", "\{dir}:\{path}")
     defer @env.set_env_var("PATH", path)
     drain(store, db)
     track(store)

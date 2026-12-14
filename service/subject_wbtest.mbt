@@ -195,7 +195,9 @@ async test "a flow request reads the ledger once: one git rev-parse" {
       permission=0o700,
     )
     let path = @env.get_env_var("PATH").unwrap()
-    @env.set_env_var("PATH", bin)
+    // Ahead of the PATH, not in place of it: other tests of this process run
+    // programs meanwhile (a scratch directory is removed by `rm`).
+    @env.set_env_var("PATH", "\{bin}:\{path}")
     defer @env.set_env_var("PATH", path)
     assert_eq(
       text(
