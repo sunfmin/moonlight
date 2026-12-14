@@ -96,8 +96,11 @@ async test "ingest keeps each original and a 480 px thumbnail as files beside th
     // dry run writes none.
     @fs.rename(original, dir + "/kept.png")
     @fs.symlink(target=dir + "/kept.png", original)
+    @fs.rename(thumbnail, dir + "/small.png")
+    @fs.symlink(target=dir + "/small.png", thumbnail)
     ingested(db, dir, "Sky", "Lake", bytes) |> ignore
     assert_true(@fs.kind(original, follow_symlink=false) is SymLink)
+    assert_true(@fs.kind(thumbnail, follow_symlink=false) is SymLink)
     @fs.remove(dir + "/images", recursive=true)
     @fs.write_binary(dir + "/dry.png", wide(600, 10))
     handle(

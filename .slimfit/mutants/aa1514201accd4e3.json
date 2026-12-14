@@ -1,0 +1,40 @@
+{
+  "tree": "0f6ae24c3f88e29ec31e890a535ca957a7c1c7fd+8082397655fb4a51",
+  "picker": "codex:01a27619-b977-7a10-ad27-344668f81269:default",
+  "author": "claude-code:535ef9e5-1e12-53ce-bf8d-3af9c0e6f2a4:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "service/library.mbt:161:38: replace || with && in library [m-e302fba3e9a8f8f3]",
+        "why": "The overview fixture has no older version kept visible solely by a note or solely by a discussion.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:129:36: replace && with || in navigate [m-8987e69f82b32e32]",
+        "why": "The repeated-navigation test checks the pending query but discards the effects, so a duplicate request can pass.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/images.mbt:63:6: replace kept != shot.digest with true in Images::keep [m-8daa037b26cc5a82]",
+        "why": "Re-ingesting identical bytes leaves the same contents even if the original is replaced, and the test never checks file identity.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/marked.mbt:180:26: replace < with > in Canvas::png [m-5470f41d7110c98c]",
+        "why": "Choosing the highest-scoring filter still produces a decodable PNG, and the tests never check filter choice or compression.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/annotation.mbt:79:18: replace png != \"\" || marked != \"\" with true in annotation [m-1b0be81e83bf2297]",
+        "why": "The corruption tests miss a metadata-only annotation read, which should succeed even when the original is missing or changed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 600
+}
