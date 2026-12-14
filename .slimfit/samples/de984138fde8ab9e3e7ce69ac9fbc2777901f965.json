@@ -1,0 +1,29 @@
+{
+  "tip": "de984138fde8ab9e3e7ce69ac9fbc2777901f965",
+  "from": "a2879d455fdfe0e2c9cb6f17ce9f7734086dba98",
+  "pool": 12,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/main.mbt:137:42: replace && with || in unread [m-b3f9f053071735d0]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/main.mbt:136:44: replace && with || in unread [m-28fe092e628b6bd3]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/main/server.mbt:209:14: replace say(said, @service.handle(Doctor, db~)) is Some(line) with true in serve_command [m-4a03782017c378fc]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "cmd/main/server.mbt:209:14: replace say(said, @service.handle(Doctor, db~)) is Some(line) with false in serve_command [m-de4ce08b1b36eb99]",
+        "outcome": "unviable"
+      },
+      {
+        "name": "cmd/main/server.mbt:52:17: replace fault.code is StoreNewer with false in served [m-704551d4c2dadd0d]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
