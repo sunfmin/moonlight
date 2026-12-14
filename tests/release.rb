@@ -35,6 +35,29 @@ def package_archive(target, package, upload)
   path
 end
 
+# The formula's desc: moon.mod's description, refused before any build.
+Dir.mktmpdir do |root|
+  FileUtils.mkdir_p("#{root}/packaging")
+  FileUtils.cp('packaging/release.sh', "#{root}/packaging/release.sh")
+  mod = File.read('moon.mod')
+  desc = mod[/^description = "(.*)"$/, 1] or raise 'moon.mod has no description'
+  run = lambda do |description, *args|
+    File.write("#{root}/moon.mod", mod.sub(/^description = ".*"$/, "description = \"#{description}\""))
+    Open3.capture2e({ 'PATH' => '/usr/bin:/bin' }, 'sh', "#{root}/packaging/release.sh", *args)
+  end
+  output, status = run.call(desc, 'desc')
+  raise "refused #{desc}: #{output}" unless status.success? && output == "#{desc}\n"
+  ['', 'x' * 81, 'Moonlight looks up commands', 'Looks up a binary',
+   'Parses a command and prints', 'Looks up commands.'].each do |bad|
+    output, status = run.call(bad, 'desc')
+    raise "accepted '#{bad}': #{output}" if status.success? || !output.include?('release: refusing desc')
+  end
+  # The dry run refuses it too, before the toolchain or a build.
+  output, status = run.call('The x binary: parses a command', 'dry')
+  raise "dry accepted a stock desc: #{output}" if status.success? || !output.include?('release: refusing desc')
+  puts "release desc checks passed for '#{desc}'"
+end
+
 jobs = YAML.load_file('.github/workflows/release.yml').fetch('jobs')
 build = jobs.fetch('build')
 publish = jobs.fetch('publish')

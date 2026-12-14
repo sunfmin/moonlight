@@ -2,6 +2,8 @@ name = "moonlight"
 
 version = "0.1.0"
 
+description = "Looks up local screenshot review commands and checks a Moonlight install"
+
 readme = "README.md"
 
 preferred_target = "native"
