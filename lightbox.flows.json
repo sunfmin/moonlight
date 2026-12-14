@@ -46,10 +46,13 @@
       ]
     },
     {
-      "name": "操作一个实时场景",
-      "description": "选一个目标平台，用通行密钥登录，在那个平台自己的主机上操作场景，并把一帧截取为版本。",
+      "name": "在实时场景上标注",
+      "description": "选一个目标平台，用通行密钥登录，在右侧面板操作和滚动场景，在画面上点出问题或框出一块，写好意见一起发送，到反馈里看它们。",
       "steps": [
-        {"name":"操作并截取","description":"切换变体，输入、点按、重新加载，然后截取这一帧。","screen":"live","state":"owner"}
+        {"name":"定格并标注","description":"在画面上点一下放一个编号的点，拖一下画一个编号的框；画面定格，每处写一条意见。","screen":"live","state":"annotating"},
+        {"name":"发送","description":"按「发送」，这一帧成为 App 自己项目下的一个版本，意见都挂在上面；面板说已发送几条，链到反馈。","screen":"live","state":"sent"},
+        {"name":"在反馈里看","description":"只列这次发送的意见，缩略图上画着点和框。","screen":"feedback","state":"sent"},
+        {"name":"在工作室里看框","description":"版本上画出编号的框和点，右栏列出每条意见。","screen":"studio","state":"box"}
       ]
     }
   ]
