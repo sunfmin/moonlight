@@ -180,3 +180,16 @@ test "a project read in flight is not asked for again" {
   let (answered, _) = step(again, Opened("project=Sky", "{\"versions\":[]}"))
   assert_eq((answered.asking, answered.opened), ("", "project=Sky"))
 }
+
+///|
+test "a library the server refused shows its message and fix; no answer, the local service" {
+  let refusal =
+    #|{"error":"this server is moonlight 0.1.13; the store is at version 12","faults":[{"code":"store_newer","message":"this server is moonlight 0.1.13; the store is at version 12","fix":"restart `moonlight serve`"}]}
+  let (refused, _) = step(gallery, Loaded(refusal))
+  assert_eq(
+    refused.error,
+    "读取失败：this server is moonlight 0.1.13; the store is at version 12。restart `moonlight serve`",
+  )
+  let (silent, _) = step(gallery, Loaded(""))
+  assert_eq(silent.error, "读取失败，请检查本地服务")
+}

@@ -147,8 +147,8 @@ fn refused(error : Error, db : String) -> @core.Answer {
     @db.Newer(version~, known~) =>
       @core.Answer::refuse(
         StoreNewer,
-        "the store `\{db}` is at version \{version}; this `\{@core.binary}` knows up to \{known}",
-        "upgrade `\{@core.binary}`: an older one never writes it",
+        "the store is at version \{version}; this `\{@core.binary}` knows up to \{known}",
+        "upgrade `\{@core.binary}`: an older one never writes the store `\{db}`",
       )
     @db.Expired(since~) =>
       @core.Answer::refuse(
