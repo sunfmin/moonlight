@@ -717,3 +717,20 @@ test "反馈 lists every discussion by time in its «讨论» group" {
   assert_true(page.contains("讨论 #4 · 4 条记录"), msg=page)
   assert_true(page.contains("摘要：Done"), msg=page)
 }
+
+///|
+test "an opened discussion with no entries yet says the agent has written nothing" {
+  let shown = discussed()
+  let empty = {
+    ..shown,
+    versions: shown.versions.map(v => {
+      ..v,
+      discussions: v.discussions.map(d => { ..d, entries: [], }),
+    }),
+    focus: Some(current.id),
+    discussion: 4,
+  }
+  let page = html(empty)
+  assert_true(page.contains("代理还没有记录"), msg=page)
+  assert_false(page.contains("class=\"timeline\""), msg=page)
+}

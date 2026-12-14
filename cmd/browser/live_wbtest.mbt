@@ -382,3 +382,13 @@ test "a selection copies its context without words, keeps the frame frozen, and 
   let (thawed, _) = update(copied, Lived(Discard), send)
   assert_eq((thawed.live.captured, thawed.live.context), (0, ""))
 }
+
+///|
+test "a long drag along one axis is a box, not a point, though it barely moves on the other" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (down, _) = update(annotating(), Lived(Press(0.2, 0.5)), send)
+  let (flat, _) = update(down, Lived(Release(0.6, 0.5001)), send)
+  guard flat.live.notes is [box] else { fail("one note") }
+  assert_eq((box.x, box.y), (0.2, 0.5))
+  assert_true((box.width - 0.4).abs() < 1.0e-9, msg=box.width.to_string())
+}

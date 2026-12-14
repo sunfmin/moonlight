@@ -1,0 +1,40 @@
+{
+  "tree": "d52eb19b27bf8c9d197ae99c6605b4cec3445b4b+1857dd30f27cbad4",
+  "picker": "codex:01a2726e-082d-7f20-b3ec-761f3eb49325:default",
+  "author": "claude-code:a626f60a-02b4-5ec1-a62e-25931d03a167:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:742:34: replace && with || in shaped [m-6d2a42010dc34142]",
+        "why": "The click and diagonal drag move both axes together, leaving a long drag with less than six points of movement on one axis unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "live/live.mbt:509:43: replace && with || in Session::shown_app [m-b65e7122f6e3936b]",
+        "why": "The provider fixtures supply both project and origin or omit the app entirely, so accepting metadata with just one field could slip through.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/ingest.mbt:256:16: replace eligibility == @review.live_capture with false in save [m-7812fce0ad2b3455]",
+        "why": "The mixed-history test reuses an explicit live capture ID, leaving deduplication of a fresh live filing when both capture classes exist unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/discussion.mbt:466:44: replace && with || in forward [m-a61ac05c4c0358a8]",
+        "why": "The forwarding fixture spans both axes, so it would miss a zero-height or zero-width box produced by forwarding aligned points.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/main.mbt:447:17: replace arg.has_prefix(option + \"=\") with false in marks [m-475df19a8d5bfa0a]",
+        "why": "The copied image command uses a separate argument for each mark, so silently dropping marks passed as `--box=...` or `--point=...` could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 2071
+}
