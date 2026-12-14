@@ -16,10 +16,13 @@ async fn render(
       })
       writer.write(png)
     }
-    Refused(faults~, ..) if store_fault(faults) is Some(fault) =>
-      res.send_json(ToJson::to_json(served(fault)), status=503, headers={
-        "Cache-Control": "no-store",
-      })
+    Refused(faults~, ..) if store_fault(faults).map(served)
+      is Some({ code, message, fix, }) =>
+      res.send_json(
+        ToJson::to_json(@core.Answer::refuse(code, message, fix)),
+        status=503,
+        headers={ "Cache-Control": "no-store" },
+      )
     _ =>
       res.send_json(
         ToJson::to_json(answer),
@@ -41,68 +44,36 @@ fn store_fault(faults : FixedArray[@core.Fault]) -> @core.Fault? {
 /// moonlight this server is, and that a restart is the fix, since a server
 /// started before the store was upgraded never reads it again. Never the
 /// store's path, nor SQLite's reason, which may name one: its terminal says
-/// those (`Said`).
-fn served(fault : @core.Fault) -> @core.Answer {
+/// those (`say`).
+fn served(fault : @core.Fault) -> @core.Fault {
   let this = "this server is \{@core.binary} \{version}"
-  match fault.code {
-    StoreNewer =>
-      @core.Answer::refuse(
-        StoreNewer,
-        "\{this}; \{fault.message}",
-        "restart `\{@core.binary} serve`: a server started before the store was upgraded never reads it, and the `\{@core.binary}` installed now does",
-      )
-    _ =>
-      @core.Answer::refuse(
-        BadStore,
-        "\{this}, and it cannot open, read or write its store: its terminal names the store and SQLite's reason",
-        "restart `\{@core.binary} serve`; if it is refused again, run `\{@core.binary} doctor` with the same `--db`",
-      )
+  {
+    code: fault.code,
+    message: if fault.code is StoreNewer {
+      "\{this}; \{fault.message}"
+    } else {
+      "\{this}, and it cannot open, read or write its store: its terminal names the store and SQLite's reason"
+    },
+    fix: "restart `\{@core.binary} serve`: a server started before the store was upgraded never reads it; if it is refused again, run `\{@core.binary} doctor` with the same `--db`",
   }
 }
 
 ///|
-/// What a server has said on its terminal of its store: the store's refusal,
-/// once, its message as the CLI says it (the store's path among it) and the
-/// server's fix, and once more when the store answers again. So
-/// a server that can no longer read its store says so where it was started.
-struct Said {
-  mut refusal : String
-}
-
-///|
-fn Said::new() -> Said {
-  { refusal: "", }
-}
-
-///|
-/// The line to say for the store's `answer`, when it changes what was said.
-fn Said::change(self : Said, answer : @core.Answer) -> String? {
+/// The line a server says on its terminal for the store's `answer`, when it
+/// changes what it said last (`said`): the store's refusal once, its message
+/// as the CLI says it (the store's path among it) and the server's fix, and
+/// once more when the store answers again. So a server that can no longer
+/// read its store says so where it was started.
+fn say(said : Ref[String], answer : @core.Answer) -> String? {
   let refusal = match answer {
     Refused(faults~, ..) if store_fault(faults) is Some(fault) =>
-      "\{fault.message}: " +
-      (match served(fault) {
-        Refused(faults~, ..) => faults[0].fix
-        _ => fault.fix
-      })
+      "\{fault.message}: \{served(fault).fix}"
     _ => ""
   }
-  if refusal == self.refusal {
-    return None
-  }
-  self.refusal = refusal
-  Some(
-    "\{@core.binary} serve: " +
-    (if refusal == "" { "the store answers again" } else { refusal }),
-  )
-}
-
-///|
-/// `answer`, said on the terminal when it changes what was said.
-async fn Said::heard(self : Said, answer : @core.Answer) -> @core.Answer {
-  if self.change(answer) is Some(line) {
-    @stdio.stderr.write(@utf8.encode(line + "\n"))
-  }
-  answer
+  guard refusal != said.val else { None }
+  said.val = refusal
+  let line = if refusal == "" { "the store answers again" } else { refusal }
+  Some("\{@core.binary} serve: \{line}")
 }
 
 ///|
@@ -114,7 +85,6 @@ async fn serve(
   db : String,
   assets : Map[String, Bytes],
   providers~ : Array[@live.Provider] = [],
-  said~ : Said = Said::new(),
   run : async (@moonback.App) -> Unit,
 ) -> Unit {
   guard !assets.is_empty() else {
@@ -151,9 +121,7 @@ async fn serve(
       ctx.add_middleware(
         @static.from_assets(assets, rewrite_trailing_slash_index=true),
       )
-      let ask = (request : @core.Request) => {
-        said.heard(@service.handle(request, db~))
-      }
+      let ask = (request : @core.Request) => @service.handle(request, db~)
       ctx.get("/library", (_, res) => render(res, ask(Feedback)))
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
@@ -223,8 +191,7 @@ async fn serve_command(
       )
     }
   }
-  let said = Said::new()
-  serve(db, warren_assets(), providers~, said~, app => {
+  serve(db, warren_assets(), providers~, app => {
     @service.reconcile_all(db)
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }
@@ -236,9 +203,12 @@ async fn serve_command(
       // The store, read every few seconds whether or not a page asks: a
       // newer moonlight that migrates it under this server is said on the
       // terminal at once.
+      let said = Ref("")
       group.spawn_bg(no_wait=true, () => {
         while true {
-          said.heard(@service.handle(Doctor, db~)) |> ignore
+          if say(said, @service.handle(Doctor, db~)) is Some(line) {
+            @stdio.stderr.write(@utf8.encode(line + "\n"))
+          }
           @async.sleep(5000)
         }
       })

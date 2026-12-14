@@ -92,23 +92,23 @@ async test "a server older than its store answers /library a JSON refusal naming
 
 ///|
 test "a server says a store refusal on its terminal once, until the store answers again" {
-  let said = Said::new()
+  let said = Ref("")
   let refusal = @core.Answer::refuse(
     StoreNewer,
     "the store is newer",
     "upgrade",
   )
-  let line = said.change(refusal).unwrap_or("")
+  let line = say(said, refusal).unwrap_or("")
   assert_true(
     line.has_prefix(
       "moonlight serve: the store is newer: restart `moonlight serve`",
     ),
     msg=line,
   )
-  assert_eq(said.change(refusal), None)
+  assert_eq(say(said, refusal), None)
   assert_eq(
-    said.change(Receipt(body="{}")),
+    say(said, Receipt(body="{}")),
     Some("moonlight serve: the store answers again"),
   )
-  assert_eq(said.change(Receipt(body="{}")), None)
+  assert_eq(say(said, Receipt(body="{}")), None)
 }
