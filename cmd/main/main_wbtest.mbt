@@ -47,12 +47,12 @@ async fn run(args : Array[String], exe? : String) -> (Int32, String, String) {
 
 ///|
 async test "doctor answers its findings, exit 0" {
-  let root = @fs.tmpdir(prefix="moonlight-db-")
-  defer @fs.remove(root, recursive=true)
-  // The store's directory is made.
-  let (code, out, err) = run(["doctor", "--db", "\{root}/data/moonlight.db"])
-  assert_eq((code, err), (0, ""))
-  assert_eq(@json.parse(out), { "findings": [] })
+  @scratch.with_dir("db", root => {
+    // The store's directory is made.
+    let (code, out, err) = run(["doctor", "--db", "\{root}/data/moonlight.db"])
+    assert_eq((code, err), (0, ""))
+    assert_eq(@json.parse(out), { "findings": [] })
+  })
 }
 
 ///|
@@ -93,9 +93,7 @@ test "the manual is whole" {
 /// A directory of its own for one test, which `body` uses and the test then
 /// removes, given the path of a store in it.
 async fn with_store(body : async (String) -> Unit) -> Unit {
-  let root = @fs.tmpdir(prefix="moonlight-db-")
-  defer @fs.remove(root, recursive=true)
-  body("\{root}/moonlight.db")
+  @scratch.with_dir("db", root => body("\{root}/moonlight.db"))
 }
 
 ///|

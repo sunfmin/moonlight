@@ -18,6 +18,7 @@ import {
   "moonlight/help",
   "moonlight/db",
   "moonlight/live",
+  "moonlight/scratch",
   "moonlight/wire",
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/base64",

@@ -108,96 +108,99 @@ async test "screens share one submission but keep independent favourite state" {
 /// Each fixture directory has itself as its absolute local origin. The
 /// tracker already knows coast and returns the wrong base on the first add.
 async test "ingest verifies new checkouts and requires confirmation to switch origins" {
-  let tmp = @fs.tmpdir(prefix="moonlight-sources-")
-  defer @fs.remove(tmp, recursive=true)
-  let dir = @fs.realpath(tmp)
-  let db = dir + "/review.db"
-  for name in ["atlas", "coast"] {
-    @fs.mkdir(dir + "/" + name)
-    @fs.mkdir(dir + "/" + name + "/.git")
-    @fs.write_binary(dir + "/" + name + "/lake.png", lake_png())
-  }
-  @fs.write_text(
-    dir + "/git",
-    (
-      #|#!/bin/sh
-      #|case "$3" in
-      #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
-      #|  remote) echo "$2" ;;
-      #|  for-each-ref) echo 'refs/heads/main ' ;;
-      #|  *) exit 1 ;;
-      #|esac
-    ),
-    permission=0o700,
-  )
-  @fs.write_text(
-    dir + "/factorium",
-    (
-      $|#!/bin/sh
-      $|coast='{"name":"coast","path":"\{dir}/coast","base":"main","proving":"proving"}'
-      $|atlas='{"name":"atlas","path":"\{dir}/atlas","base":"master","proving":"proving"}'
-      $|case "$*" in
-      $|  "checkout add atlas "*) : > "\{dir}/added"; echo '{}' ;;
-      $|  "checkout list")
-      $|    if [ -f "\{dir}/added" ]; then echo "[$coast,$atlas]"; else echo "[$coast]"; fi ;;
-      $|  *) exit 1 ;;
-      $|esac
-    ),
-    permission=0o700,
-  )
-  let exe = binary()
-  async fn ingest(name : String, options : Array[String]) -> (String, String) {
-    let result = @process.run(
-      exe,
-      [
-        "ingest",
-        "Sky",
-        "--db",
-        db,
-        "--shot",
-        "Lake=\{dir}/\{name}/lake.png",
-        ..options,
-      ],
-      extra_env={ "PATH": dir },
-      stdout=Collect,
-    )
-    let answer = @json.parse(result.stdout_text())
-    guard answer is Object(o) &&
-      o.get("checkout") is Some(String(checkout)) &&
-      o.get("reason") is Some(String(reason)) else {
-      fail(answer.stringify())
+  @scratch.with_dir("sources", dir => {
+    let dir = @fs.realpath(dir)
+    let db = dir + "/review.db"
+    for name in ["atlas", "coast"] {
+      @fs.mkdir(dir + "/" + name)
+      @fs.mkdir(dir + "/" + name + "/.git")
+      @fs.write_binary(dir + "/" + name + "/lake.png", lake_png())
     }
-    (checkout, reason)
-  }
-  let (wrong, reason) = ingest("atlas", [])
-  assert_eq(wrong, "")
-  assert_true(reason.contains("注册信息不符"), msg=reason)
-  assert_eq(ingest("coast", ["--repo", dir + "/coast"]), ("coast", ""))
-  // A shot kept outside the named repository renders that repository's
-  // revision, not the one of the directory it was written to.
-  @fs.mkdir(dir + "/shots")
-  @fs.mkdir(dir + "/shots/.git")
-  @fs.write_binary(
-    dir + "/shots/lake.png",
-    @base64.decode(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
-    ),
-  )
-  assert_eq(ingest("shots", ["--repo", dir + "/coast"]), ("coast", ""))
-  guard @service.handle(Feedback, db~) is Receipt(body~) &&
-    @json.parse(body) is Object(library) &&
-    library.get("versions") is Some(rows) else {
-    fail("missing library")
-  }
-  let versions : Array[@review.Version] = @json.from_json(rows)
-  assert_true(
-    versions.iter().any(v => v.source.has_prefix(dir + "/coast")) &&
-    !versions.iter().any(v => v.source.contains("/shots")),
-    msg=body,
-  )
-  let (conflict, why) = ingest("atlas", [])
-  assert_eq(conflict, "")
-  assert_true(why.contains("--repo"), msg=why)
+    @fs.write_text(
+      dir + "/git",
+      (
+        #|#!/bin/sh
+        #|case "$3" in
+        #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
+        #|  remote) echo "$2" ;;
+        #|  for-each-ref) echo 'refs/heads/main ' ;;
+        #|  *) exit 1 ;;
+        #|esac
+      ),
+      permission=0o700,
+    )
+    @fs.write_text(
+      dir + "/factorium",
+      (
+        $|#!/bin/sh
+        $|coast='{"name":"coast","path":"\{dir}/coast","base":"main","proving":"proving"}'
+        $|atlas='{"name":"atlas","path":"\{dir}/atlas","base":"master","proving":"proving"}'
+        $|case "$*" in
+        $|  "checkout add atlas "*) : > "\{dir}/added"; echo '{}' ;;
+        $|  "checkout list")
+        $|    if [ -f "\{dir}/added" ]; then echo "[$coast,$atlas]"; else echo "[$coast]"; fi ;;
+        $|  *) exit 1 ;;
+        $|esac
+      ),
+      permission=0o700,
+    )
+    let exe = binary()
+    async fn ingest(
+      name : String,
+      options : Array[String],
+    ) -> (String, String) {
+      let result = @process.run(
+        exe,
+        [
+          "ingest",
+          "Sky",
+          "--db",
+          db,
+          "--shot",
+          "Lake=\{dir}/\{name}/lake.png",
+          ..options,
+        ],
+        extra_env={ "PATH": dir },
+        stdout=Collect,
+      )
+      let answer = @json.parse(result.stdout_text())
+      guard answer is Object(o) &&
+        o.get("checkout") is Some(String(checkout)) &&
+        o.get("reason") is Some(String(reason)) else {
+        fail(answer.stringify())
+      }
+      (checkout, reason)
+    }
+    let (wrong, reason) = ingest("atlas", [])
+    assert_eq(wrong, "")
+    assert_true(reason.contains("注册信息不符"), msg=reason)
+    assert_eq(ingest("coast", ["--repo", dir + "/coast"]), ("coast", ""))
+    // A shot kept outside the named repository renders that repository's
+    // revision, not the one of the directory it was written to.
+    @fs.mkdir(dir + "/shots")
+    @fs.mkdir(dir + "/shots/.git")
+    @fs.write_binary(
+      dir + "/shots/lake.png",
+      @base64.decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
+      ),
+    )
+    assert_eq(ingest("shots", ["--repo", dir + "/coast"]), ("coast", ""))
+    guard @service.handle(Feedback, db~) is Receipt(body~) &&
+      @json.parse(body) is Object(library) &&
+      library.get("versions") is Some(rows) else {
+      fail("missing library")
+    }
+    let versions : Array[@review.Version] = @json.from_json(rows)
+    assert_true(
+      versions.iter().any(v => v.source.has_prefix(dir + "/coast")) &&
+      !versions.iter().any(v => v.source.contains("/shots")),
+      msg=body,
+    )
+    let (conflict, why) = ingest("atlas", [])
+    assert_eq(conflict, "")
+    assert_true(why.contains("--repo"), msg=why)
+  })
 }
 
 ///|
@@ -238,62 +241,62 @@ async test "invalid batches refuse the offending shot without publishing earlier
 
 ///|
 async test "an unbound project's --repo records its root for flows and registers no checkout" {
-  let tmp = @fs.tmpdir(prefix="moonlight-unbound-")
-  defer @fs.remove(tmp, recursive=true)
-  let dir = @fs.realpath(tmp)
-  let db = dir + "/review.db"
-  @fs.mkdir(dir + "/fixture")
-  @fs.mkdir(dir + "/fixture/.git")
-  @fs.write_binary(dir + "/fixture/lake.png", lake_png())
-  @fs.write_text(
-    dir + "/git",
-    (
-      #|#!/bin/sh
-      #|case "$3" in
-      #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
-      #|  remote) echo "$2" ;;
-      #|  for-each-ref) echo 'refs/heads/main ' ;;
-      #|  *) exit 1 ;;
-      #|esac
-    ),
-    permission=0o700,
-  )
-  @fs.write_text(
-    dir + "/factorium",
-    (
-      $|#!/bin/sh
-      $|case "$*" in
-      $|  "checkout add"*) : > "\{dir}/added"; echo '{}' ;;
-      $|  "checkout list") echo '[]' ;;
-      $|  *) exit 1 ;;
-      $|esac
-    ),
-    permission=0o700,
-  )
-  let exe = binary()
-  async fn cli(args : Array[String]) -> String {
-    @process.run(
-      exe,
-      [..args, "--db", db],
-      extra_env={ "PATH": dir },
-      stdout=Collect,
-    ).stdout_text()
-  }
-  ignore(cli(["unbind", "Fixture"]))
-  let receipt = cli([
-    "ingest",
-    "Fixture",
-    "--shot",
-    "Lake=\{dir}/fixture/lake.png",
-    "--repo",
-    dir + "/fixture",
-  ])
-  assert_true(receipt.contains("\"checkout\":\"\""), msg=receipt)
-  assert_false(@fs.exists(dir + "/added"))
-  let store = @db.open(db, migrations=@core.migrations)
-  defer store.close()
-  let rows = store.read(tx => {
-    tx.query("SELECT root,mode FROM sources WHERE project='Fixture'", [])
+  @scratch.with_dir("unbound", dir => {
+    let dir = @fs.realpath(dir)
+    let db = dir + "/review.db"
+    @fs.mkdir(dir + "/fixture")
+    @fs.mkdir(dir + "/fixture/.git")
+    @fs.write_binary(dir + "/fixture/lake.png", lake_png())
+    @fs.write_text(
+      dir + "/git",
+      (
+        #|#!/bin/sh
+        #|case "$3" in
+        #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
+        #|  remote) echo "$2" ;;
+        #|  for-each-ref) echo 'refs/heads/main ' ;;
+        #|  *) exit 1 ;;
+        #|esac
+      ),
+      permission=0o700,
+    )
+    @fs.write_text(
+      dir + "/factorium",
+      (
+        $|#!/bin/sh
+        $|case "$*" in
+        $|  "checkout add"*) : > "\{dir}/added"; echo '{}' ;;
+        $|  "checkout list") echo '[]' ;;
+        $|  *) exit 1 ;;
+        $|esac
+      ),
+      permission=0o700,
+    )
+    let exe = binary()
+    async fn cli(args : Array[String]) -> String {
+      @process.run(
+        exe,
+        [..args, "--db", db],
+        extra_env={ "PATH": dir },
+        stdout=Collect,
+      ).stdout_text()
+    }
+    ignore(cli(["unbind", "Fixture"]))
+    let receipt = cli([
+      "ingest",
+      "Fixture",
+      "--shot",
+      "Lake=\{dir}/fixture/lake.png",
+      "--repo",
+      dir + "/fixture",
+    ])
+    assert_true(receipt.contains("\"checkout\":\"\""), msg=receipt)
+    assert_false(@fs.exists(dir + "/added"))
+    let store = @db.open(db, migrations=@core.migrations)
+    defer store.close()
+    let rows = store.read(tx => {
+      tx.query("SELECT root,mode FROM sources WHERE project='Fixture'", [])
+    })
+    assert_eq(rows.map(r => (r.text(0), r.text(1))), [(dir + "/fixture", "off")])
   })
-  assert_eq(rows.map(r => (r.text(0), r.text(1))), [(dir + "/fixture", "off")])
 }

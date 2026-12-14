@@ -19,10 +19,16 @@ moon check --deny-warn --target js cmd/browser
 npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
 # The pure packages' contracts, alone, before the tests.
 moon prove
+# Every scratch directory a test makes is gone after: one the tests leave
+# (its maker ended) fails here, named (scripts/scratch-left.sh).
+scratch_before=$(mktemp)
+trap 'rm -f "$scratch_before"' EXIT
+scripts/scratch-left.sh list >"$scratch_before"
 # The tests, the real binary's among them, run by slimfit in place of
 # `moon test`: it holds the change to its baseline (`slimfit help
 # factorium`).
 slimfit check
+scripts/scratch-left.sh check "$scratch_before"
 ruby tests/release.rb
 # What a cut releases, built into a temporary directory, its formula checked
 # (packaging/release.sh). First, as it renews a stale version stamp: the

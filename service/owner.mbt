@@ -95,13 +95,11 @@ async fn signed(
   signature : Bytes,
 ) -> Bool noraise {
   guard key.length() == 91 && key[0:26] == p256_prefix[:] else { return false }
-  let dir = @fs.tmpdir(prefix="moonlight-verdict-") catch { _ => return false }
-  defer (@fs.remove(dir, recursive=true) catch { _ => () })
   let pem = "-----BEGIN PUBLIC KEY-----\n\{@base64.encode(key)}\n-----END PUBLIC KEY-----\n"
   let message = Bytes::from_array(
     [..authenticator.to_array(), ..@crypto.sha256(client).iter().collect()],
   )
-  try {
+  @scratch.with_dir("verdict", dir => {
     @fs.write_text(dir + "/key.pem", pem)
     @fs.write_binary(dir + "/signature", signature)
     @fs.write_binary(dir + "/message", message)
@@ -123,7 +121,7 @@ async fn signed(
       accepted_exit_code=_ => true,
     )
     result.exit_code == 0 && result.stdout_text().contains("Verified OK")
-  } catch {
+  }) catch {
     _ => false
   }
 }

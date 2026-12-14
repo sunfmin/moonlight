@@ -319,9 +319,10 @@ async fn listed(db : String) -> Array[(String, Bool, Bool, String)] {
 
 ///|
 async fn with_dir(body : async (String, String) -> Unit) -> Unit {
-  let dir = @fs.realpath(@fs.tmpdir(prefix="moonlight-verdict-test-"))
-  defer @fs.remove(dir, recursive=true)
-  body(dir, dir + "/review.db")
+  @scratch.with_dir("verdict-test", dir => {
+    let dir = @fs.realpath(dir)
+    body(dir, dir + "/review.db")
+  })
 }
 
 ///|
