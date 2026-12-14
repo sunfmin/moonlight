@@ -136,3 +136,16 @@ test "the studio's previous and next sit atop its notes, wrap, and answer the ar
   let (back, _) = step(wrapped, Step(-1))
   assert_eq(back.focus, Some(ridge.id))
 }
+
+///|
+test "a library the server refused shows its message and fix; no answer, the local service" {
+  let refusal =
+    #|{"error":"this server is moonlight 0.1.13; the store is at version 12","faults":[{"code":"store_newer","message":"this server is moonlight 0.1.13; the store is at version 12","fix":"restart `moonlight serve`"}]}
+  let (refused, _) = step(gallery, Loaded(refusal))
+  assert_eq(
+    refused.error,
+    "读取失败：this server is moonlight 0.1.13; the store is at version 12。restart `moonlight serve`",
+  )
+  let (silent, _) = step(gallery, Loaded(""))
+  assert_eq(silent.error, "读取失败，请检查本地服务")
+}

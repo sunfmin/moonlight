@@ -88,7 +88,7 @@ priv enum Msg {
 ///|
 extern "js" fn request() -> @js.Promise[String] =
   #| () => window.moonRead = (window.moonRead || Promise.resolve()).catch(()=>{}).then(() =>
-  #|   fetch('/library',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok?r.text():''))
+  #|   fetch('/library',{signal:AbortSignal.timeout(8000)}).then(r=>r.ok||r.status===503?r.text():''))
 
 ///|
 extern "js" fn today(iso : String) -> Bool =
@@ -123,6 +123,23 @@ fn fetch_library(
       after,
     ])
   })
+}
+
+///|
+/// What the toast says when the library did not load from `body`: the
+/// server's refusal, its message and fix, when it answered one (a server
+/// older than its store names the restart), else that the local service
+/// did not answer.
+fn unread(body : String) -> String {
+  let answer = @json.parse(body) catch { _ => Json::null() }
+  guard answer is Object(o) &&
+    o.get("faults") is Some(Array(faults)) &&
+    faults.get(0) is Some(Object(fault)) &&
+    fault.get("message") is Some(String(message)) &&
+    fault.get("fix") is Some(String(fix)) else {
+    return "读取失败，请检查本地服务"
+  }
+  "读取失败：\{message}。\{fix}"
 }
 
 ///|
@@ -271,11 +288,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         }
         @json.from_json(rows)
       } catch {
-        _ =>
-          return (
-            { ..s, error: "读取失败，请检查本地服务", },
-            @cmd.none,
-          )
+        _ => return ({ ..s, error: unread(body), }, @cmd.none)
       }
       let loaded = {
         ..s,

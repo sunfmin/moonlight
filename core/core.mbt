@@ -174,7 +174,7 @@ pub impl @help.Table for Refusal with fn help(self) {
     BadStore =>
       "The store (`--db`, `MOONLIGHT_DB`) cannot be opened, read or written: the message names the file and SQLite's reason."
     StoreNewer =>
-      "The store is at a version newer than this binary knows: upgrade `moonlight`; an older binary never writes it."
+      "The store is at a version newer than this binary knows: upgrade `moonlight`; an older binary never writes it. A `moonlight serve` started before the upgrade answers each read 503 with this refusal and says it on its terminal: restart it."
     CursorExpired =>
       "`changes --since` names a cursor older than the changes the store keeps: read the store whole again, then follow on from the cursor it answers."
   }
