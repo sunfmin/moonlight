@@ -185,4 +185,39 @@ fn live_routes(
     )
     render(res, @service.handle(capture, db~))
   })
+  // The notes made on a frozen frame, `{"frame", "notes": [{"x", "y",
+  // "width", "height", "text", "token"}]}`: the frame becomes a version of
+  // the scene's title under the app's project, and the notes are kept on
+  // it, in one submission (ADR 0009).
+  ctx.post("/live/:id/annotate", (req, res) => {
+    guard req.headers.get("x-moonlight") == Some("live") else {
+      return res.send_void(status=403)
+    }
+    guard find(req) is Some(session) else { return res.send_void(status=404) }
+    let body = req.body.json() catch { _ => return res.send_void(status=400) }
+    guard body is Object(o) &&
+      o.get("frame") is Some(Number(frame, ..)) &&
+      o.get("notes") is Some(notes) else {
+      return res.send_void(status=400)
+    }
+    let latest = session.latest
+    let (app, (png, state, digest, screen)) = (
+      session.shown_app(),
+      sessions.freeze(session, frame.to_int()),
+    ) catch {
+      error => return failed(res, error)
+    }
+    let annotate : @core.Request = Annotate(
+      project=app.project,
+      origin=app.origin,
+      root=app.root,
+      screen~,
+      png~,
+      state=state.stringify(),
+      digest~,
+      latest=latest.stringify(),
+      notes=notes.stringify(),
+    )
+    render(res, @service.handle(annotate, db~))
+  })
 }

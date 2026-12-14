@@ -20,7 +20,7 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
     for
       row in tx.query(
         (
-          #|SELECT version,a.id,x,y,body,response,saved,coalesce(d.checkout,b.checkout,''),
+          #|SELECT version,a.id,x,y,width,height,body,response,saved,coalesce(d.checkout,b.checkout,''),
           #|coalesce(attempt,0),coalesce(issue,0),coalesce(action,''),coalesce(failure,''),
           #|coalesce(progress,'') FROM annotations a
           #|JOIN history h ON h.id=a.version LEFT JOIN bindings b USING(project)
@@ -35,25 +35,27 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
         id: row.int(1),
         x: row.double(2),
         y: row.double(3),
-        text: row.text(4),
-        response: row.text(5),
-        saved: row.text(6),
-        checkout: row.text(7),
-        attempt: row.int(8),
-        issue: row.int(9),
-        action: row.text(10),
-        failure: row.text(11),
-        progress: row.text(12),
+        width: row.double(4),
+        height: row.double(5),
+        text: row.text(6),
+        response: row.text(7),
+        saved: row.text(8),
+        checkout: row.text(9),
+        attempt: row.int(10),
+        issue: row.int(11),
+        action: row.text(12),
+        failure: row.text(13),
+        progress: row.text(14),
         events: events.get(row.int(1)).unwrap_or([]),
-        status: if row.text(5) != "" {
+        status: if row.text(7) != "" {
           "handled"
-        } else if row.int(8) == 0 {
+        } else if row.int(10) == 0 {
           "local"
-        } else if row.text(11) != "" {
+        } else if row.text(13) != "" {
           "failed"
-        } else if row.int(9) == 0 {
+        } else if row.int(11) == 0 {
           "pending"
-        } else if row.text(12) is ("working" | "landing") {
+        } else if row.text(14) is ("working" | "landing") {
           "in_progress"
         } else {
           "delivered"

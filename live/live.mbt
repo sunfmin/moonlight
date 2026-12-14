@@ -138,6 +138,11 @@ pub struct Session {
   target : Json
   /// The runtime the provider answered it renders on, `null` when unknown.
   mut runtime : Json
+  /// The profile version the provider serves the session at, "" when it
+  /// said none, and the app it shows, `null` before profile 1.4: its
+  /// project and source, which a note is filed under (ADR 0009).
+  mut served : String
+  mut app : Json
   /// Whether the provider serves the profile's Capture (feature binding).
   mut binding : Bool
   /// The latest SceneState seen of the session, which a capture is judged
@@ -217,6 +222,8 @@ pub async fn Sessions::open(
     provider,
     target,
     runtime: Json::null(),
+    served: "",
+    app: Json::null(),
     binding: false,
     latest: Json::null(),
     wire: "",
@@ -264,6 +271,11 @@ async fn Sessions::connect(
     _ => Map([])
   }
   session.runtime = answered.get("moonlight:runtime").unwrap_or(Json::null())
+  session.served = match answered.get("moonlight:profile") {
+    Some(String(v)) => v
+    _ => ""
+  }
+  session.app = answered.get("moonlight:app").unwrap_or(Json::null())
   session.binding = answered.get("moonlight:features") is Some(Array(fs)) &&
     fs.contains(Json::string("binding"))
   session.wire = wire
@@ -352,6 +364,7 @@ pub async fn Sessions::state(
     "lost": lost,
     "target": session.target,
     "runtime": session.runtime,
+    "annotation": session.annotation(),
   }
 }
 
@@ -465,6 +478,89 @@ pub async fn Sessions::capture(
     raise Failed(code="unknown error", reason="", message="no capture")
   }
   parts
+}
+
+///|
+/// The app a session shows, as its provider answers it from profile 1.4
+/// (`moonlight:app`): the project its screens are filed under, and its
+/// source repository's Git `origin` and local `root`, "" when the provider
+/// knows none.
+pub(all) struct App {
+  project : String
+  origin : String
+  root : String
+}
+
+///|
+/// The profile a provider must serve for its session to be annotated.
+pub let annotating_profile : String = "1.4"
+
+///|
+/// The app the session shows, or why it cannot be annotated: a provider
+/// older than profile 1.4 does not name it (ADR 0009).
+pub fn Session::shown_app(self : Session) -> App raise Failed {
+  let text = (o : Map[String, Json], key : String) => {
+    match o.get(key) {
+      Some(String(s)) => s
+      _ => ""
+    }
+  }
+  match self.app {
+    Object(o) if text(o, "project") != "" && text(o, "origin") != "" =>
+      {
+        project: text(o, "project"),
+        origin: text(o, "origin"),
+        root: text(o, "root"),
+      }
+    _ => {
+      let served = if self.served == "" { "未知" } else { self.served }
+      raise Failed(
+        code="unsupported operation",
+        reason="no-app",
+        message="提供方的协议版本是 \{served}，不能标注：标注要提供方说出 App 的项目和来源仓库（moonlight:app），请把提供方升级到协议 \{annotating_profile} 或更高",
+      )
+    }
+  }
+}
+
+///|
+/// Why the session cannot be annotated, "" when it can.
+pub fn Session::annotation(self : Session) -> String {
+  ignore(self.shown_app()) catch {
+    Failed(message~, ..) => return message
+  }
+  ""
+}
+
+///|
+/// The frame the owner annotated, `frame`, to keep as a version: its PNG,
+/// SceneState and digest as `capture` takes them, and the title of the
+/// scene it shows, the screen it is filed as. Refused when the app has
+/// moved on to another frame since, as the notes would then mark pixels
+/// nobody saw.
+pub async fn Sessions::freeze(
+  self : Sessions,
+  session : Session,
+  frame : Int32,
+) -> (Bytes, Json, String, String) raise Failed {
+  ignore(session.shown_app())
+  let (png, state, digest) = self.capture(session)
+  let shown = @wire.state_of(state)
+  guard shown.frame == frame else {
+    raise Failed(
+      code="unknown error",
+      reason="frame-changed",
+      message="标注之后画面变了（第 \{frame} 帧 → 第 \{shown.frame} 帧），请在新画面上重新标注",
+    )
+  }
+  let screen = match
+    @wire.variants_of(self.scenarios(session))
+    .iter()
+    .find_first(v => v.scenario == shown.scenario && v.title != "") {
+    Some(v) => v.title
+    None => shown.scenario
+  }
+  (png, state, digest, screen)
 }
 
 ///|

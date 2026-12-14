@@ -76,4 +76,10 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE versions ADD COLUMN target TEXT NOT NULL DEFAULT '';
     #|ALTER TABLE versions ADD COLUMN eligibility TEXT NOT NULL DEFAULT 'unknown-provenance';
   ),
+  // An annotation marks a point, or a box from that point: its width and
+  // height in fractions of the version, both 0 for a point (ADR 0009).
+  (
+    #|ALTER TABLE annotations ADD COLUMN width REAL NOT NULL DEFAULT 0 CHECK (width BETWEEN 0 AND 1);
+    #|ALTER TABLE annotations ADD COLUMN height REAL NOT NULL DEFAULT 0 CHECK (height BETWEEN 0 AND 1);
+  ),
 ]

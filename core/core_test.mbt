@@ -147,6 +147,17 @@ test "every command of argv and HTTP reads back" {
       digest="",
       latest="null",
     ),
+    Annotate(
+      project="MoonlightConformance",
+      origin="https://github.com/sunfmin/moonlight-protocol.git",
+      root="",
+      screen="Sign in",
+      png=b"\x89PNG\x00\xff",
+      state="{\"scenario\":\"a\"}",
+      digest="",
+      latest="null",
+      notes="[{\"x\":0.1,\"y\":0.2,\"text\":\"Lift\",\"token\":\"t\"}]",
+    ),
   ]
   for request in requests {
     assert_eq(round_trip(request), request)

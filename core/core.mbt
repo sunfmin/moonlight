@@ -67,6 +67,21 @@ pub(all) enum Request {
     digest~ : String,
     latest~ : String,
   )
+  /// `POST /live/<id>/annotate`: the notes `notes`, their JSON as text,
+  /// made on a frozen frame `png` at `state`, which becomes a version of
+  /// `screen` under `project`, the app the provider answered, whose source
+  /// is `origin` at `root` ("" for none) (ADR 0009).
+  Annotate(
+    project~ : String,
+    origin~ : String,
+    root~ : String,
+    screen~ : String,
+    png~ : Bytes,
+    state~ : String,
+    digest~ : String,
+    latest~ : String,
+    notes~ : String,
+  )
 }
 
 ///|

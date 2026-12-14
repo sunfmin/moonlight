@@ -87,6 +87,30 @@ async fn answer(
         digest~,
         latest=body(latest),
       )
+    Annotate(
+      project~,
+      origin~,
+      root~,
+      screen~,
+      png~,
+      state~,
+      digest~,
+      latest~,
+      notes~,
+    ) =>
+      annotate(
+        store,
+        db,
+        project,
+        origin,
+        root,
+        screen,
+        png,
+        body(state),
+        digest~,
+        latest=body(latest),
+        body(notes),
+      )
   }
 }
 

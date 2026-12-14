@@ -61,6 +61,29 @@ pub impl ToJson for Request with fn to_json(self) {
         "digest": digest,
         "latest": latest,
       }
+    Annotate(
+      project~,
+      origin~,
+      root~,
+      screen~,
+      png~,
+      state~,
+      digest~,
+      latest~,
+      notes~,
+    ) =>
+      {
+        "command": "annotate",
+        "project": project,
+        "origin": origin,
+        "root": root,
+        "screen": screen,
+        "png": ToJson::to_json(png),
+        "state": state,
+        "digest": digest,
+        "latest": latest,
+        "notes": notes,
+      }
   }
 }
 
@@ -143,6 +166,18 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         state=text(object, "state", path),
         digest=text(object, "digest", path),
         latest=text(object, "latest", path),
+      )
+    "annotate" if object.get("png") is Some(png) =>
+      Annotate(
+        project=text(object, "project", path),
+        origin=text(object, "origin", path),
+        root=text(object, "root", path),
+        screen=text(object, "screen", path),
+        png=@json.from_json(png, path~),
+        state=text(object, "state", path),
+        digest=text(object, "digest", path),
+        latest=text(object, "latest", path),
+        notes=text(object, "notes", path),
       )
     _ => raise path.error("no command `\{command}`")
   }

@@ -40,8 +40,12 @@ pub(all) struct Version {
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) struct Annotation {
   id : Int32
+  /// Where it is on its version, in fractions from the top left: a point,
+  /// or a box from that point when `width` and `height` are not 0.
   x : Double
   y : Double
+  width : Double
+  height : Double
   text : String
   response : String
   saved : String
@@ -261,4 +265,29 @@ pub fn variant_label(variant : Json) -> String {
     }
     _ => ""
   }
+}
+
+///|
+/// Whether a mark lies on its version: a point, `width` and `height` both
+/// 0, or a box of both, with every edge inside, in fractions from the top
+/// left (ADR 0009).
+pub fn valid_mark(
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+) -> Bool {
+  x >= 0 &&
+  y >= 0 &&
+  width >= 0 &&
+  height >= 0 &&
+  (width == 0) == (height == 0) &&
+  x + width <= 1 &&
+  y + height <= 1
+}
+
+///|
+/// Whether a note's text can be kept: some words, at most 500 characters.
+pub fn valid_note(text : String) -> Bool {
+  text.trim() != "" && text.length() <= 500
 }
