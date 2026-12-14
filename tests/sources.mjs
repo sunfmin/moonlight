@@ -49,7 +49,14 @@ async function post(edit,status=200){
   if(r.ok)return r.json()
 }
 const pin=(text,id=1)=>post(['Pin',id,.2,.4,text,text])
-const read=async()=> (await (await fetch(url+'/library')).json()).versions
+// Every version, as the studio reads them: each project's, when it opens it.
+const read=async()=>{
+  const json=async path=>(await fetch(url+path)).json()
+  const {projects}=await json('/library')
+  const versions=[]
+  for(const {project} of projects)versions.push(...(await json('/library?project='+encodeURIComponent(project))).versions)
+  return versions.sort((a,b)=>b.submission-a.submission||a.id-b.id)
+}
 async function delivered(id){
   for(let i=0;i<100;i++){
     const note=(await read()).flatMap(v=>v.annotations).find(n=>n.id===id)
