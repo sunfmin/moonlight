@@ -149,6 +149,12 @@ async fn serve_command(
   guard port >= 0 && port <= 65535 else {
     return finish(@core.Answer::usage("port must be 0 to 65535"))
   }
+  // A store it cannot read refuses the start, as any command would say it,
+  // rather than a server that answers nothing.
+  let checked = @service.handle(Doctor, db~)
+  if checked is Refused(..) {
+    return finish(checked)
+  }
   let providers = []
   for url in urls {
     if url != "" {
