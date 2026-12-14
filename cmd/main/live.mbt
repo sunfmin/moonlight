@@ -201,9 +201,9 @@ fn live_routes(
       return res.send_void(status=400)
     }
     let latest = session.latest
-    let (app, (png, state, digest, screen)) = (
-      session.shown_app(),
-      sessions.freeze(session, frame.to_int()),
+    let (app, png, state, digest, screen) = sessions.freeze(
+      session,
+      frame.to_int(),
     ) catch {
       error => return failed(res, error)
     }

@@ -431,7 +431,7 @@ fn live_update(
         Some(Some(r)) => r.height
         _ => 0.0
       }
-      let dy = way * greater(1.0, (height * 0.8).round()).to_int()
+      let dy = way * Double::max(1.0, (height * 0.8).round()).to_int()
       act(l, { "kind": "scroll", "semanticId": id, "dx": 0, "dy": dy })
     }
     // The first press freezes the frame; a press while the app is busy, or
@@ -626,28 +626,10 @@ fn ready(l : Live) -> Bool {
 }
 
 ///|
-fn lesser(a : Double, b : Double) -> Double {
-  if a < b {
-    a
-  } else {
-    b
-  }
-}
-
-///|
-fn greater(a : Double, b : Double) -> Double {
-  if a > b {
-    a
-  } else {
-    b
-  }
-}
-
-///|
 /// A fraction of the frame, kept on it: a pointer can leave the frame while
 /// it draws.
 fn clamp(f : Double) -> Double {
-  lesser(1.0, greater(0.0, f))
+  Double::min(1.0, Double::max(0.0, f))
 }
 
 ///|
@@ -660,11 +642,11 @@ fn shaped(
   y : Double,
   state : @wire.State,
 ) -> LiveNote {
-  let (w, h) = (greater(state.width, 1.0), greater(state.height, 1.0))
+  let (w, h) = (Double::max(state.width, 1.0), Double::max(state.height, 1.0))
   if ((x - d.x) * w).abs() < 6.0 && ((y - d.y) * h).abs() < 6.0 {
     return { ..d, width: 0, height: 0, }
   }
-  let (left, top) = (lesser(d.x, x), lesser(d.y, y))
+  let (left, top) = (Double::min(d.x, x), Double::min(d.y, y))
   { ..d, x: left, y: top, width: (x - d.x).abs(), height: (y - d.y).abs(), }
 }
 
@@ -740,6 +722,9 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     |> ignore
   }
   let width = l.state.width
+  let mark = (n : LiveNote, number) => {
+    marker(n.x, n.y, n.width, n.height, number)
+  }
   let marks = l.notes.mapi((i, n) => mark(n, (i + 1).to_string()))
   if l.drawing is Some(d) {
     marks.push(mark(shaped(d, d.x + d.width, d.y + d.height, l.state), ""))
@@ -860,18 +845,6 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
-/// One note drawn on the frame, numbered: a pin at its point, or its box
-/// with the number at its top left.
-fn mark(n : LiveNote, number : String) -> @h.Html {
-  if n.width == 0.0 && n.height == 0.0 {
-    return @h.span(class="pin", style=position(n.x, n.y), number)
-  }
-  @h.span(class="box", style=area(n.x, n.y, n.width, n.height), [
-    @h.span(class="pin", number),
-  ])
-}
-
-///|
 /// The notes of the frozen frame, each its number and its field, with
 /// «发送» and «放弃»; before any, how to make one, or why this session
 /// cannot be annotated; after a filing, the link to the notes it filed.
@@ -956,23 +929,19 @@ fn scrolls(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   @h.ul(
     class="scrolls",
     rows.map(c => {
-      let off = l.busy || frozen(l)
+      let arrow = (way, class, title, text) => {
+        @h.button(
+          class~,
+          title~,
+          disabled=l.busy || frozen(l),
+          on_click=send(Lived(Scroll(c.semantic, way))),
+          text,
+        )
+      }
       @h.li([
         @h.span([@h.span(c.label), @h.small(c.semantic)]),
-        @h.button(
-          class="up",
-          title="向上滚动",
-          disabled=off,
-          on_click=send(Lived(Scroll(c.semantic, -1))),
-          "↑",
-        ),
-        @h.button(
-          class="down",
-          title="向下滚动",
-          disabled=off,
-          on_click=send(Lived(Scroll(c.semantic, 1))),
-          "↓",
-        ),
+        arrow(-1, "up", "向上滚动", "↑"),
+        arrow(1, "down", "向下滚动", "↓"),
       ])
     }),
   )

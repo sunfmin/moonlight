@@ -53,25 +53,47 @@ fn area(
 }
 
 ///|
-/// A kept note on its version's picture, numbered: a pin at its point, or
-/// its box with the pin at the box's top left (ADR 0009).
+/// A kept note on its version's picture, numbered (ADR 0009).
 fn pin(
   note : @review.Annotation,
   number : String,
   selected~ : Bool = false,
 ) -> @h.Html {
-  if note.width == 0.0 {
+  marker(
+    note.x,
+    note.y,
+    note.width,
+    note.height,
+    number,
+    title=note.text,
+    selected~,
+  )
+}
+
+///|
+/// A note drawn on its picture, numbered: a pin at its point, or its box
+/// with the pin at the box's top left.
+fn marker(
+  x : Double,
+  y : Double,
+  width : Double,
+  height : Double,
+  number : String,
+  title? : String,
+  selected~ : Bool = false,
+) -> @h.Html {
+  if width == 0.0 {
     return @h.span(
       class="pin" + active(selected),
-      style=position(note.x, note.y),
-      title=note.text,
+      style=position(x, y),
+      title?,
       number,
     )
   }
   @h.span(
     class="box" + active(selected),
-    style=area(note.x, note.y, note.width, note.height),
-    title=note.text,
+    style=area(x, y, width, height),
+    title?,
     [@h.span(class="pin", number)],
   )
 }

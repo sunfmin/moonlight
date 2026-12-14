@@ -126,15 +126,15 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
       }
     }
     Pin(version, x, y, text, token) =>
-      return note(tx, version, x, y, 0, 0, text, token)
+      return note(tx, version, x, y, 0, 0, text, token).0
   }
   Applied
 }
 
 ///|
 /// Keeps one note on `version`, marking a point or a box, and queues it for
-/// its project's checkout. The same `token` again keeps nothing more: the
-/// same note answers Applied, another one Invalid.
+/// its project's checkout, with its id. The same `token` again keeps
+/// nothing more: the same note answers Applied, another one Invalid.
 fn note(
   tx : @db.Tx,
   version : Int32,
@@ -144,7 +144,7 @@ fn note(
   height : Double,
   text : String,
   token : String,
-) -> EditResult raise {
+) -> (EditResult, Int32) raise {
   let fields : Array[@moondb.Value] = [
     Int(version),
     Double(x),
@@ -176,18 +176,16 @@ fn note(
         from=None,
         to=Some(Json::object(to)),
       )
-      enqueue(tx, added.int(0), 0)
+      (enqueue(tx, added.int(0), 0), added.int(0))
     }
     _ =>
-      if tx
-        .query(
+      match
+        tx.query(
           "SELECT id FROM annotations WHERE version=? AND x=? AND y=? AND width=? AND height=? AND body=? AND token=?",
           fields,
-        )
-        .is_empty() {
-        Invalid
-      } else {
-        Applied
+        ) {
+        [kept] => (Applied, kept.int(0))
+        _ => (Invalid, 0)
       }
   }
 }

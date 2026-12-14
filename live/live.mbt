@@ -533,7 +533,8 @@ pub fn Session::annotation(self : Session) -> String {
 }
 
 ///|
-/// The frame the owner annotated, `frame`, to keep as a version: its PNG,
+/// The frame the owner annotated, `frame`, to keep as a version: the app it
+/// is of (refused for a provider that names none), its PNG,
 /// SceneState and digest as `capture` takes them, and the title of the
 /// scene it shows, the screen it is filed as. Refused when the app has
 /// moved on to another frame since, as the notes would then mark pixels
@@ -542,8 +543,8 @@ pub async fn Sessions::freeze(
   self : Sessions,
   session : Session,
   frame : Int32,
-) -> (Bytes, Json, String, String) raise Failed {
-  ignore(session.shown_app())
+) -> (App, Bytes, Json, String, String) raise Failed {
+  let app = session.shown_app()
   let (png, state, digest) = self.capture(session)
   let shown = @wire.state_of(state)
   guard shown.frame == frame else {
@@ -560,7 +561,7 @@ pub async fn Sessions::freeze(
     Some(v) => v.title
     None => shown.scenario
   }
-  (png, state, digest, screen)
+  (app, png, state, digest, screen)
 }
 
 ///|

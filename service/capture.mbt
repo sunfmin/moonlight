@@ -166,14 +166,10 @@ async fn annotate(
     let ids = []
     for n in notes {
       guard note(tx, id.to_int(), n.x, n.y, n.width, n.height, n.text, n.token)
-        is (Queued(_) | Applied) else {
+        is (Queued(_) | Applied, kept) else {
         raise Declined("a note's token was used for another note")
       }
-      ids.push(
-        tx.query("SELECT id FROM annotations WHERE token=?", [Text(n.token)])[0].int(
-          0,
-        ),
-      )
+      ids.push(kept)
     }
     (versions, ids, destination(tx, project))
   })
