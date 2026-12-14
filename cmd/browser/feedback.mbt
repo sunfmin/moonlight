@@ -111,13 +111,18 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       if s.filter != filters[0] && category(n) != s.filter {
         continue
       }
+      if !s.only.is_empty() && !s.only.contains(n.id) {
+        continue
+      }
       let open = send(Locate(v.id, n.id))
       entries.push(
         (
           n.id,
           @h.article(class="feedback-row", [
             @h.button(class="original", on_click=open, [
-              image(v),
+              @h.span(class="marked", [
+                @h.span([image(v), pin(n, (i + 1).to_string())]),
+              ]),
               @h.div([
                 @h.strong(v.project),
                 @h.small("\{v.screen}　v\{v.revision}　标注 \{i+1}"),
@@ -144,6 +149,18 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         )
       }),
     ),
+    if s.only.is_empty() {
+      @h.fragment([])
+    } else {
+      @h.div(class="only line", [
+        @h.span("现场发送的 \{s.only.length()} 条"),
+        @h.button(
+          class="all",
+          on_click=send(Navigate(Feedback)),
+          "看全部反馈",
+        ),
+      ])
+    },
     if entries.is_empty() {
       @h.p("暂无反馈")
     } else {

@@ -69,6 +69,7 @@ let gallery : Model = {
   flows: [],
   signing: false,
   live: no_live,
+  only: [],
 }
 
 ///|
@@ -530,23 +531,6 @@ test "a request with an empty note adds no words" {
 }
 
 ///|
-test "a wheel turned during an action scrolls once it ends, one action at a time" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let busy = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", busy: true, },
-  }
-  let (queued, _) = update(busy, Lived(Wheel(10.0, 20.0, 0.0, 3.0)), send)
-  assert_true(queued.live.wheel is Object(_))
-  // The action ends: the queued scroll is sent as the next one.
-  let (scrolling, _) = update(queued, Lived(Done("act", "{}")), send)
-  assert_eq((scrolling.live.busy, scrolling.live.wheel), (true, Json::null()))
-  let (idle, _) = update(scrolling, Lived(Done("act", "{}")), send)
-  assert_false(idle.live.busy)
-}
-
-///|
 test "the feedback page shows the owner's public key to copy and pin, or that none is enrolled" {
   let inbox = { ..gallery, page: Feedback, }
   assert_true(html(inbox).contains("尚未登记主人"))
@@ -636,46 +620,4 @@ test "the live page opens a session only for a target a device serves, says what
   assert_false(shown.contains("未绑定平台"))
   let (left, _) = update(bound, Lived(Leave), send)
   assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
-}
-
-///|
-test "the wheel scrolls the app only over a scroll container's frame as the provider gave it" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let live = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", },
-  }
-  let inspection : Json = {
-    "controls": [
-      {
-        "element": "e-feed",
-        "semanticId": "feed",
-        "rect": { "x": 10.5, "y": 100, "width": 300, "height": 400 },
-        "traits": ["scrollable"],
-      },
-    ],
-  }
-  let (shown, _) = update(live, Lived(Inspected(inspection.stringify())), send)
-  // The server's scroll judges this point outside the list (live/live.mbt).
-  assert_true(@wire.scroll_container(shown.live.controls, 10.2, 200.0) is None)
-  assert_true(
-    @wire.scroll_container(shown.live.controls, 10.5, 200.0) is Some(_),
-  )
-}
-
-///|
-test "the wheels turned during an action are summed into one scroll" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let busy = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", busy: true, },
-  }
-  let (once, _) = update(busy, Lived(Wheel(10.0, 20.0, 1.0, 3.0)), send)
-  let (twice, _) = update(once, Lived(Wheel(10.0, 20.0, 0.0, 4.0)), send)
-  assert_eq(
-    twice.live.wheel.stringify(),
-    "{\"kind\":\"scroll\",\"x\":10,\"y\":20,\"dx\":1,\"dy\":7}",
-  )
 }

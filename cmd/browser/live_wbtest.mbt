@@ -195,3 +195,146 @@ test "only an arrow pressed alone steps" {
   assert_eq(arrow_step("ArrowLeft", [true, false, false, false]), 0)
   assert_eq(arrow_step("ArrowLeft", [true, true, true, true]), 0)
 }
+
+///|
+/// A live session showing frame 3 of a 390 by 844 scene, with a list the
+/// app scrolls.
+fn annotating() -> Model {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let shown = two_scenes()
+  let state : Json = {
+    "state": {
+      "scenario": "sign-in",
+      "variant": {
+        "locale": "en",
+        "appearance": "light",
+        "width": 390,
+        "height": 844,
+      },
+      "generation": 1,
+      "frame": 3,
+    },
+    "lost": "",
+    "annotation": "",
+  }
+  let (stated, _) = update(shown, Lived(Stated(state.stringify())), send)
+  let inspection : Json = {
+    "controls": [
+      {
+        "element": "e-feed",
+        "semanticId": "feed",
+        "label": "Messages",
+        "rect": { "x": 0, "y": 300, "width": 390, "height": 400 },
+        "traits": ["scrollable"],
+      },
+    ],
+  }
+  let (inspected, _) = update(
+    stated,
+    Lived(Inspected(inspection.stringify())),
+    send,
+  )
+  let (framed, _) = update(inspected, Lived(Framed("blob:frame-3")), send)
+  framed
+}
+
+///|
+test "a click on the frame drops a point and a drag draws a box, freezing the frame and nothing reaching the app" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = annotating()
+  let page = html(live)
+  assert_false(page.contains("截取为版本"), msg=page)
+  assert_true(page.contains("拖一下画一个框"), msg=page)
+  // A click: down and up at one place is a point.
+  let (pressed, _) = update(live, Lived(Press(0.5, 0.25)), send)
+  assert_true(frozen(pressed.live))
+  let (clicked, _) = update(pressed, Lived(Release(0.501, 0.251)), send)
+  assert_eq(clicked.live.notes.length(), 1)
+  assert_eq((clicked.live.notes[0].x, clicked.live.notes[0].width), (0.5, 0.0))
+  // A drag up and to the left is the box between the two corners.
+  let (down, _) = update(clicked, Lived(Press(0.8, 0.6)), send)
+  let (moved, _) = update(down, Lived(Drag(0.4, 0.5)), send)
+  let (boxed, _) = update(moved, Lived(Release(0.2, 0.4)), send)
+  guard boxed.live.notes is [_, box] else { fail("two notes") }
+  assert_eq((box.x, box.y), (0.2, 0.4))
+  assert_true(
+    (box.width - 0.6).abs() < 1.0e-9 && (box.height - 0.2).abs() < 1.0e-9,
+  )
+  assert_true(box.token != "" && box.token != boxed.live.notes[0].token)
+  // Frozen, the app is not acted on: the panel's controls and scrolls wait.
+  let (acted, _) = update(boxed, Lived(Act("feed")), send)
+  let (scrolled, _) = update(acted, Lived(Scroll("feed", 1)), send)
+  assert_false(scrolled.live.busy)
+  // A new frame is not fetched over the one the notes are on.
+  let later : Json = {
+    "state": {
+      "scenario": "sign-in",
+      "variant": {
+        "locale": "en",
+        "appearance": "light",
+        "width": 390,
+        "height": 844,
+      },
+      "generation": 1,
+      "frame": 4,
+    },
+    "lost": "",
+  }
+  let (polled, _) = update(scrolled, Lived(Stated(later.stringify())), send)
+  assert_eq((polled.live.shown, polled.live.frame), (3, "blob:frame-3"))
+  let frozen_page = html(polled)
+  assert_true(frozen_page.contains("class=\"box\""), msg=frozen_page)
+  // «发送» waits for words on every note.
+  assert_false(ready(polled.live))
+  let (one, _) = update(polled, Lived(Write(0, "Lift the title")), send)
+  let (both, _) = update(one, Lived(Write(1, "Tighten this group")), send)
+  assert_true(ready(both.live))
+  let (sending, _) = update(both, Lived(Deliver), send)
+  assert_true(sending.live.busy)
+  // Filed: the frame goes live, and the panel links to the notes in 反馈.
+  let (sent, _) = update(
+    sending,
+    Lived(Delivered("{\"annotations\":[3,4],\"versions\":[]}")),
+    send,
+  )
+  assert_false(frozen(sent.live) || sent.live.busy)
+  let done = html(sent)
+  assert_true(done.contains("已发送 · 2 条 → 查看"), msg=done)
+  assert_true(done.contains("#page=feedback&amp;notes=3,4"), msg=done)
+}
+
+///|
+test "a refused filing keeps the notes, and a provider before 1.4 is not annotated" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = annotating()
+  let (pressed, _) = update(live, Lived(Press(0.5, 0.25)), send)
+  let (noted, _) = update(pressed, Lived(Release(0.5, 0.25)), send)
+  let (written, _) = update(noted, Lived(Write(0, "Lift")), send)
+  let (refused, _) = update(
+    written,
+    Lived(Delivered("{\"error\":\"标注之后画面变了\"}")),
+    send,
+  )
+  assert_eq(refused.live.notes.length(), 1)
+  assert_true(refused.live.status.contains("画面变了"))
+  let (discarded, _) = update(refused, Lived(Discard), send)
+  assert_false(frozen(discarded.live))
+  // A provider that names no app says which profile it must serve, and a
+  // press on its frame makes nothing.
+  let why = "提供方的协议版本是 1.3，不能标注：请把提供方升级到协议 1.4 或更高"
+  let old = { ..discarded, live: { ..discarded.live, annotation: why, }, }
+  assert_true(html(old).contains(why))
+  let (pressed, _) = update(old, Lived(Press(0.5, 0.5)), send)
+  assert_false(frozen(pressed.live))
+}
+
+///|
+test "each scroll container of the scene gets a row whose arrows scroll it in the app" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = annotating()
+  let page = html(live)
+  assert_true(page.contains("class=\"scrolls\""), msg=page)
+  assert_true(page.contains("↓"), msg=page)
+  let (scrolling, _) = update(live, Lived(Scroll("feed", 1)), send)
+  assert_true(scrolling.live.busy)
+}

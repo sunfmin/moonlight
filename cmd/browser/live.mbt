@@ -23,12 +23,19 @@ priv struct Live {
   status : String
   target : String
   text : String
-  project : String
-  screen : String
   busy : Bool
-  /// The wheel turned while an action ran, summed, scrolled once it ends:
-  /// `{"kind": "scroll", …}`, or null.
-  wheel : Json
+  /// The notes made on the frozen frame, in the order made: the frame
+  /// stays as it was while there are any, and «发送» files them together
+  /// (ADR 0009).
+  notes : Array[LiveNote]
+  /// The note the pointer is drawing now: where it went down, and how far
+  /// it has moved since, as fractions of the frame.
+  drawing : LiveNote?
+  /// Why this session cannot be annotated, "" when it can: the provider
+  /// serves a profile older than 1.4.
+  annotation : String
+  /// The notes the last «发送» filed, for the link to them in 反馈.
+  sent : Array[Int32]
   /// The target chosen for the next session, or the one this session is
   /// bound to: `ios/iphone`, or "" for none (ADR 0007).
   platform : String
@@ -36,6 +43,19 @@ priv struct Live {
   runtime : Json
   /// The targets `/live/targets` offers, each available or with its remedy.
   targets : Array[@wire.Target]
+}
+
+///|
+/// One note on the frozen frame: a point, or a box from it when `width` and
+/// `height` are not 0, in fractions of the frame from its top left.
+#derive(Eq)
+priv struct LiveNote {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  text : String
+  token : String
 }
 
 ///|
@@ -52,10 +72,11 @@ let no_live : Live = {
   status: "",
   target: "",
   text: "",
-  project: "",
-  screen: "",
   busy: false,
-  wheel: Json::null(),
+  notes: [],
+  drawing: None,
+  annotation: "",
+  sent: [],
   platform: "",
   runtime: Json::null(),
   targets: [],
@@ -71,8 +92,8 @@ priv enum LiveMsg {
   Inspected(String)
   Listed(String)
   Act(String)
-  Tap(Double, Double)
-  Wheel(Double, Double, Double, Double)
+  /// Scrolls the scroll container named, up (-1) or down (1).
+  Scroll(String, Int32)
   /// Reload or reset the scene.
   Scene(String)
   /// Switch to this variant, at once or once the session is free.
@@ -80,9 +101,19 @@ priv enum LiveMsg {
   Done(String, String)
   Type(String)
   Typed
-  Project(String)
-  Screen(String)
-  Capture
+  /// The pointer went down on the frame, moved, and came up there, at
+  /// these fractions of it: a point where it did not move, else a box.
+  Press(Double, Double)
+  Drag(Double, Double)
+  Release(Double, Double)
+  /// The text of the note at this index.
+  Write(Int32, String)
+  /// Drops the note at this index; the frame goes live with the last.
+  Drop(Int32)
+  Discard
+  /// Files the notes; the answer of the filing.
+  Deliver
+  Delivered(String)
   Export
   /// The targets and runtimes the providers have.
   Discovered(String)
@@ -156,18 +187,6 @@ extern "js" fn live_frame(
   #|   .then(r => r.ok ? r.blob() : null)
   #|   .then(b => { if (!b) return previous; if (previous) URL.revokeObjectURL(previous); return URL.createObjectURL(b) })
   #|   .catch(() => previous)
-
-///|
-/// Where a wheel turned over the scene and by how much, each a fraction of
-/// the scene's frame: x, y, and the deltas across and down, lines and pages
-/// counted as the browser scrolls them.
-extern "js" fn wheel_fractions(e : @dom.WheelEvent) -> FixedArray[Double] =
-  #| (e) => {
-  #|   const rect = e.currentTarget.getBoundingClientRect()
-  #|   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1
-  #|   return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height,
-  #|     e.deltaX * unit / rect.width, e.deltaY * unit / rect.height]
-  #| }
 
 ///|
 /// Hands the recording to the owner as a file, for trot-cli.
@@ -246,9 +265,11 @@ fn live_update(
       call(l, "inspect", "", t => Inspected(t), send),
     ])
   }
-  // Every input goes to the provider one at a time, as an action.
+  // Every input goes to the provider one at a time, as an action, and
+  // none while the frame is frozen for notes: they would mark pixels the
+  // app has left.
   let act = (next : Live, body : Json) => {
-    guard !l.busy else { return (s, @cmd.none) }
+    guard !l.busy && !frozen(l) else { return (s, @cmd.none) }
     (
       with_live({ ..next, busy: true, }),
       call(l, "act", body.stringify(), t => Done("act", t), send),
@@ -295,15 +316,10 @@ fn live_update(
           @cmd.none,
         )
       }
-      let project = match s.origin {
-        Wall(name) => name
-        _ => l.project
-      }
       let l = {
         ..no_live,
         id: opened.id,
         token: opened.token,
-        project,
         platform: @review.target_key(opened.target),
         runtime: opened.runtime,
         targets: l.targets,
@@ -364,6 +380,11 @@ fn live_update(
         },
         platform: @review.target_key(stated.target),
         runtime: stated.runtime,
+        annotation: stated.annotation,
+      }
+      // A frozen frame stays as the notes were made on it.
+      if frozen(l) {
+        return (with_live(next), @cmd.none)
       }
       let fetches = []
       if state.frame != l.shown {
@@ -400,31 +421,119 @@ fn live_update(
         "semanticId": id,
       })
     }
-    Tap(x, y) =>
-      act(l, {
-        "kind": "click",
-        "x": x * l.state.width,
-        "y": y * l.state.height,
-      })
-    // A scroll goes as whole scene points; what turns while an action runs
-    // is summed and sent once it ends.
-    Wheel(x, y, dx, dy) => {
-      let (qx, qy) = match l.wheel {
-        Object({ "dx": Number(qx, ..), "dy": Number(qy, ..), .. }) if l.busy =>
-          (qx.to_int(), qy.to_int())
-        _ => (0, 0)
+    // A scroll container scrolls by most of its height, in whole points.
+    Scroll(id, way) => {
+      let height = match
+        l.controls.iter().find_first(c => c.semantic == id).map(c => c.rect) {
+        Some(Some(r)) => r.height
+        _ => 0.0
       }
-      let dx = qx + dx.round().to_int()
-      let dy = qy + dy.round().to_int()
-      let body : Json = { "kind": "scroll", "x": x, "y": y, "dx": dx, "dy": dy }
-      if l.busy {
-        (with_live({ ..l, wheel: body, }), @cmd.none)
-      } else if dx == 0 && dy == 0 {
-        (s, @cmd.none)
-      } else {
-        act(l, body)
-      }
+      let dy = way * greater(1.0, (height * 0.8).round()).to_int()
+      act(l, { "kind": "scroll", "semanticId": id, "dx": 0, "dy": dy })
     }
+    // The first press freezes the frame; a press while the app is busy, or
+    // where it cannot be annotated, does nothing.
+    Press(x, y) => {
+      guard l.annotation == "" && l.frame != "" && !l.busy && l.drawing is None else {
+        return (s, @cmd.none)
+      }
+      let drawing = {
+        x: clamp(x),
+        y: clamp(y),
+        width: 0,
+        height: 0,
+        text: "",
+        token: "",
+      }
+      (
+        with_live({ ..l, drawing: Some(drawing), sent: [], status: "", }),
+        @cmd.none,
+      )
+    }
+    Drag(x, y) =>
+      match l.drawing {
+        Some(d) =>
+          (
+            with_live({
+              ..l,
+              drawing: Some({
+                ..d,
+                width: clamp(x) - d.x,
+                height: clamp(y) - d.y,
+              }),
+            }),
+            @cmd.none,
+          )
+        None => (s, @cmd.none)
+      }
+    Release(x, y) => {
+      guard l.drawing is Some(d) else { return (s, @cmd.none) }
+      let note = { ..shaped(d, clamp(x), clamp(y), l.state), token: uuid(), }
+      (
+        with_live({ ..l, drawing: None, notes: [..l.notes, note], }),
+        @cmd.custom_cmd(_ => focus_note(l.notes.length()), kind=AfterRender),
+      )
+    }
+    Write(i, text) => {
+      let notes = l.notes.mapi((j, n) => if i == j { { ..n, text, } } else { n })
+      (with_live({ ..l, notes, }), @cmd.none)
+    }
+    Drop(i) => {
+      let notes = l.notes.copy()
+      if i >= 0 && i < notes.length() {
+        notes.remove(i) |> ignore
+      }
+      (with_live({ ..l, notes, }), @cmd.none)
+    }
+    Discard => (with_live({ ..l, notes: [], }), @cmd.none)
+    // Every note goes in one filing, of the frame they were made on.
+    Deliver => {
+      guard ready(l) else { return (s, @cmd.none) }
+      let notes = l.notes.map(n => {
+        let note : Json = {
+          "x": n.x,
+          "y": n.y,
+          "width": n.width,
+          "height": n.height,
+          "text": n.text.trim().to_owned(),
+          "token": n.token,
+        }
+        note
+      })
+      let body : Json = { "frame": l.shown, "notes": Json::array(notes) }
+      (
+        with_live({ ..l, busy: true, status: "", }),
+        call(l, "annotate", body.stringify(), t => Delivered(t), send),
+      )
+    }
+    // Filed, the frame goes live again; refused, the notes stay to send
+    // again or discard.
+    Delivered(body) => {
+      let answer = @wire.parsed(body)
+      let ids = match answer {
+        Object(o) if o.get("annotations") is Some(Array(ids)) =>
+          ids.filter_map(id => {
+            guard id is Number(n, ..) else { None }
+            Some(n.to_int())
+          })
+        _ => []
+      }
+      if ids.is_empty() {
+        let why = @wire.answer_of(body).error
+        return (
+          with_live({
+            ..l,
+            busy: false,
+            status: "未发送：" +
+            (if why == "" { "请求被拒绝" } else { why }),
+          }),
+          @cmd.none,
+        )
+      }
+      let next = { ..l, busy: false, notes: [], sent: ids, }
+      (with_live(next), @cmd.batch([refresh(next), fetch_library(send)]))
+    }
+    Scene(_) if frozen(l) => (s, @cmd.none)
     Scene(verb) =>
       (
         with_live({ ..l, busy: true, target: "", }),
@@ -432,6 +541,7 @@ fn live_update(
       )
     // The highlight and the count follow the click at once; the session
     // switches now, or once the action running ends.
+    Pick(_) if frozen(l) => (s, @cmd.none)
     Pick(at) =>
       if l.busy {
         (with_live({ ..l, at, queued: true, }), @cmd.none)
@@ -445,33 +555,14 @@ fn live_update(
         ("reload", _) => "已按新代码重载，保留了输入"
         ("reset", _) => "已重置，场景回到起点"
         ("select", _) => "已切换，场景从头开始"
-        ("capture", _) if l.platform == "" =>
-          "已截取为版本；会话没有绑定平台，这张图只作历史，不能认可"
-        ("capture", _) => "已截取为版本，可在项目里认可"
         _ => ""
       }
-      // A switch chosen meanwhile starts the scene again: what turned
-      // before it is dropped.
+      // A switch chosen meanwhile starts the scene again.
       if l.queued {
-        let next = {
-          ..l,
-          status,
-          queued: false,
-          wheel: Json::null(),
-          target: "",
-        }
+        let next = { ..l, status, queued: false, target: "", }
         return (
           with_live(next),
           @cmd.batch([refresh(l), switch_to(next, send)]),
-        )
-      }
-      if verb == "act" && l.wheel is Object(_) {
-        return (
-          with_live({ ..l, status, wheel: Json::null(), }),
-          @cmd.batch([
-            refresh(l),
-            call(l, "act", l.wheel.stringify(), t => Done("act", t), send),
-          ]),
         )
       }
       let idle = { ..l, busy: false, status, }
@@ -494,24 +585,6 @@ fn live_update(
           "text": l.text,
         })
       }
-    Project(project) => (with_live({ ..l, project, }), @cmd.none)
-    Screen(screen) => (with_live({ ..l, screen, }), @cmd.none)
-    Capture => {
-      guard l.project.trim() != "" && l.screen.trim() != "" && !l.busy else {
-        return (s, @cmd.none)
-      }
-      let body : Json = {
-        "project": l.project.trim().to_owned(),
-        "screen": l.screen.trim().to_owned(),
-      }
-      (
-        with_live({ ..l, busy: true, }),
-        @cmd.batch([
-          call(l, "capture", body.stringify(), t => Done("capture", t), send),
-          fetch_library(send),
-        ]),
-      )
-    }
     Export =>
       (
         s,
@@ -525,6 +598,77 @@ fn live_update(
 }
 
 ///|
+/// Whether the frame is frozen: a note is being drawn on it, or waits to be
+/// sent.
+fn frozen(l : Live) -> Bool {
+  !l.notes.is_empty() || l.drawing is Some(_)
+}
+
+///|
+/// Whether the notes can be sent: there are some, each has words, and
+/// nothing else is under way.
+fn ready(l : Live) -> Bool {
+  !l.notes.is_empty() &&
+  l.notes.iter().all(n => @review.valid_note(n.text)) &&
+  !l.busy &&
+  l.drawing is None
+}
+
+///|
+fn lesser(a : Double, b : Double) -> Double {
+  if a < b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+fn greater(a : Double, b : Double) -> Double {
+  if a > b {
+    a
+  } else {
+    b
+  }
+}
+
+///|
+/// A fraction of the frame, kept on it: a pointer can leave the frame while
+/// it draws.
+fn clamp(f : Double) -> Double {
+  lesser(1.0, greater(0.0, f))
+}
+
+///|
+/// The note a press at `d` released at `x`, `y` makes: a point where the
+/// pointer moved less than a few scene points, else the box between the
+/// two, from its top left.
+fn shaped(
+  d : LiveNote,
+  x : Double,
+  y : Double,
+  state : @wire.State,
+) -> LiveNote {
+  let (w, h) = (greater(state.width, 1.0), greater(state.height, 1.0))
+  if ((x - d.x) * w).abs() < 6.0 && ((y - d.y) * h).abs() < 6.0 {
+    return { ..d, width: 0, height: 0, }
+  }
+  let (left, top) = (lesser(d.x, x), lesser(d.y, y))
+  { ..d, x: left, y: top, width: (x - d.x).abs(), height: (y - d.y).abs(), }
+}
+
+///|
+/// Puts the cursor in the field of the note at `index`, the one just made.
+extern "js" fn focus_note(index : Int32) -> Unit =
+  #| index => document.querySelectorAll('.annotate input')[index]?.focus()
+
+///|
+/// Keeps the pointer on the frame while it draws, and keeps the browser
+/// from dragging the picture.
+extern "js" fn hold_pointer(e : @dom.MouseEvent) -> Unit =
+  #| e => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch {} }
+
+///|
 fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let l = s.live
   let say = if l.status == "" {
@@ -536,7 +680,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     return @h.section(class="live", [
       @h.h2("现场"),
       @h.p(
-        "在本机的场景提供方上操作 App：切换场景和外观，点按、输入、重载。只有你用通行密钥打开的会话听你的；代理各自开自己的会话。",
+        "在本机的场景提供方上看 App 并标注：右侧操作 App，切换场景和外观，点按、输入、滚动、重载；在画面上点一下放一个点、拖一下画一个框，写下意见后一起发送给代理。只有你用通行密钥打开的会话听你的；代理各自开自己的会话。",
       ),
       @h.p(
         "选目标平台：会话开在真机运行该平台的提供方上，整个会话不变。没有这样的宿主就不开，模拟器、虚拟机和 Mac 上的兼容模式都不能代替。",
@@ -553,22 +697,31 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     ])
   }
   let current = @review.variant_label(l.state.variant)
+  // The frame is only looked at and annotated (ADR 0009): a press there
+  // never reaches the app, and the wheel over it pans the picture in the
+  // browser.
   let attrs = @h.Attrs::build()
-  attrs.on_click(e => send(Lived(Tap(fraction(e, true), fraction(e, false)))))
-  |> ignore
-  // The wheel over a scroll container scrolls it in the app; elsewhere the
-  // browser pans the frame.
-  let (width, height) = (l.state.width, l.state.height)
-  attrs.on_wheel(e => {
-    let f = wheel_fractions(e)
-    let (x, y) = (f[0] * width, f[1] * height)
-    guard @wire.scroll_container(l.controls, x, y) is Some(_) else {
-      return @cmd.none
-    }
-    e.prevent_default()
-    send(Lived(Wheel(x, y, f[2] * width, f[3] * height)))
-  })
-  |> ignore
+  if l.annotation == "" {
+    attrs
+    .on_pointerdown(e => {
+      hold_pointer(e)
+      send(Lived(Press(fraction(e, true), fraction(e, false))))
+    })
+    .on_pointermove(e => {
+      guard l.drawing is Some(_) else { return @cmd.none }
+      send(Lived(Drag(fraction(e, true), fraction(e, false))))
+    })
+    .on_pointerup(e => {
+      guard l.drawing is Some(_) else { return @cmd.none }
+      send(Lived(Release(fraction(e, true), fraction(e, false))))
+    })
+    |> ignore
+  }
+  let width = l.state.width
+  let marks = l.notes.mapi((i, n) => mark(n, (i + 1).to_string()))
+  if l.drawing is Some(d) {
+    marks.push(mark(shaped(d, d.x + d.width, d.y + d.height, l.state), ""))
+  }
   @h.section(class="live", [
     @h.div(class="line", [
       @h.h2("现场"),
@@ -595,7 +748,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       if l.platform == "" {
         @h.small(
           class="ineligible",
-          "未绑定平台：截取只作历史，不能认可",
+          "未绑定平台：标注的画面只作历史，不能认可，意见照常投递",
         )
       } else {
         @h.fragment([])
@@ -610,29 +763,35 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     say,
     @h.div(class="stage", [
       scenes(l, send),
-      // The frame pans here, in the browser; a scroll container of the
-      // scene scrolls in the app, by the wheel over it.
+      // The frame pans here, in the browser; the app scrolls from the
+      // console.
       @h.div(class="scene", [
-        @h.div(class="screen", attrs~, [
-          if l.frame == "" {
-            @h.div(class="empty", "载入画面…")
-          } else {
-            @h.img(src=l.frame, alt="现场画面", width=width.to_int())
-          },
-        ]),
+        @h.div(
+          class="screen" + active(frozen(l)),
+          attrs~,
+          [
+            if l.frame == "" {
+              @h.div(class="empty", "载入画面…")
+            } else {
+              @h.img(src=l.frame, alt="现场画面", width=width.to_int())
+            },
+            ..marks,
+          ],
+        ),
       ]),
       @h.aside(class="console", [
         steps(l.at, l.variants.length(), send),
+        annotate(l, send),
         @h.div(class="line", [
           @h.button(
             class="reload",
-            disabled=l.busy,
+            disabled=l.busy || frozen(l),
             on_click=send(Lived(Scene("reload"))),
             "重载",
           ),
           @h.button(
             class="reset",
-            disabled=l.busy,
+            disabled=l.busy || frozen(l),
             on_click=send(Lived(Scene("reset"))),
             "重置",
           ),
@@ -644,7 +803,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
             @h.li([
               @h.button(
                 class="control" + active(id == l.target),
-                disabled=l.busy || c.has("disabled"),
+                disabled=l.busy || frozen(l) || c.has("disabled"),
                 on_click=send(Lived(Act(id))),
                 [@h.span(c.label), @h.small(id)],
               ),
@@ -661,25 +820,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
             },
             on_input=send.map(t => Lived(Type(t))),
           ),
-          @h.button(type_="submit", disabled=l.target == "" || l.busy, "输入"),
-        ]),
-        @h.form(class="capture", on_submit=send(Lived(Capture)), [
-          @h.input(
-            value=l.project,
-            placeholder="项目",
-            on_input=send.map(t => Lived(Project(t))),
-          ),
-          @h.input(
-            value=l.screen,
-            placeholder="画面名，例如 Sign in",
-            on_input=send.map(t => Lived(Screen(t))),
-          ),
           @h.button(
             type_="submit",
-            disabled=l.project.trim() == "" || l.screen.trim() == "" || l.busy,
-            "截取为版本",
+            disabled=l.target == "" || l.busy || frozen(l),
+            "输入",
           ),
         ]),
+        scrolls(l, send),
         @h.button(
           class="export",
           on_click=send(Lived(Export)),
@@ -688,6 +835,113 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ]),
     ]),
   ])
+}
+
+///|
+/// One note drawn on the frame, numbered: a pin at its point, or its box
+/// with the number at its top left.
+fn mark(n : LiveNote, number : String) -> @h.Html {
+  if n.width == 0.0 && n.height == 0.0 {
+    return @h.span(class="pin", style=position(n.x, n.y), number)
+  }
+  @h.span(class="box", style=area(n.x, n.y, n.width, n.height), [
+    @h.span(class="pin", number),
+  ])
+}
+
+///|
+/// The notes of the frozen frame, each its number and its field, with
+/// «发送» and «放弃»; before any, how to make one, or why this session
+/// cannot be annotated; after a filing, the link to the notes it filed.
+fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  if l.annotation != "" {
+    return @h.div(class="annotate", [@h.p(class="remedy", l.annotation)])
+  }
+  if l.notes.is_empty() {
+    let sent = if l.sent.is_empty() {
+      @h.fragment([])
+    } else {
+      @h.a(
+        class="sent",
+        href="#page=feedback&notes=" + l.sent.map(i => i.to_string()).join(","),
+        "已发送 · \{l.sent.length()} 条 → 查看",
+      )
+    }
+    return @h.div(class="annotate", [
+      sent,
+      @h.p(
+        class="hint",
+        "在画面上点一下放一个点，拖一下画一个框：画面会定格，可以标好几处，写完一起发送。",
+      ),
+    ])
+  }
+  @h.form(class="annotate", on_submit=send(Lived(Deliver)), [
+    @h.ol(
+      l.notes.mapi((i, n) => {
+        @h.li([
+          @h.b((i + 1).to_string()),
+          @h.input(
+            value=n.text,
+            maxlength=500,
+            placeholder=if n.width == 0.0 {
+              "这一点的问题"
+            } else {
+              "这一块的问题"
+            },
+            on_input=send.map(t => Lived(Write(i, t))),
+          ),
+          @h.button(
+            type_="button",
+            class="drop",
+            title="删掉这条",
+            on_click=send(Lived(Drop(i))),
+            "×",
+          ),
+        ])
+      }),
+    ),
+    @h.div(class="line", [
+      @h.button(
+        type_="button",
+        class="discard",
+        disabled=l.busy,
+        on_click=send(Lived(Discard)),
+        "放弃",
+      ),
+      @h.button(type_="submit", class="deliver", disabled=!ready(l), "发送"),
+    ]),
+  ])
+}
+
+///|
+/// A row for each scroll container of the scene, with ↑ and ↓ that scroll
+/// it in the app.
+fn scrolls(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  let rows = l.controls.filter(c => c.has("scrollable") && c.semantic != "")
+  guard !rows.is_empty() else { return @h.fragment([]) }
+  @h.ul(
+    class="scrolls",
+    rows.map(c => {
+      let off = l.busy || frozen(l)
+      @h.li([
+        @h.span([@h.span(c.label), @h.small(c.semantic)]),
+        @h.button(
+          class="up",
+          title="向上滚动",
+          disabled=off,
+          on_click=send(Lived(Scroll(c.semantic, -1))),
+          "↑",
+        ),
+        @h.button(
+          class="down",
+          title="向下滚动",
+          disabled=off,
+          on_click=send(Lived(Scroll(c.semantic, 1))),
+          "↓",
+        ),
+      ])
+    }),
+  )
 }
 
 ///|
