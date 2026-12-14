@@ -214,10 +214,12 @@ export function loseReceipts(t) {
   return ()=>sql(t,'DROP TRIGGER interrupt')
 }
 
-// Takes the store back to the schema of version 3, undoing migrations 7, 6, 5
-// and 4, with a note of that time.
+// Takes the store back to the schema of version 3, undoing each migration
+// after it, with a note of that time. Its images stay files beside it: a store of
+// then with image rows is refused, never converted (ADR 0011).
 export function schema3(t) {
-  sql(t,`DROP TABLE entries; DROP TABLE discussions;
+  sql(t,`CREATE TABLE images (digest TEXT PRIMARY KEY, png BLOB NOT NULL);
+    DROP TABLE entries; DROP TABLE discussions;
     ALTER TABLE annotations DROP COLUMN width; ALTER TABLE annotations DROP COLUMN height;
     ALTER TABLE versions DROP COLUMN target; ALTER TABLE versions DROP COLUMN eligibility;
     DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;

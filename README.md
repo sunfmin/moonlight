@@ -1,6 +1,6 @@
 # Moonlight
 
-Review local screenshots with your team or agent. Submit named PNG files, open the journal in your browser, and pin notes to a specific version. The command line reads those notes and records replies. The SQLite store keeps the original images, notes and replies. A screen for an iPhone, an iPad or a Mac is approved only from a capture on that platform's own host. Other images stay as history. Ingest connects Git screenshots to local Factorium. Check the destination before submitting a note. Use `moonlight unbind Atlas` to keep new notes local.
+Review local screenshots with your team or agent. Submit named PNG files, open the journal in your browser, and pin notes to a specific version. The command line reads those notes and records replies. The SQLite store keeps the notes and replies, the images sit beside it. A screen for an iPhone, an iPad or a Mac is approved only from a capture on that platform's own host. Other images stay as history. Ingest connects Git screenshots to local Factorium. Check the destination before submitting a note. Use `moonlight unbind Atlas` to keep new notes local.
 
 ## Start a review
 

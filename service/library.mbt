@@ -1,9 +1,42 @@
 ///|
+/// Which versions a read of the library answers.
+priv enum Scope {
+  /// Every version: `moonlight feedback`.
+  Every
+  /// The projects, each with its cover, and only the versions the studio's
+  /// lists show across projects: each cover, and each version that is a
+  /// favourite or has a note or a discussion. `GET /library`.
+  Overview
+  /// Every version of one project: the studio opened on it.
+  Project(String)
+}
+
+///|
+/// The scope `GET /library` asks for: the project `project`, else that of
+/// version `version` (0 for none), else the overview.
+fn scope(store : @db.Store, project : String, version : Int32) -> Scope raise {
+  if version > 0 {
+    let found = store.read(tx => {
+      tx.query("SELECT project FROM history WHERE id=?", [Int(version)])
+    })
+    return Project(if found is [row] { row.text(0) } else { "" })
+  }
+  if project != "" {
+    Project(project)
+  } else {
+    Overview
+  }
+}
+
+///|
 /// A read returns metadata in reverse submission order, preserving the
 /// screen order within a submission, each version with whether it is its
-/// subject's current one and where its subject stands. Fetch original bytes
-/// on demand.
-async fn library(store : @db.Store) -> Json raise @db.StoreError {
+/// subject's current one and where its subject stands, as far as `scope`
+/// reaches. Fetch original bytes on demand.
+async fn library(
+  store : @db.Store,
+  scope~ : Scope = Every,
+) -> Json raise @db.StoreError {
   let record = record(store, kind="visual")
   store.read(tx => {
     let events : Map[Int32, Array[@review.Event]] = Map([])
@@ -93,8 +126,47 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
         }
       }
     }
+    // Each project as the overview lists it, in order of its latest
+    // submission, its cover that submission's first version.
+    let projects : Array[@review.Listing] = []
+    let listed : Map[String, @review.Listing] = Map([])
+    for row in rows {
+      let listing = listed.get_or_init(row.text(5), () => {
+        let listing : @review.Listing = {
+          project: row.text(5),
+          checkout: row.text(12),
+          reason: row.text(13),
+          cover: row.int(0),
+          submission: row.int(8),
+          submitted: row.text(9),
+          versions: 0,
+          batch: 0,
+        }
+        projects.push(listing)
+        listing
+      })
+      listing.versions += 1
+      if row.int(8) == listing.submission {
+        listing.batch += 1
+      }
+    }
+    let covers = projects.map(p => p.cover)
+    let shown = (row : @moondb.Row) => {
+      match scope {
+        Every => true
+        Project(name) => row.text(5) == name
+        Overview =>
+          covers.contains(row.int(0)) ||
+          row.int(10) == 1 ||
+          notes.contains(row.int(0)) ||
+          discussions.contains(row.int(0))
+      }
+    }
     let versions : Array[@review.Version] = []
     for row in rows {
+      if !shown(row) {
+        continue
+      }
       let subject = subject(row)
       let now = nows.get(subject.key()).unwrap_or(Err(""))
       versions.push({
@@ -121,19 +193,66 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
         discussions: discussions.get(row.int(0)).unwrap_or([]),
       })
     }
-    { "versions": versions, "cursor": tx.cursor() }
+    guard scope is Overview else {
+      return { "versions": versions, "cursor": tx.cursor() }
+    }
+    { "projects": projects, "versions": versions, "cursor": tx.cursor() }
   })
 }
 
 ///|
-/// The original PNG of `digest`.
-fn image(store : @db.Store, digest : String) -> @core.Answer raise {
-  let png = store.read(tx => {
-    match tx.query("SELECT png FROM images WHERE digest=?", [Text(digest)]) {
-      [image] => Some(image.blob(0))
-      _ => None
-    }
+/// The versions whose picture is `digest`, named for a refusal: `version 12
+/// (Atlas / Lake v3)`. A digest no version has is refused as unknown.
+fn pictured(store : @db.Store, digest : String) -> String raise {
+  let named = store.read(tx => {
+    tx
+    .query(
+      "SELECT id,project,screen,revision FROM history WHERE digest=? ORDER BY id",
+      [Text(digest)],
+    )
+    .map(named_version)
   })
-  guard png is Some(png) else { raise Declined("unknown image") }
-  Image(png~)
+  guard !named.is_empty() else { raise Declined("unknown image") }
+  named.join(", ")
+}
+
+///|
+/// The original PNG of `digest`, verified as it is read, or with
+/// `thumbnail` its thumbnail, made when missing (ADR 0011).
+async fn image(
+  store : @db.Store,
+  db : String,
+  digest : String,
+  thumbnail~ : Bool,
+) -> @core.Answer {
+  let what = pictured(store, digest)
+  let images = Images::beside(db)
+  Image(
+    png=if thumbnail {
+      images.thumbnail(digest, what)
+    } else {
+      images.original(digest, what)
+    },
+  )
+}
+
+///|
+/// A version as a refusal names it, from a row that begins `id, project,
+/// screen, revision`: `version 12 (Atlas / Lake v3)`.
+fn named_version(row : @moondb.Row) -> String raise {
+  "version \{row.int(0)} (\{row.text(1)} / \{row.text(2)} v\{row.int(3)})"
+}
+
+///|
+/// The original of version `id`, verified as it is read (ADR 0011), or
+/// none when there is no such version.
+async fn version_original(store : @db.Store, db : String, id : Int32) -> Bytes? {
+  let rows = store.read(tx => {
+    tx.query(
+      "SELECT id,project,screen,revision,digest FROM history WHERE id=?",
+      [Int(id)],
+    )
+  })
+  guard rows is [row] else { return None }
+  Some(Images::beside(db).original(row.text(4), named_version(row)))
 }

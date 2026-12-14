@@ -29,9 +29,10 @@ await main(import.meta,async t=>{
   await page.reload()
   if(process.env.MOONLIGHT_TEST_REX) await (await import('./rex.mjs')).throughRex(t.browser,t.url)
   await page.waitForSelector('.entry')
-  assert.equal(await page.locator('.entry').count(),6)
+  // One entry per project, its cover the latest submission's first version.
+  assert.equal(await page.locator('.entry').count(),5)
   await scroll(page,380)
-  await page.locator('.project').nth(1).click()
+  await page.locator('.project',{hasText:'Atlas'}).click()
   await page.waitForSelector('.prints')
   assert.equal(await page.locator('.print').count(),3)
   await page.locator('.print').first().click()

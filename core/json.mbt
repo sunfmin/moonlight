@@ -47,7 +47,10 @@ pub impl ToJson for Request with fn to_json(self) {
       { "command": "enroll", "registration": registration }
     Propose(proposal~) => { "command": "propose", "proposal": proposal }
     Decide(verdict~) => { "command": "decide", "verdict": verdict }
-    Image(digest~) => { "command": "image", "digest": digest }
+    Image(digest~, thumbnail~) =>
+      { "command": "image", "digest": digest, "thumbnail": thumbnail }
+    Library(project~, version~) =>
+      { "command": "library", "project": project, "version": version }
     SignInChallenge(nonce~) =>
       { "command": "sign_in_challenge", "nonce": nonce }
     SignIn(nonce~, assertion~) =>
@@ -163,7 +166,19 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     "enroll" => Enroll(registration=text(object, "registration", path))
     "propose" => Propose(proposal=text(object, "proposal", path))
     "decide" => Decide(verdict=text(object, "verdict", path))
-    "image" => Image(digest=text(object, "digest", path))
+    "image" =>
+      Image(
+        digest=text(object, "digest", path),
+        thumbnail=object.get("thumbnail") == Some(true),
+      )
+    "library" =>
+      Library(
+        project=text(object, "project", path),
+        version=match object.get("version") {
+          Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        },
+      )
     "sign_in_challenge" => SignInChallenge(nonce=text(object, "nonce", path))
     "sign_in" =>
       SignIn(

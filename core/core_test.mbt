@@ -136,7 +136,11 @@ test "every command of argv and HTTP reads back" {
     Enroll(registration="{}"),
     Propose(proposal="{\"decision\":\"approve\",\"version\":1}"),
     Decide(verdict="{}"),
-    Image(digest="ab12"),
+    Image(digest="ab12", thumbnail=false),
+    Image(digest="ab12", thumbnail=true),
+    Library(project="", version=0),
+    Library(project="Sky", version=0),
+    Library(project="", version=7),
     SignInChallenge(nonce="n1"),
     SignIn(nonce="n1", assertion="{}"),
     Capture(

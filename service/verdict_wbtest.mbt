@@ -704,7 +704,6 @@ async test "migrating keeps history with legacy approvals and receipts while an 
     let old = @core.migrations[:4].to_owned()
     let store = @db.open(db, migrations=old)
     store.write(dry_run=false, tx => {
-      tx.execute("INSERT INTO images VALUES('d',x'00')", [])
       tx.execute("INSERT INTO submissions(id,project) VALUES(1,'Sky')", [])
       tx.execute(
         "INSERT INTO versions(id,submission,screen,revision,digest,approved) VALUES(1,1,'Home',1,'d',1)",
