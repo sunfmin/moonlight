@@ -319,8 +319,6 @@ fn visible(s : Model) -> Array[@review.Version] {
 }
 
 ///|
-
-///|
 /// The rows the page shows, and the studio steps through.
 fn shown(s : Model) -> Array[@review.Version] {
   let rows = visible(s)
