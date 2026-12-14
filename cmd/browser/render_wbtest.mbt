@@ -279,6 +279,8 @@ let closed_note : @review.Annotation = {
   id: 1,
   x: 0.3,
   y: 0.5,
+  width: 0,
+  height: 0,
   text: "Raise the title",
   response: "",
   saved: current.submitted,
