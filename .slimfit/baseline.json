@@ -1,16 +1,24 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 10236,
-      "test_lines": 4813,
-      "tests": 94,
+      "prod_lines": 10282,
+      "test_lines": 4890,
+      "tests": 97,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 2267,
+      "covered_lines": 2280,
       "uncovered_lines": 195
     }
   },
-  "loosened": [],
+  "loosened": [
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 2.0,
+      "reason": "serve_command's store-polling loop (m-1ee524687800a7ba, while true->false) and its no_wait spawn (m-58c1a0a93b853e30) run only in the packaged binary: the debug build refuses to serve, so no fast test reaches them; no_wait=false is equivalent while app.serve never returns. Follow-up issue moves the loop out to kill the first."
+    }
+  ],
   "kept": [],
   "kept_files": [
     {
@@ -70,14 +78,6 @@
       "end": 70,
       "hash": "b8d257ab534bb6d4",
       "reason": "run through the built program by tests/sources.mjs (a second pin on a bound project is delivered as 'appended' to the issue the first created, its comment carrying 'moonlight handle 2 OUTCOME'), against the factorium stand-in and, outside the worker guard, the real tracker"
-    },
-    {
-      "suite": "moonbit",
-      "file": "cmd/main/server.mbt",
-      "start": 122,
-      "end": 155,
-      "hash": "ded740aafdf4e38a",
-      "reason": "run through the built program by tests/fixture.mjs, which every browser scenario (tests/browser, navigation, render, owner, delivery, live, sources .mjs) uses: it starts 'moonlight serve --port 0 --provider <url>' and reads the address line this prints; a bad port or provider is the binary's usage refusal"
     }
   ],
   "kept_levels": [
@@ -96,8 +96,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 656,
-      "test_seconds": 6.129
+      "uncovered_lines": 658,
+      "test_seconds": 6.851
     }
   }
 }
