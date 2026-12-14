@@ -56,3 +56,59 @@ async test "browser views render under the JavaScript target" {
     msg=result.stdout_text() + result.stderr_text(),
   )
 }
+
+///|
+async test "a server older than its store answers /library a JSON refusal naming the restart, never the store's path" {
+  with_store(db => {
+    let mut answer = (0, "")
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let url = "http://\{listener.local_addr()}/library"
+        assert_eq(@http.get(url).0.code, 200)
+        // A newer moonlight migrates the store while this server runs.
+        @db.open(db, migrations=[..@core.migrations, "SELECT 1"]).close()
+        let (response, body) = @http.get(url)
+        answer = (response.code, body.text())
+      })
+    })
+    let (code, body) = answer
+    assert_eq(code, 503)
+    let refusal : @core.Answer = @json.from_json(@json.parse(body))
+    guard refusal is Refused(faults~, ..) else { fail(body) }
+    assert_eq(faults[0].code, StoreNewer)
+    let known = @core.migrations.length()
+    assert_true(
+      faults[0].message.contains(
+        "this server is moonlight \{version}; the store is at version \{known + 1}",
+      ),
+      msg=body,
+    )
+    assert_true(faults[0].fix.contains("restart `moonlight serve`"), msg=body)
+    assert_false(body.contains(db), msg=body)
+  })
+}
+
+///|
+test "a server says a store refusal on its terminal once, until the store answers again" {
+  let said = Ref("")
+  let refusal = @core.Answer::refuse(
+    StoreNewer,
+    "the store is newer",
+    "upgrade",
+  )
+  let line = say(said, refusal).unwrap_or("")
+  assert_true(
+    line.has_prefix(
+      "moonlight serve: the store is newer: restart `moonlight serve`",
+    ),
+    msg=line,
+  )
+  assert_eq(say(said, refusal), None)
+  assert_eq(
+    say(said, Receipt(body="{}")),
+    Some("moonlight serve: the store answers again"),
+  )
+  assert_eq(say(said, Receipt(body="{}")), None)
+}

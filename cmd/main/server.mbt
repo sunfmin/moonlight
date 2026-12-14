@@ -1,8 +1,8 @@
 ///|
 /// Sends `answer`: a PNG as itself, any other answer as its JSON. A refusal
 /// of the request itself answers `declined` with its reason, for the owner
-/// or agent to read; the store's own refusal answers 500 with no body, as
-/// its message names a local path.
+/// or agent to read; the store's own refusal answers 503 as this server
+/// says it (`served`), never naming a local path.
 async fn render(
   res : @moonback.Responder,
   answer : @core.Answer,
@@ -16,9 +16,13 @@ async fn render(
       })
       writer.write(png)
     }
-    Refused(faults~, ..) if faults
-      .iter()
-      .any(f => f.code is (BadStore | StoreNewer)) => res.send_void(status=500)
+    Refused(faults~, ..) if store_fault(faults).map(served)
+      is Some({ code, message, fix, }) =>
+      res.send_json(
+        ToJson::to_json(@core.Answer::refuse(code, message, fix)),
+        status=503,
+        headers={ "Cache-Control": "no-store" },
+      )
     _ =>
       res.send_json(
         ToJson::to_json(answer),
@@ -26,6 +30,50 @@ async fn render(
         headers={ "Cache-Control": "no-store" },
       )
   }
+}
+
+///|
+/// The store's own refusal among `faults`, if any: the store cannot be read,
+/// or has moved past this binary.
+fn store_fault(faults : FixedArray[@core.Fault]) -> @core.Fault? {
+  faults.iter().find_first(f => f.code is (BadStore | StoreNewer))
+}
+
+///|
+/// The store's refusal `fault`, as a server says it to a browser: which
+/// moonlight this server is, and that a restart is the fix, since a server
+/// started before the store was upgraded never reads it again. Never the
+/// store's path, nor SQLite's reason, which may name one: its terminal says
+/// those (`say`).
+fn served(fault : @core.Fault) -> @core.Fault {
+  let this = "this server is \{@core.binary} \{version}"
+  {
+    code: fault.code,
+    message: if fault.code is StoreNewer {
+      "\{this}; \{fault.message}"
+    } else {
+      "\{this}, and it cannot open, read or write its store: its terminal names the store and SQLite's reason"
+    },
+    fix: "restart `\{@core.binary} serve`: a server started before the store was upgraded never reads it; if it is refused again, run `\{@core.binary} doctor` with the same `--db`",
+  }
+}
+
+///|
+/// The line a server says on its terminal for the store's `answer`, when it
+/// changes what it said last (`said`): the store's refusal once, its message
+/// as the CLI says it (the store's path among it) and the server's fix, and
+/// once more when the store answers again. So a server that can no longer
+/// read its store says so where it was started.
+fn say(said : Ref[String], answer : @core.Answer) -> String? {
+  let refusal = match answer {
+    Refused(faults~, ..) if store_fault(faults) is Some(fault) =>
+      "\{fault.message}: \{served(fault).fix}"
+    _ => ""
+  }
+  guard refusal != said.val else { None }
+  said.val = refusal
+  let line = if refusal == "" { "the store answers again" } else { refusal }
+  Some("\{@core.binary} serve: \{line}")
 }
 
 ///|
@@ -151,6 +199,18 @@ async fn serve_command(
     @async.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => {
         @async.retry(FixedDelay(2000), () => @service.pump(db))
+      })
+      // The store, read every few seconds whether or not a page asks: a
+      // newer moonlight that migrates it under this server is said on the
+      // terminal at once.
+      let said = Ref("")
+      group.spawn_bg(no_wait=true, () => {
+        while true {
+          if say(said, @service.handle(Doctor, db~)) is Some(line) {
+            @stdio.stderr.write(@utf8.encode(line + "\n"))
+          }
+          @async.sleep(5000)
+        }
       })
       app.serve(listener)
     })
