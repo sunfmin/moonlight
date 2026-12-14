@@ -114,3 +114,25 @@ test "the studio opens at the top and Back restores the gallery position" {
   run_effects(back)
   assert_eq(scroll_y(), before)
 }
+
+///|
+test "the studio's previous and next sit atop its notes, wrap, and answer the arrows" {
+  let cleanup = browser("#page=project%2FSky&from=projects")
+  defer cleanup()
+  let ridge = { ..current, id: 3, screen: "Ridge", digest: "ridge", }
+  let studio = { ..gallery, versions: [current, ridge], focus: Some(ridge.id), }
+  let page = html(studio)
+  let bar = page.split("class=\"desk\"").next().unwrap().to_owned()
+  assert_false(bar.contains("prev") || bar.contains(" / "), msg=bar)
+  assert_true(
+    page.contains("<aside class=\"notes\"><div class=\"steps\">"),
+    msg=page,
+  )
+  assert_true(page.contains("<span>2 / 2</span>"))
+  // From the last, the next is the first; from there, the previous is the
+  // last again.
+  let (wrapped, _) = step(studio, Step(1))
+  assert_eq(wrapped.focus, Some(current.id))
+  let (back, _) = step(wrapped, Step(-1))
+  assert_eq(back.focus, Some(ridge.id))
+}

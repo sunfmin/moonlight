@@ -71,6 +71,9 @@ priv enum Msg {
   Copy(String)
   Copied(Bool)
   Lived(LiveMsg)
+  /// ← or →: the previous or the next of the studio's rows or the live
+  /// scene's variants.
+  Step(Int32)
 }
 
 ///|
@@ -178,6 +181,21 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         { ..s, error: "复制失败，请手动选中公钥", }
       }
     Lived(m) => return live_update(s, m, send)
+    Step(d) =>
+      match (s.focus, s.page) {
+        (Some(id), _) => {
+          let rows = shown(s)
+          guard rows.search_by(v => v.id == id) is Some(i) else {
+            return (s, @cmd.none)
+          }
+          return update(s, Open(rows[beside(i, rows.length(), d)].id), send)
+        }
+        (None, Live) if s.live.id != "" && s.live.variants.length() > 0 => {
+          let n = s.live.variants.length()
+          return live_update(s, Pick(beside(s.live.at, n, d)), send)
+        }
+        _ => s
+      }
     Navigate(Live) => {
       let (model, cmd) = go({ ..s, page: Live, focus: None, selected: 0, })
       return (model, @cmd.batch([cmd, send(Lived(Poll))]))
@@ -301,7 +319,8 @@ fn visible(s : Model) -> Array[@review.Version] {
 }
 
 ///|
-fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+/// The rows the page shows, and the studio steps through.
+fn shown(s : Model) -> Array[@review.Version] {
   let rows = visible(s)
   // A historical revision can sit outside today's entries or the gallery.
   if s.focus is Some(id) &&
@@ -309,6 +328,12 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     s.versions.search_by(v => v.id == id) is Some(index) {
     rows.push(s.versions[index])
   }
+  rows
+}
+
+///|
+fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+  let rows = shown(s)
   let body = if s.loading {
     @h.div(class="empty", "载入中…")
   } else if s.focus is Some(id) && rows.search_by(v => v.id == id) is Some(i) {
@@ -369,7 +394,26 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
         send(Tick),
       )
     },
-    subscriptions=(_, send) => @sub.on_url_changed(send.map(_ => Follow)),
+    subscriptions=(_, send) => {
+      @sub.batch([
+        @sub.on_url_changed(send.map(_ => Follow)),
+        @sub.on_key_down(
+          @cmd.Emit(k => {
+            let d = match k.key() {
+              "ArrowLeft" => -1
+              "ArrowRight" => 1
+              _ => 0
+            }
+            guard d != 0 &&
+              !(k.alt_key() || k.ctrl_key() || k.meta_key() || k.shift_key()) &&
+              !editing() else {
+              return @cmd.none
+            }
+            send(Step(d))
+          }),
+        ),
+      ])
+    },
     update~,
   )
   state.view(s => render(s, send))
@@ -379,3 +423,13 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
 fn main {
   @rabbita.new(start).mount("app")
 }
+
+///|
+/// Focus is where keys are typed (a field, a list of options) or in a
+/// dialog: the arrows are theirs, not the page's.
+extern "js" fn editing() -> Bool =
+  #| () => {
+  #|   const e = document.activeElement
+  #|   return !!(e && e.matches('input,textarea,select,[contenteditable]')) ||
+  #|     !!document.querySelector('dialog[open]')
+  #| }

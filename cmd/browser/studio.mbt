@@ -65,23 +65,6 @@ fn studio(
           Live => "← 现场"
         },
       ),
-      @h.div(class="steps", [
-        tool(
-          "prev",
-          "上一幅",
-          "M15 5 L9 12 L15 19",
-          send(Open(rows[(i + n - 1) % n].id)),
-          disabled=n == 1,
-        ),
-        @h.span("\{i+1} / \{n}"),
-        tool(
-          "next",
-          "下一幅",
-          "M9 5 L15 12 L9 19",
-          send(Open(rows[(i + 1) % n].id)),
-          disabled=n == 1,
-        ),
-      ]),
       @h.div(class="tools", [
         tool(
           "compare" + active(pair),
@@ -132,6 +115,7 @@ fn studio(
         ],
       ),
       @h.aside(class="notes", [
+        steps(i, n, send),
         @h.small(v.project),
         @h.h2(v.screen),
         if v.scenario == "" && v.variant == "" {
@@ -233,4 +217,34 @@ fn provenance(v : @review.Version) -> @h.Html {
       },
     ],
   )
+}
+
+///|
+/// Where `d` steps from `i` among `n`, wrapping at both ends.
+fn beside(i : Int32, n : Int32, d : Int32) -> Int32 {
+  (i + n + d % n) % n
+}
+
+///|
+/// The previous and the next of `n`, and which one of them `i` is: the
+/// same on every screen that steps through a list.
+fn steps(i : Int32, n : Int32, send : @cmd.Emit[Msg]) -> @h.Html {
+  guard n > 0 else { return @h.fragment([]) }
+  @h.div(class="steps", [
+    tool(
+      "prev",
+      "上一个",
+      "M15 5 L9 12 L15 19",
+      send(Step(-1)),
+      disabled=n == 1,
+    ),
+    @h.span("\{i + 1} / \{n}"),
+    tool(
+      "next",
+      "下一个",
+      "M9 5 L15 12 L9 19",
+      send(Step(1)),
+      disabled=n == 1,
+    ),
+  ])
 }
