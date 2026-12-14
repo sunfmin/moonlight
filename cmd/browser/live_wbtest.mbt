@@ -294,13 +294,18 @@ test "a click on the frame drops a point and a drag draws a box, freezing the fr
   // Filed: the frame goes live, and the panel links to the notes in 反馈.
   let (sent, _) = update(
     sending,
-    Lived(Delivered("{\"annotations\":[3,4],\"versions\":[]}")),
+    Lived(
+      Delivered(
+        "{\"annotations\":[3,4],\"versions\":[],\"project\":\"Demo\",\"checkout\":\"\"}",
+      ),
+    ),
     send,
   )
   assert_false(frozen(sent.live) || sent.live.busy)
   let done = html(sent)
   assert_true(done.contains("已发送 · 2 条 → 查看"), msg=done)
   assert_true(done.contains("#page=feedback&amp;notes=3,4"), msg=done)
+  assert_true(done.contains("Demo 未绑定，绑定后投递"), msg=done)
 }
 
 ///|

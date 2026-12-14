@@ -5,7 +5,7 @@
 - A **version** is one revision of a screen with a permanent ID and a reference to the original PNG by its SHA-256 digest.
 - A **submission** groups the new versions from one ingest in the journal.
 - A **review** records favourite and approval choices and annotations for one version.
-- An **annotation** is a numbered note pinned to a point on that version, measured in fractions from the top left. Handling it adds a response.
+- An **annotation** is a numbered note pinned to a point on that version, or to a **box** from that point, its width and height, all measured in fractions from the top left. Handling it adds a response.
 - A **source** is the local Git repository that produced a project’s images. Its name can differ from the display name.
 - A **binding** assigns a project's new annotations to a local Factorium checkout.
 - A **receipt** links one delivered annotation to the review issue it created or joined.
@@ -18,6 +18,8 @@
 - A visual subject's **current version** is its latest eligible one. Where none is eligible, its latest is shown, as history.
 - A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The service answers it beside each version and flow; the browser shows it and derives none.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
+- A frame is **frozen** from the first note made on it until its notes are sent, which captures it, or discarded. It only takes notes: the app is acted on from the console beside it.
+- A live session's **app** is the project and source repository its provider answers it shows. Notes sent from the session are filed under that project.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.

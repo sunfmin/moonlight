@@ -4,7 +4,7 @@
 // the scene and says so. The owner's session, behind the passkey, is driven
 // in the browser by live-owner in owner.mjs.
 import {spawn,execFileSync} from 'node:child_process'
-import {mkdtempSync,realpathSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {once} from 'node:events'
@@ -180,6 +180,94 @@ async function main() {
   }
   await targets(exe,cwd,env,cli)
   rmSync(cwd,{recursive:true,force:true})
+  await annotated(exe)
+}
+
+// Notes on the reference provider at profile 1.4, which names its app: they
+// are filed under the project it answers, made as none has that name, and
+// delivered to the checkout of the source it answers, found through the
+// stand-in tracker on PATH; a provider of 1.1 names none and is refused.
+async function annotated(exe) {
+  const started=Date.now()
+  const cwd=realpathSync(mkdtempSync(join(tmpdir(),'moonlight-annotate-')))
+  const env={...process.env,HOME:cwd,XDG_DATA_HOME:cwd,MOONLIGHT_DB:join(cwd,'review.db'),
+    FACTORIUM_DB:join(cwd,'tracker.json'),PATH:cwd+':'+process.env.PATH,GIT_CONFIG_NOSYSTEM:'1'}
+  const run=(bin,...args)=>execFileSync(bin,args,{env,cwd,encoding:'utf8'}).trim()
+  const cli=(...args)=>JSON.parse(run(exe,...args))
+  writeFileSync(join(cwd,'factorium'),'#!'+process.execPath+'\n'+readFileSync('tests/standins/factorium','utf8').split('\n').slice(1).join('\n'),{mode:0o700})
+  writeFileSync(join(cwd,'tracker.json'),'[]')
+  // The checkout of the repository the reference provider names as its source.
+  const repo=join(cwd,'moonlight-protocol')
+  mkdirSync(repo)
+  run('git','-C',repo,'init','-q','-b','main')
+  run('git','-C',repo,'-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','--allow-empty','-qm','Fixture')
+  run('git','-C',repo,'remote','add','origin','https://github.com/sunfmin/moonlight-protocol.git')
+  writeFileSync(join(cwd,'checkouts.json'),JSON.stringify([{name:'moonlight-protocol',path:repo,base:'main',proving:'proving'}]))
+  const current=await provider()
+  const legacy=await provider(0,{legacy:true})
+  const server=spawn(exe,['serve','--port','0','--provider',current.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  try {
+    const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    const url=JSON.parse(line).url
+    assert.equal(cli('feedback').versions.length,0)
+    const a=await open(url)
+    const {state,annotation}=await a.ok('state')
+    assert.equal(annotation,'')
+    const notes=[
+      {x:0.25,y:0.3,text:'Submit sits too close',token:'n1'},
+      {x:0.04,y:0.11,width:0.92,height:0.26,text:'Tighten this group',token:'n2'},
+    ]
+    const sent=await a.ok('annotate',{frame:state.frame,notes})
+    assert.equal(sent.project,'MoonlightConformance')
+    assert.equal(sent.checkout,'moonlight-protocol')
+    assert.equal(sent.annotations.length,2)
+    const versions=cli('feedback').versions
+    assert.equal(versions.length,1)
+    const [v]=versions
+    assert.deepEqual([v.project,v.screen,v.checkout],['MoonlightConformance','Conformance','moonlight-protocol'])
+    assert.deepEqual(v.annotations.map(n=>[n.x,n.y,n.width,n.height,n.text]),notes.map(n=>[n.x,n.y,n.width??0,n.height??0,n.text]))
+    // The delivery files one review on that checkout, naming the box's place
+    // and the picture that draws it.
+    let tickets=[]
+    for(let i=0;i<100&&!(tickets.length&&tickets[0].comments.length);i++){
+      tickets=JSON.parse(readFileSync(join(cwd,'tracker.json'),'utf8'))
+      await new Promise(r=>setTimeout(r,100))
+    }
+    assert.equal(tickets.length,1,JSON.stringify(tickets))
+    assert.equal(tickets[0].checkout,'moonlight-protocol')
+    const said=[tickets[0].body,...tickets[0].comments.map(c=>c.text)].join('\n')
+    assert.match(said,/The note marks the point 25% across and 30% down the image/)
+    assert.match(said,/The note marks the box from 4% across and 11% down the image, 92% of its width wide and 26% of its height high/)
+    assert.match(said,/--marked marked-2\.png/)
+    // The worker's picture has both notes drawn on the version.
+    const marked=join(cwd,'marked-2.png')
+    const read=cli('annotation','2','--marked',marked)
+    assert.deepEqual([read.number,read.width,read.height],[2,0.92,0.26])
+    assert.equal(readFileSync(marked).subarray(1,4).toString(),'PNG')
+    // Sent again from another session, notes go to the same project, by name.
+    const b=await open(url)
+    const again=await b.ok('annotate',{frame:(await b.ok('state')).state.frame,notes:[{x:0.5,y:0.5,text:'Again',token:'n3'}]})
+    assert.equal(again.project,'MoonlightConformance')
+    assert.deepEqual(cli('feedback').versions.map(v=>v.project),['MoonlightConformance'])
+  } finally {
+    server.kill()
+  }
+  // A provider of 1.1 names no app: its session says which profile it must
+  // serve, and its notes are refused.
+  const old=spawn(exe,['serve','--port','0','--provider',legacy.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  try {
+    const [line]=await once(old.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    const l=await open(JSON.parse(line).url)
+    const {state,annotation}=await l.ok('state')
+    assert.match(annotation,/协议版本是 1\.1.*1\.4/)
+    const refused=await l.call('annotate',{frame:state.frame,notes:[{x:0.5,y:0.5,text:'Old',token:'n4'}]})
+    assert.deepEqual([refused.status,refused.json.reason,refused.json.error],[409,'no-app',annotation])
+  } finally {
+    old.kill()
+    await Promise.all([current.close(),legacy.close()])
+  }
+  rmSync(cwd,{recursive:true,force:true})
+  console.log(`Notes on the reference provider at profile 1.4 passed in ${Date.now()-started} ms`)
 }
 
 // Sessions bound to a target, each on the provider whose device runtime

@@ -156,7 +156,7 @@ async fn annotate(
   store.write(dry_run=false, tx => remember(tx, project, source, true))
   |> ignore
   reconcile(store, project)
-  let ((versions, ids), _) = store.write(dry_run=false, tx => {
+  let ((versions, ids, (checkout, reason)), _) = store.write(dry_run=false, tx => {
     let versions = save(tx, project, [
       (shot, assess(shot, state, digest~, latest~, revision~)),
     ])
@@ -175,12 +175,14 @@ async fn annotate(
         ),
       )
     }
-    (versions, ids)
+    (versions, ids, destination(tx, project))
   })
   let receipt : Json = {
     "project": project,
     "versions": Json::array(versions),
     "annotations": Json::array(ids.map(i => Json::number(i.to_double()))),
+    "checkout": checkout,
+    "reason": reason,
   }
   Receipt(body=receipt.stringify())
 }

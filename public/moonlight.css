@@ -254,7 +254,8 @@ html:has(.details[open]) {overflow:hidden}
 .annotate .line {justify-content:flex-end;gap:8px}
 .annotate .deliver {background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .annotate .deliver:disabled {opacity:.4}
-.annotate .sent {color:var(--positive);font-weight:600;font-size:14px}
+.annotate .sent {margin:0;display:grid;gap:2px}
+.annotate .sent a {color:var(--positive);font-weight:600;font-size:14px}
 .scrolls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
 .scrolls li {display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--rule)}
 .scrolls li>span {flex:1;min-width:0;display:flex;justify-content:space-between;gap:12px}

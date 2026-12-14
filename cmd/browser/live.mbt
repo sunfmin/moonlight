@@ -34,8 +34,10 @@ priv struct Live {
   /// Why this session cannot be annotated, "" when it can: the provider
   /// serves a profile older than 1.4.
   annotation : String
-  /// The notes the last «发送» filed, for the link to them in 反馈.
+  /// The notes the last «发送» filed, for the link to them in 反馈, and
+  /// where they go.
   sent : Array[Int32]
+  destination : String
   /// The target chosen for the next session, or the one this session is
   /// bound to: `ios/iphone`, or "" for none (ADR 0007).
   platform : String
@@ -77,6 +79,7 @@ let no_live : Live = {
   drawing: None,
   annotation: "",
   sent: [],
+  destination: "",
   platform: "",
   runtime: Json::null(),
   targets: [],
@@ -530,7 +533,18 @@ fn live_update(
           @cmd.none,
         )
       }
-      let next = { ..l, busy: false, notes: [], sent: ids, }
+      let field = (key : String) => {
+        match answer {
+          Object(o) if o.get(key) is Some(String(v)) => v
+          _ => ""
+        }
+      }
+      let destination = if field("checkout") == "" {
+        "\{field("project")} 未绑定，绑定后投递"
+      } else {
+        "投递到 Factorium · \{field("checkout")}"
+      }
+      let next = { ..l, busy: false, notes: [], sent: ids, destination, }
       (with_live(next), @cmd.batch([refresh(next), fetch_library(send)]))
     }
     Scene(_) if frozen(l) => (s, @cmd.none)
@@ -861,11 +875,14 @@ fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     let sent = if l.sent.is_empty() {
       @h.fragment([])
     } else {
-      @h.a(
-        class="sent",
-        href="#page=feedback&notes=" + l.sent.map(i => i.to_string()).join(","),
-        "已发送 · \{l.sent.length()} 条 → 查看",
-      )
+      @h.p(class="sent", [
+        @h.a(
+          href="#page=feedback&notes=" +
+            l.sent.map(i => i.to_string()).join(","),
+          "已发送 · \{l.sent.length()} 条 → 查看",
+        ),
+        @h.small(l.destination),
+      ])
     }
     return @h.div(class="annotate", [
       sent,
@@ -972,7 +989,7 @@ fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.option(
       value="",
       selected=l.platform == "",
-      "不绑定平台（截取只作历史）",
+      "不绑定平台（标注的画面只作历史）",
     ),
     ..l.targets.map(t => {
       @h.option(
