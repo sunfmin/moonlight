@@ -1,0 +1,28 @@
+{
+  "tree": "de984138fde8ab9e3e7ce69ac9fbc2777901f965+d1fba762150c532c",
+  "picker": "codex:01a274ca-274d-7fa3-84db-deb7124d5f85:default",
+  "author": "claude-code:b935e474-a435-5f09-ba58-19d76a65f336:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/main/server.mbt:52:17: replace fault.code is StoreNewer with true in served [m-c6e13c86b1d50e48]",
+        "why": "The HTTP test covers StoreNewer only, so it could miss a BadStore response exposing the database path or SQLite diagnostic.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/server.mbt:208:15: replace true with false in serve_command [m-1ee524687800a7ba]",
+        "why": "The tests call serve and say directly, so they could pass even if the command never polls for store failures between browser requests.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/server.mbt:207:30: replace true with false in serve_command [m-58c1a0a93b853e30]",
+        "why": "The tests do not exercise command shutdown, so they could miss the task group waiting on the polling loop after the HTTP server exits.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 58
+}
