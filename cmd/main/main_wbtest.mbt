@@ -178,3 +178,13 @@ async test "a store that cannot be opened is refused bad_store; a cursor not han
     assert_eq(run(["db", "nosuch", "--db", db]).0, 2)
   })
 }
+
+///|
+test "image takes each mark given as --box or --point, before its value or joined to it by =, in order" {
+  assert_eq(
+    marks([
+      "image", "--version", "3", "--box", "0.1,0.2,0.3,0.4", "--point=0.5,0.5", "--box=0.1,0.1,0.2,0.2",
+    ]),
+    ["0.1,0.2,0.3,0.4", "0.5,0.5", "0.1,0.1,0.2,0.2"],
+  )
+}

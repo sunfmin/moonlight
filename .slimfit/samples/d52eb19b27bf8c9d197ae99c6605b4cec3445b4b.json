@@ -1,0 +1,29 @@
+{
+  "tip": "d52eb19b27bf8c9d197ae99c6605b4cec3445b4b",
+  "from": "eb3ec0b9034a05bbfa83265724a9bc05345e68ce",
+  "pool": 472,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/annotation.mbt:82:6: replace marked != \"\" with true in annotation [m-e90dfcc9689856f7]",
+        "outcome": "killed"
+      },
+      {
+        "name": "service/capture.mbt:100:11: replace != with == in live_source [m-87b207b79443e039]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/annotations.mbt:304:16: replace d.entries.is_empty() with false in discussions [m-e4278fc8c7e101b2]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:746:62: replace - with + in shaped [m-fe69a5e64217bee7]",
+        "outcome": "killed"
+      },
+      {
+        "name": "review/model.mbt:340:14: replace && with || in valid_mark [m-adbb8f73edd876c2]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

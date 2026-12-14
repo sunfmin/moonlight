@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 8376,
-      "test_lines": 3870,
-      "tests": 81,
+      "prod_lines": 10236,
+      "test_lines": 4813,
+      "tests": 94,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 1815,
+      "covered_lines": 2267,
       "uncovered_lines": 195
     }
   },
@@ -57,27 +57,11 @@
     },
     {
       "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "start": 344,
-      "end": 424,
-      "hash": "78e4eb205e5288d3",
-      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--version, --help, an unknown command refused with exit 2, store_newer exit 4, cursor_expired exit 5, bad_store) and every other cmd/main *_wbtest that runs the binary: the binary's main, which coverage does not record"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/repository.mbt",
       "start": 102,
       "end": 145,
       "hash": "6196f7d26787554a",
       "reason": "run through the built program by cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (base main against a checkout registered on master is refused) and tests/sources.mjs (a real repository on master registers base master; the web-cli role directory is registered as the checkout's role)"
-    },
-    {
-      "suite": "moonbit",
-      "file": "service/annotation.mbt",
-      "start": 14,
-      "end": 47,
-      "hash": "a2965d5315dd18ed",
-      "reason": "run through the built program by cmd/main/delivery_wbtest.mbt::only new bound pins queue automatically and explicit send is idempotent (annotation answers the note's text and store identity, writes the original PNG byte for byte, and a wrong --store is refused)"
     },
     {
       "suite": "moonbit",
@@ -112,8 +96,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 599,
-      "test_seconds": 4.964
+      "uncovered_lines": 656,
+      "test_seconds": 6.129
     }
   }
 }

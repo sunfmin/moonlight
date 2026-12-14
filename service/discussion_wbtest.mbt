@@ -105,6 +105,10 @@ async test "a live capture for feedback or context is history and leaves the scr
     // The approved pixels ingested again are still the approved version.
     assert_eq(field(shot(db, dir, png(b'\x00')), "id"), approved)
     assert_eq(listed(db), [("approve", true, true, "")])
+    // The same live pixels filed afresh, naming no version, are the live
+    // capture again, though the screen has an ingested version besides.
+    let again = copied(db, frozen_home(png(b'\x01')), [{ "x": 0.5, "y": 0.5 }])
+    assert_eq(field(again, "version"), live)
   })
 }
 
@@ -323,5 +327,28 @@ async test "image writes a version's picture with each box and point drawn and n
     assert_true(
       handle(Picture(version="99", out~, marks=[]), db~) is Refused(..),
     )
+  })
+}
+
+///|
+async test "a discussion whose marks lie on one line forwards a point, never a box of no height" {
+  with_dir((_, db) => {
+    ignore(
+      copied(db, frozen_home(png(b'\x00')), [
+        { "x": 0.2, "y": 0.5 },
+        { "x": 0.6, "y": 0.5 },
+      ]),
+    )
+    guard handle(Forward(id="1", text="Align these"), db~) is Receipt(_) else {
+      fail("not forwarded")
+    }
+    let store = @db.open(db, migrations=@core.migrations)
+    defer store.close()
+    let notes = store.read(tx => {
+      tx
+      .query("SELECT x,y,width,height FROM annotations", [])
+      .map(r => (r.double(0), r.double(1), r.double(2), r.double(3)))
+    })
+    assert_eq(notes, [(0.2, 0.5, 0.0, 0.0)])
   })
 }

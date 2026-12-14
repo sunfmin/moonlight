@@ -144,3 +144,36 @@ async test "a scroll finds its container by the frame as the provider gave it, a
   // On it: the scroll goes to the provider, here one that does not answer.
   assert_eq(scrolled(10.5), "provider-unreachable")
 }
+
+///|
+test "a session is annotated only when its provider names both the app's project and its origin" {
+  let provider = Provider::new("http://127.0.0.1:1")
+  let with_app = (app : Json) => {
+    let session : Session = {
+      id: "live-1",
+      token: "t",
+      role: Owner,
+      provider,
+      target: Json::null(),
+      runtime: Json::null(),
+      served: "1.4",
+      app,
+      binding: false,
+      latest: Json::null(),
+      wire: "s1",
+      scenario: "",
+      variant: Json::null(),
+      actions: [],
+      lost: "",
+    }
+    session.annotation()
+  }
+  assert_eq(with_app({ "project": "Sky", "origin": "git@host:sky" }), "")
+  let halves : Array[Json] = [
+    { "project": "Sky" },
+    { "origin": "git@host:sky" },
+  ]
+  for half in halves {
+    assert_true(with_app(half).contains("moonlight:app"), msg=half.stringify())
+  }
+}
