@@ -166,6 +166,7 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     } else {
       @h.fragment(entries.map(e => e.1))
     },
+    talks(s, send),
     owner_panel(s, send),
   ])
 }
@@ -255,4 +256,42 @@ fn toast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.span(label(n.action) + " " + link(n)),
     @h.button(on_click=send(Details(n.id)), "查看详情"),
   ])
+}
+
+///|
+/// «讨论»: every discussion, newest first, each opening its version with
+/// its timeline. A discussion is never delivered (ADR 0010).
+fn talks(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
+  let rows : Array[(String, @h.Html)] = []
+  for v in s.versions {
+    for d in v.discussions {
+      let last = match d.entries.last() {
+        Some(e) => "\{entry_kind(e.kind)}：\{e.text}"
+        None => "代理还没有记录"
+      }
+      let marks = selection(d)
+      rows.push(
+        (
+          d.at,
+          @h.article(class="feedback-row talk", [
+            @h.button(class="original", on_click=send(Discussed(v.id, d.id)), [
+              @h.span(class="marked", [@h.span([image(v), ..marks])]),
+              @h.div([
+                @h.strong(v.project),
+                @h.small(
+                  "\{v.screen}　版本 \{v.id}　讨论 #\{d.id} · \{d.entries.length()} 条记录",
+                ),
+                @h.span(last),
+              ]),
+            ]),
+            @h.time(title=d.at, relative(d.at)),
+          ]),
+        ),
+      )
+    }
+  }
+  // A live filing's notes are shown alone.
+  guard !rows.is_empty() && s.only.is_empty() else { return @h.fragment([]) }
+  rows.sort_by((a, b) => b.0.compare(a.0))
+  @h.section(class="talks", [@h.h2("讨论"), ..rows.map(r => r.1)])
 }

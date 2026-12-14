@@ -342,3 +342,43 @@ test "each scroll container of the scene gets a row whose arrows scroll it in th
   let (scrolling, _) = update(live, Lived(Scroll("feed", 1)), send)
   assert_true(scrolling.live.busy)
 }
+
+///|
+test "a selection copies its context without words, keeps the frame frozen, and «发反馈» files on the same capture" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let live = annotating()
+  let (pressed, _) = update(live, Lived(Press(0.2, 0.3)), send)
+  let (boxed, _) = update(pressed, Lived(Release(0.6, 0.5)), send)
+  // Both buttons are offered: the copy needs no words, the feedback does.
+  let both = html(boxed)
+  assert_true(
+    both.contains("复制上下文") && both.contains("发反馈"),
+    msg=both,
+  )
+  assert_true(selected(boxed.live) && !ready(boxed.live))
+  let (copying, _) = update(boxed, Lived(Hand), send)
+  assert_true(copying.live.busy)
+  let (handed, _) = update(
+    copying,
+    Lived(
+      Handed(
+        "{\"project\":\"Demo\",\"version\":7,\"discussion\":2,\"markdown\":\"# Moonlight context\"}",
+      ),
+    ),
+    send,
+  )
+  let (copied, _) = update(handed, Lived(Pasted(true)), send)
+  assert_true(frozen(copied.live) && !copied.live.busy)
+  assert_eq((copied.live.captured, copied.live.discussion), (7, 2))
+  let page = html(copied)
+  assert_true(
+    page.contains("已复制") && page.contains("讨论 #2"),
+    msg=page,
+  )
+  // A clipboard that refuses shows the context to copy by hand.
+  let (refused, _) = update(handed, Lived(Pasted(false)), send)
+  assert_true(html(refused).contains("# Moonlight context"))
+  // Discarded, the next frozen frame is captured afresh.
+  let (thawed, _) = update(copied, Lived(Discard), send)
+  assert_eq((thawed.live.captured, thawed.live.context), (0, ""))
+}

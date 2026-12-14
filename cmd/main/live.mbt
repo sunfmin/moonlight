@@ -185,39 +185,70 @@ fn live_routes(
     )
     render(res, @service.handle(capture, db~))
   })
-  // The notes made on a frozen frame, `{"frame", "notes": [{"x", "y",
-  // "width", "height", "text", "token"}]}`: the frame becomes a version of
-  // the scene's title under the app's project, and the notes are kept on
-  // it, in one submission (ADR 0009).
-  ctx.post("/live/:id/annotate", (req, res) => {
-    guard req.headers.get("x-moonlight") == Some("live") else {
-      return res.send_void(status=403)
+  // What is made on a frozen frame, posted as `{"frame", "version", key:
+  // …}`: the frame, as a live capture keeps it (`version` the live capture
+  // already made of it, none for none), and the request `made` asks of it,
+  // given the session and what `key` holds.
+  let on_frozen = (
+    path : String,
+    key : String,
+    made : async (@live.Session, @core.Frozen, Json) -> @core.Request raise @live.Failed,
+  ) => {
+    ctx.post(path, (req, res) => {
+      guard req.headers.get("x-moonlight") == Some("live") else {
+        return res.send_void(status=403)
+      }
+      guard find(req) is Some(session) else { return res.send_void(status=404) }
+      let body = req.body.json() catch { _ => return res.send_void(status=400) }
+      guard body is Object(o) &&
+        o.get(key) is Some(given) &&
+        o.get("frame") is Some(Number(frame, ..)) else {
+        return res.send_void(status=400)
+      }
+      let request = try {
+        let latest = session.latest
+        let (app, png, state, digest, screen) = sessions.freeze(
+          session,
+          frame.to_int(),
+        )
+        let frozen : @core.Frozen = {
+          project: app.project,
+          origin: app.origin,
+          root: app.root,
+          screen,
+          png,
+          state: state.stringify(),
+          digest,
+          latest: latest.stringify(),
+          version: match o.get("version") {
+            Some(Number(v, ..)) => v.to_int()
+            _ => 0
+          },
+        }
+        made(session, frozen, given)
+      } catch {
+        error => return failed(res, error)
+      }
+      render(res, @service.handle(request, db~))
+    })
+  }
+  // The notes made on a frozen frame, `"notes": [{"x", "y", "width",
+  // "height", "text", "token"}]`: the frame becomes a live capture of the
+  // scene's title under the app's project, and the notes are kept on it, in
+  // one submission (ADR 0009, 0010).
+  on_frozen("/live/:id/annotate", "notes", (_, frame, notes) => {
+    Annotate(frame~, notes=notes.stringify())
+  })
+  // A selection on a frozen frame, `"marks": [{"x", "y", "width",
+  // "height", "text"}]`, handed to the owner's own agent: the frame becomes
+  // a live capture, a discussion is pinned to the selection, and the
+  // answer's `markdown` is the context to copy (ADR 0010).
+  on_frozen("/live/:id/context", "marks", (session, frame, marks) => {
+    let at : Json = {
+      "inspection": sessions.inspect(session),
+      "target": session.target,
+      "runtime": session.runtime,
     }
-    guard find(req) is Some(session) else { return res.send_void(status=404) }
-    let body = req.body.json() catch { _ => return res.send_void(status=400) }
-    guard body is Object(o) &&
-      o.get("frame") is Some(Number(frame, ..)) &&
-      o.get("notes") is Some(notes) else {
-      return res.send_void(status=400)
-    }
-    let latest = session.latest
-    let (app, png, state, digest, screen) = sessions.freeze(
-      session,
-      frame.to_int(),
-    ) catch {
-      error => return failed(res, error)
-    }
-    let annotate : @core.Request = Annotate(
-      project=app.project,
-      origin=app.origin,
-      root=app.root,
-      screen~,
-      png~,
-      state=state.stringify(),
-      digest~,
-      latest=latest.stringify(),
-      notes=notes.stringify(),
-    )
-    render(res, @service.handle(annotate, db~))
+    Context(frame~, marks=marks.stringify(), session=at.stringify())
   })
 }

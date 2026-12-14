@@ -32,6 +32,7 @@ let current : @review.Version = {
   current: true,
   standing: Open,
   annotations: [],
+  discussions: [],
 }
 
 ///|
@@ -70,6 +71,7 @@ let gallery : Model = {
   signing: false,
   live: no_live,
   only: [],
+  discussion: 0,
 }
 
 ///|
@@ -620,4 +622,98 @@ test "the live page opens a session only for a target a device serves, says what
   assert_false(shown.contains("未绑定平台"))
   let (left, _) = update(bound, Lived(Leave), send)
   assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
+}
+
+///|
+/// The current version with a discussion on a box, its entries as an agent
+/// wrote them, one change shown after on version 5.
+fn discussed() -> Model {
+  let entry : @review.Entry = {
+    id: 1,
+    kind: "proposal",
+    text: "Lift the title 8 points",
+    agent: "claude-code",
+    session: "",
+    proposal: 0,
+    commit: "",
+    after: 0,
+    annotation: 0,
+    checkout: "",
+    issue: 0,
+    at: "2026-01-01T00:00:00Z",
+  }
+  let discussion : @review.Discussion = {
+    id: 4,
+    version: current.id,
+    marks: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.1, text: "Title", }],
+    at: "2026-01-01T00:00:00Z",
+    entries: [
+      entry,
+      {
+        ..entry,
+        id: 2,
+        kind: "decision",
+        text: "Lift it",
+        proposal: 1,
+        session: "/tmp/s.jsonl",
+      },
+      {
+        ..entry,
+        id: 3,
+        kind: "change",
+        text: "Lifted",
+        commit: "abc123def456",
+        after: 5,
+      },
+      { ..entry, id: 4, kind: "summary", text: "Done", },
+    ],
+  }
+  let after = {
+    ..current,
+    id: 5,
+    screen: "Other",
+    digest: "after",
+    revision: 1,
+    discussions: [],
+  }
+  {
+    ..gallery,
+    versions: [{ ..current, discussions: [discussion], }, after],
+    page: Feedback,
+  }
+}
+
+///|
+test "the studio draws a discussion's box on its version, opens its timeline, and a change opens the before and after" {
+  let opened = { ..discussed(), focus: Some(current.id), discussion: 4, }
+  let page = html(opened)
+  assert_true(page.contains("class=\"box discussion active\""), msg=page)
+  for
+    said in [
+      "讨论 · 1", "#4 · 4 条记录 · Title", "方案", "Lift the title 8 points",
+      "决定", "Agent 记录", "选的是方案 #1", "会话 /tmp/s.jsonl", "abc123def4",
+      "对照前后 · 版本 5", "摘要",
+    ] {
+    assert_true(page.contains(said), msg=said)
+  }
+  // The change's after-version opens beside the version it was made on,
+  // though it is another screen's.
+  let shown = html({
+    ..opened,
+    focus: Some(5),
+    compare: true,
+    against: current.id,
+  })
+  assert_true(
+    shown.contains("/image/new") && shown.contains("/image/after"),
+    msg=shown,
+  )
+}
+
+///|
+test "反馈 lists every discussion by time in its «讨论» group" {
+  let page = html(discussed())
+  assert_true(page.contains("<h2>讨论</h2>"), msg=page)
+  assert_true(page.contains("讨论 #4 · 4 条记录"), msg=page)
+  assert_true(page.contains("摘要：Done"), msg=page)
 }

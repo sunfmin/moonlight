@@ -252,8 +252,12 @@ html:has(.details[open]) {overflow:hidden}
 .annotate li b {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:white;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
 .annotate .drop {color:var(--muted);padding:2px 6px;font-size:16px}
 .annotate .line {justify-content:flex-end;gap:8px}
-.annotate .deliver {background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.annotate .deliver:disabled {opacity:.4}
+.annotate .hand {background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.annotate .deliver,.annotate .discard {border-color:var(--rule)}
+.annotate .hand:disabled,.annotate .deliver:disabled {opacity:.4}
+.annotate .copied {margin:0;display:grid;gap:2px;border-left:2px solid var(--positive);padding-left:10px}
+.annotate .copied strong {color:var(--positive);font-size:14px}
+.annotate .context {display:block;max-height:140px;overflow:auto;padding:8px;background:var(--soft);font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;user-select:all}
 .annotate .sent {margin:0;display:grid;gap:2px}
 .annotate .sent .view {justify-self:start;color:var(--positive);font-weight:600;font-size:14px;text-align:left}
 .scrolls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
@@ -302,3 +306,22 @@ html:has(.details[open]) {overflow:hidden}
 .live .remedy {border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px;color:var(--fg);line-height:1.6}
 .live > .host {gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--rule)}
 .live .leave {border:1px solid var(--rule);border-radius:4px;padding:5px 12px;font-size:13px;margin-left:auto}
+/* Discussions (ADR 0010): drawn dashed in blue, told apart from notes. */
+.box.discussion {border:2px dashed #3d5a99;background:#3d5a9912}
+.box.discussion .pin,.pin.discussion {background:#3d5a99}
+.box.discussion.active,.pin.discussion.active {box-shadow:0 0 0 5px #3d5a9955}
+.discussions {display:grid;gap:8px;margin-bottom:18px}
+.discussion .open {width:100%;text-align:left;font-size:14px;padding:6px 0;color:var(--fg)}
+.discussion.active .open {font-weight:600;color:#3d5a99}
+.timeline {list-style:none;margin:4px 0 0;padding:0 0 0 12px;border-left:2px solid #3d5a9955;display:grid;gap:12px}
+.record {font-size:13px}
+.record .line {gap:6px;justify-content:flex-start}
+.record strong {color:var(--fg)}
+.record p {margin:3px 0;color:var(--fg);white-space:pre-wrap}
+.record .facts {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.record .recorded {padding:0 6px;border-radius:10px;background:var(--sand);color:var(--fg);font-size:12px}
+.record code {font:12px ui-monospace,Menlo,monospace;background:var(--soft);padding:0 4px;border-radius:4px}
+.record .contrast {color:#3d5a99;font-size:13px}
+.record .session {display:block;word-break:break-all}
+.talks {margin-top:36px}
+.talks h2 {font:normal 21px var(--book);margin-bottom:8px}

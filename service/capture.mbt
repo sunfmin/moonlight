@@ -43,46 +43,49 @@ async fn capture(
 }
 
 ///|
-/// One note of a frozen live frame, as the browser made it: a point, or a
-/// box from it, and its text, with the token that keeps a retry from
-/// keeping it twice.
-priv struct LiveNote {
-  x : Double
-  y : Double
-  width : Double
-  height : Double
-  text : String
-  token : String
+/// The point, or the box from it, that `item` marks on the frame, `{"x",
+/// "y", "width", "height", "text"}`, a point with no width or height, with
+/// its text as given, "" for none; none when it is not a mark on the frame.
+fn mark_of(item : Json) -> @review.Mark? {
+  guard item is Object(o) else { return None }
+  let number = (key : String) => {
+    match o.get(key) {
+      Some(Number(n, ..)) => Some(n)
+      None => Some(0.0)
+      _ => None
+    }
+  }
+  let text = match o.get("text") {
+    Some(String(text)) => text
+    None => ""
+    _ => return None
+  }
+  guard number("x") is Some(x) &&
+    number("y") is Some(y) &&
+    number("width") is Some(width) &&
+    number("height") is Some(height) &&
+    @review.valid_mark(x, y, width, height) else {
+    return None
+  }
+  Some({ x, y, width, height, text, })
 }
 
 ///|
-/// The notes `json` lists, `{"x", "y", "width", "height", "text",
-/// "token"}` each, a point with no width or height; none when one of them
+/// The notes `json` lists, each a mark (`mark_of`) with its words and the
+/// token that keeps a retry from keeping it twice; none when one of them
 /// is not a note that can be kept.
-fn live_notes(json : Json) -> Array[LiveNote]? {
+fn live_notes(json : Json) -> Array[(@review.Mark, String)]? {
   guard json is Array(items) && !items.is_empty() else { return None }
   let notes = []
   for item in items {
-    guard item is Object(o) else { return None }
-    let number = (key : String) => {
-      match o.get(key) {
-        Some(Number(n, ..)) => Some(n)
-        None => Some(0.0)
-        _ => None
-      }
-    }
-    guard number("x") is Some(x) &&
-      number("y") is Some(y) &&
-      number("width") is Some(width) &&
-      number("height") is Some(height) &&
-      o.get("text") is Some(String(text)) &&
+    guard mark_of(item) is Some(mark) &&
+      @review.valid_note(mark.text) &&
+      item is Object(o) &&
       o.get("token") is Some(String(token)) &&
-      token != "" &&
-      @review.valid_mark(x, y, width, height) &&
-      @review.valid_note(text) else {
+      token != "" else {
       return None
     }
-    notes.push({ x, y, width, height, text, token, })
+    notes.push((mark, token))
   }
   Some(notes)
 }
@@ -109,41 +112,35 @@ async fn live_source(url : String, root : String) -> Repository? {
 }
 
 ///|
-/// Files the notes made on one frozen live frame, in one submission (ADR
-/// 0009): the frame becomes a version of `screen`, the scene's title, under
-/// `project`, the app's project as the provider answered it, matched by
-/// name and made when none has it; every note is kept on that version. The
-/// source the provider answered, `origin` and `root`, becomes the project's
-/// source, from which its checkout is found or registered and the notes
-/// delivered (ADR 0002). A project that stays unbound keeps them.
-async fn annotate(
+/// Keeps the frozen frame `f` as a live capture, in the transaction where
+/// `keep` keeps what was made on it, given the version's ID, and answers
+/// what `keep` answers. The frame becomes a version of `f.screen`, the
+/// scene's title, under `f.project`, the app's project as the provider
+/// answered it, matched by name and made when none has it; a frame already
+/// captured, `f.version`, is not captured again. It is history only: never
+/// current, never approved, and it reopens no approval (ADR 0010). The
+/// source the provider answered, `f.origin` and `f.root`, becomes the
+/// project's source, from which its checkout is found or registered (ADR
+/// 0002 and 0009).
+async fn[T] keep_frozen(
   store : @db.Store,
   db : String,
-  project : String,
-  url : String,
-  root : String,
-  screen : String,
-  png : Bytes,
-  state : Json,
-  digest~ : String,
-  latest~ : Json,
-  notes : Json,
-) -> @core.Answer {
-  guard project.trim() != "" && screen.trim() != "" else {
-    return invalid("the provider names no project, or the scene no title")
+  f : @core.Frozen,
+  keep : (@db.Tx, Int32) -> T raise,
+) -> T {
+  guard f.project.trim() != "" && f.screen.trim() != "" else {
+    raise Declined("the provider names no project, or the scene no title")
   }
-  guard live_notes(notes) is Some(notes) else {
-    raise Declined("each note needs a point or a box on the frame, and text")
-  }
+  let state = body(f.state)
   guard state is Object(o) &&
     o.get("scenario") is Some(String(_)) &&
     o.get("variant") is Some(_) else {
-    return invalid("the frame names no scenario or variant")
+    raise Declined("the frame names no scenario or variant")
   }
-  guard Shot::of(screen, png) is Some(shot) else {
-    return invalid("the provider's frame is not a PNG")
+  guard Shot::of(f.screen, f.png) is Some(shot) else {
+    raise Declined("the provider's frame is not a PNG")
   }
-  let source = match live_source(url, root) {
+  let source = match live_source(f.origin, f.root) {
     Some(repo) => Found(repo)
     None => Unknown
   }
@@ -153,29 +150,66 @@ async fn annotate(
   }
   let lock = store_lock(db)
   defer lock.close()
-  store.write(dry_run=false, tx => remember(tx, project, source, true))
+  store.write(dry_run=false, tx => remember(tx, f.project, source, true))
   |> ignore
-  reconcile(store, project)
-  let ((versions, ids, (checkout, reason)), _) = store.write(dry_run=false, tx => {
-    let versions = save(tx, project, [
-      (shot, assess(shot, state, digest~, latest~, revision~)),
-    ])
-    guard versions is [Object(v)] && v.get("id") is Some(Number(id, ..)) else {
-      raise Declined("the frame was not kept")
+  reconcile(store, f.project)
+  store.write(dry_run=false, tx => {
+    let kept = tx.query(
+      "SELECT id FROM history WHERE id=? AND project=? AND eligibility=?",
+      [Int(f.version), Text(f.project), Text(@review.live_capture)],
+    )
+    let id = match kept {
+      [row] => row.int(0)
+      _ => {
+        let provenance = assess(
+          shot,
+          state,
+          digest=f.digest,
+          latest=body(f.latest),
+          revision~,
+        )
+        let versions = save(tx, f.project, [
+          (shot, { ..provenance, eligibility: @review.live_capture, }),
+        ])
+        guard versions is [Object(v)] && v.get("id") is Some(Number(id, ..)) else {
+          raise Declined("the frame was not kept")
+        }
+        id.to_int()
+      }
     }
+    keep(tx, id)
+  }).0
+}
+
+///|
+/// Files the notes made on one frozen live frame, in one submission (ADR
+/// 0009), kept on its live capture (`keep_frozen`), and delivers them from
+/// the project's checkout (ADR 0002). A project that stays unbound keeps
+/// them.
+async fn annotate(
+  store : @db.Store,
+  db : String,
+  f : @core.Frozen,
+  notes : Json,
+) -> @core.Answer {
+  guard live_notes(notes) is Some(notes) else {
+    raise Declined("each note needs a point or a box on the frame, and text")
+  }
+  let (id, ids, (checkout, reason)) = keep_frozen(store, db, f, (tx, id) => {
     let ids = []
     for n in notes {
-      guard note(tx, id.to_int(), n.x, n.y, n.width, n.height, n.text, n.token)
+      let (m, token) = n
+      guard note(tx, id, m.x, m.y, m.width, m.height, m.text, token)
         is (Queued(_) | Applied, kept) else {
         raise Declined("a note's token was used for another note")
       }
       ids.push(kept)
     }
-    (versions, ids, destination(tx, project))
+    (id, ids, destination(tx, f.project))
   })
   let receipt : Json = {
-    "project": project,
-    "versions": Json::array(versions),
+    "project": f.project,
+    "version": id,
     "annotations": Json::array(ids.map(i => Json::number(i.to_double()))),
     "checkout": checkout,
     "reason": reason,

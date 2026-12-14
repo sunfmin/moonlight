@@ -138,6 +138,7 @@ pub fn eligibility_label(reason : String) -> String {
     "inconsistent-observation" => "画面与提供方的观测不符"
     "stale-observation" => "画面早于会话的最新状态"
     "digest-mismatch" => "图片与提供方给出的摘要不符"
+    "live-capture" => "现场标注或复制上下文时截取，只作历史"
     other => other
   }
 }

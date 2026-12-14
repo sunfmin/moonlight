@@ -69,20 +69,52 @@ pub(all) enum Request {
     latest~ : String,
   )
   /// `POST /live/<id>/annotate`: the notes `notes`, their JSON as text,
-  /// made on a frozen frame `png` at `state`, which becomes a version of
-  /// `screen` under `project`, the app the provider answered, whose source
-  /// is `origin` at `root` ("" for none) (ADR 0009).
-  Annotate(
-    project~ : String,
-    origin~ : String,
-    root~ : String,
-    screen~ : String,
-    png~ : Bytes,
-    state~ : String,
-    digest~ : String,
-    latest~ : String,
-    notes~ : String,
+  /// made on the frozen frame `frame` (ADR 0009).
+  Annotate(frame~ : Frozen, notes~ : String)
+  /// `POST /live/<id>/context`: the selection `marks`, its JSON as text,
+  /// made on the frozen frame `frame`, in the live session `session`,
+  /// `{"inspection", "target", "runtime"}` as JSON text: a discussion, and
+  /// the context an agent starts from (ADR 0010).
+  Context(frame~ : Frozen, marks~ : String, session~ : String)
+  /// `moonlight image <version> --out <file> [--box x,y,w,h]… [--point
+  /// x,y]…`: each mark `x,y` or `x,y,w,h`, in the order given.
+  Picture(version~ : String, out~ : String, marks~ : FixedArray[String])
+  /// `moonlight discussion <id>`.
+  Discussion(id~ : String)
+  /// `moonlight discuss <id> <kind> <text>`: an agent's entry, each option
+  /// "" when not given.
+  Discuss(
+    id~ : String,
+    kind~ : String,
+    text~ : String,
+    agent~ : String,
+    session~ : String,
+    commit~ : String,
+    after~ : String,
+    proposal~ : String,
   )
+  /// `moonlight forward <id> <text>`: a discussion as a feedback
+  /// annotation.
+  Forward(id~ : String, text~ : String)
+}
+
+///|
+/// A frozen live frame `png` at `state`, which becomes a live capture: a
+/// version of `screen` under `project`, the app the provider answered,
+/// whose source is `origin` at `root` ("" for none), kept as history only
+/// (ADR 0010). `version` is the live capture already made of this frame,
+/// 0 for none yet: a frame is captured once.
+#derive(Eq, Debug, ToJson, @json.FromJson)
+pub(all) struct Frozen {
+  project : String
+  origin : String
+  root : String
+  screen : String
+  png : Bytes
+  state : String
+  digest : String
+  latest : String
+  version : Int32
 }
 
 ///|

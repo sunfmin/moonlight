@@ -226,3 +226,43 @@ name = "project-from-provider"
 says = "The project is the app's, as the provider answers it from profile 1.4 (`moonlight:app`, [protocol ADR 0008](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0008-app-project-and-source.md)), matched by name and never chosen by the user; a project of that name is made when none exists."
 source = "docs/adr/0009-live-annotation.md:15"
 check = ["test notes on one frozen frame make one version of the scene under the app's project"]
+
+[[promise]]
+name = "context-shares-capture"
+says = "Both capture the frame once and share that version: `POST /live/:id/context {\"frame\", \"version\", \"marks\"}` answers the version, and `annotate` takes it back as `version`."
+source = "docs/adr/0010-live-context.md:7"
+check = ["test a box selection copies a context an agent finds its way from, and its image command draws the box", "test a selection copies its context without words, keeps the frame frozen, and «发反馈» files on the same capture"]
+
+[[promise]]
+name = "image-on-demand"
+says = "`moonlight image <version> --out <file>` writes the version's PNG, with each `--box` and `--point` drawn and numbered, on demand: nothing drawn is stored."
+source = "docs/adr/0010-live-context.md:9"
+check = ["test image writes a version's picture with each box and point drawn and numbered, the pixels elsewhere unchanged"]
+
+[[promise]]
+name = "live-capture-history"
+says = "A version captured for feedback or for a context has eligibility `live-capture`. It is never its screen's current version, never approved, and it reopens no approval: an ingest of approved pixels after it still finds the approved version."
+source = "docs/adr/0010-live-context.md:13"
+check = ["test a live capture for feedback or context is history and leaves the screen's approval standing"]
+
+[[promise]]
+name = "discussion-never-delivered"
+says = "«复制上下文» also opens a discussion pinned to the selection on that version, never delivered."
+source = "docs/adr/0010-live-context.md:17"
+check = ["test a box selection copies a context an agent finds its way from, and its image command draws the box", "test an agent records proposals, decisions, changes and a summary, in order, and a change carries its commit"]
+why = "Opening a discussion is one write transaction under the store's lock, and no sender reads discussions: only an annotation is queued, so no order of deliveries can reach one."
+why_forever = true
+
+[[promise]]
+name = "decision-is-agent-record"
+says = "A decision entry shows as «Agent 记录»: the agent's report of the owner's words, never a verdict, which stays passkey-signed (0005). The studio draws a version's discussions and opens each timeline, a change's after-version beside its before; 反馈 lists them under «讨论»."
+source = "docs/adr/0010-live-context.md:19"
+check = ["test the studio draws a discussion's box on its version, opens its timeline, and a change opens the before and after", "test 反馈 lists every discussion by time in its «讨论» group"]
+
+[[promise]]
+name = "forward-discussion"
+says = "`moonlight forward` turns a discussion into a note delivered as any other (0002), and its entry points at it."
+source = "docs/adr/0010-live-context.md:19"
+check = ["test a discussion forwarded becomes one note queued for the project's checkout, and its entry points at it"]
+why = "The note and its pointer entry are kept in one write transaction under the store's lock, its token unique, so a second forward finds the note and keeps nothing more; its delivery is the annotation's, whose order ADR 0002's checks keep."
+why_forever = true

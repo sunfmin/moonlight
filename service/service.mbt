@@ -49,12 +49,14 @@ async fn answer(
     Db(Export) => {
       let dump = store.dump()
       if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
-        for table in ["sources", "deliveries"] {
+        // Host-only paths: a source's root and origin, an agent's session.
+        for table in ["sources", "deliveries", "entries"] {
           if tables.get(table) is Some(Array(rows)) {
             for row in rows {
               if row is Object(fields) {
                 fields.remove("root")
                 fields.remove("origin")
+                fields.remove("session")
               }
             }
           }
@@ -87,30 +89,14 @@ async fn answer(
         digest~,
         latest=body(latest),
       )
-    Annotate(
-      project~,
-      origin~,
-      root~,
-      screen~,
-      png~,
-      state~,
-      digest~,
-      latest~,
-      notes~,
-    ) =>
-      annotate(
-        store,
-        db,
-        project,
-        origin,
-        root,
-        screen,
-        png,
-        body(state),
-        digest~,
-        latest=body(latest),
-        body(notes),
-      )
+    Annotate(frame~, notes~) => annotate(store, db, frame, body(notes))
+    Context(frame~, marks~, session~) =>
+      context(store, db, frame, body(marks), body(session))
+    Picture(version~, out~, marks~) => picture(store, version, out, marks)
+    Discussion(id~) => discussion(store, id)
+    Discuss(id~, kind~, text~, agent~, session~, commit~, after~, proposal~) =>
+      discuss(store, id, kind, text, agent, session, commit, after, proposal)
+    Forward(id~, text~) => forward(store, db, id, text)
   }
 }
 

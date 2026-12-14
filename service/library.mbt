@@ -62,6 +62,7 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
         },
       })
     }
+    let discussions = discussions(tx)
     let rows = tx.query(
       "SELECT id,digest,source,provenance,eligibility,project,screen,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,''),scenario,variant,target,row_number() OVER (PARTITION BY project,screen,scenario,variant,target ORDER BY \{ranking}) FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
       [],
@@ -114,9 +115,10 @@ async fn library(store : @db.Store) -> Json raise @db.StoreError {
         target: row.text(16),
         eligibility: row.text(4),
         observation: @review.observation_of(Json::string(row.text(3))),
-        current: row.int(17) == 1,
+        current: row.int(17) == 1 && row.text(4) != @review.live_capture,
         standing: record.standing(tx, subject, row.int(0), now),
         annotations: notes.get(row.int(0)).unwrap_or([]),
+        discussions: discussions.get(row.int(0)).unwrap_or([]),
       })
     }
     { "versions": versions, "cursor": tx.cursor() }

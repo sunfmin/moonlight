@@ -317,11 +317,26 @@ async function live(page,{url,cli,capture,images}) {
   await page.fill('.annotate li >> nth=0 >> input','Submit sits too close to the field above')
   await page.fill('.annotate li >> nth=1 >> input','Tighten this group')
   await page.mouse.move(0,0)
+  assert(!await page.locator('.annotate .hand').isDisabled())
   await capture('live','annotating')
 
-  // «发送» files both notes on one version of the frame, under the app's
-  // project as the provider answers it, the scene's title its screen.
+  // «复制上下文», the default on Enter, copies the selection's context for
+  // the owner's own agent and opens its discussion; the frame stays frozen.
   const count=cli('feedback').versions.length
+  await page.press('.annotate li >> nth=1 >> input','Enter')
+  await page.waitForSelector('.annotate .copied strong')
+  assert.equal(await page.innerText('.annotate .copied strong'),'已复制')
+  const context=await page.evaluate(()=>navigator.clipboard.readText())
+  for (const said of [/Project: MoonlightConformance/,/Scene: Conformance \(scenario `moonlight.conformance`\), variant `zh-Hans dark 390×844`/,
+    /Target: iOS · iPhone/,/Point at \([\d.]+, [\d.]+\) points; x 0\.2\d*, y 0\.28\d*/,/Hits `submit`/,/The owner wrote: "Tighten this group"/,
+    /`moonlight image \d+ --point [\d.]+,[\d.]+ --box [\d.,]+ --out /,/`moonlight discuss \d+ proposal /])
+    assert.match(context,said)
+  const discussion=Number(context.match(/discussion (\d+)/)[1])
+  assert.equal(await page.locator('.screen.active .pin').count(),2)
+  await capture('live','copied')
+
+  // «发反馈» files both notes on the same capture of the frame, under the
+  // app's project as the provider answers it, the scene's title its screen.
   await page.click('.annotate .deliver')
   await page.waitForSelector('.annotate .sent')
   assert.match(await page.innerText('.annotate .sent'),/已发送 · 2 条 → 查看/)
@@ -332,7 +347,8 @@ async function live(page,{url,cli,capture,images}) {
   const shot=versions.find(v=>v.project==='MoonlightConformance')
   assert.deepEqual([shot.screen,shot.scenario,shot.variant],['Conformance','moonlight.conformance','zh-Hans dark 390×844'])
   // The session opened for the first target a device serves, the iPhone's.
-  assert.deepEqual([shot.target,shot.eligibility,shot.observation.runtime.environment],['ios/iphone','','device'])
+  // A live capture is history: never current, never approved.
+  assert.deepEqual([shot.target,shot.eligibility,shot.current,shot.observation.runtime.environment],['ios/iphone','live-capture',false,'device'])
   assert.equal(shot.annotations.length,2)
   const [point,area]=shot.annotations
   assert.deepEqual([point.width,point.height],[0,0])
@@ -376,4 +392,28 @@ async function live(page,{url,cli,capture,images}) {
   await page.locator('.feedback-row').filter({hasText:'Tighten this group'}).locator('.original').click()
   await page.waitForSelector('.paper .box')
   await capture('studio','box')
+
+  // The agent records back into the discussion; the owner reads it in 反馈's
+  // «讨论» and on the version, a change beside the version after it.
+  const write=(...args)=>cli('discuss',String(discussion),...args,'--agent','claude-code')
+  const proposal=write('proposal','Move submit 8 points down, away from the field').entry
+  write('proposal','Shrink the field above instead')
+  write('decision','Move submit: the field keeps its height','--proposal',String(proposal),'--session','/Users/owner/.claude/projects/app/session.jsonl')
+  const after=cli('feedback').versions.find(v=>v.project!=='MoonlightConformance').id
+  write('change','Moved submit 8 points down','--commit','4f2a9c1e','--after',String(after))
+  write('summary','Submit moved down; the field above is unchanged')
+  const read=cli('discussion',String(discussion)).discussion
+  assert.deepEqual(read.entries.map(e=>e.kind),['proposal','proposal','decision','change','summary'])
+  await page.goto(url+'/#page=feedback')
+  // The page reads the library on its next poll.
+  await page.waitForFunction(()=>/讨论 #\d+ · 5 条记录/.test(document.querySelector('.talks')?.innerText||''),null,polled)
+  await capture('feedback','discussions')
+  await page.click('.talks .original')
+  await page.waitForSelector('.notes .discussion.active .timeline .record',polled)
+  assert.equal(await page.locator('.paper .box.discussion').count(),1)
+  assert.match(await page.innerText('.timeline'),/Agent 记录/)
+  await capture('studio','discussion')
+  await page.click('.timeline .contrast')
+  await page.waitForSelector('.pair')
+  await capture('studio','change')
 }

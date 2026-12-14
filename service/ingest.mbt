@@ -240,10 +240,21 @@ fn save(
       eligibility,
     } = provenance
     // A subject's versions are its target's: the same pixels from another
-    // host, or with less evidence, make a version of their own.
+    // host, or with less evidence, make a version of their own. A live
+    // capture is matched only with live captures, so one between two
+    // ingests of the same pixels never makes the second a new version; the
+    // revision follows the subject's latest of either.
     let latest = tx.query(
-      "SELECT id,revision,digest,eligibility,provenance FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? ORDER BY id DESC LIMIT 1",
-      [Text(project), Text(screen), Text(scenario), Text(variant), Text(target)],
+      "SELECT id,revision,digest,eligibility,provenance,max(revision) OVER () FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? ORDER BY (eligibility=?)=? DESC,id DESC LIMIT 1",
+      [
+        Text(project),
+        Text(screen),
+        Text(scenario),
+        Text(variant),
+        Text(target),
+        Text(@review.live_capture),
+        Int(if eligibility == @review.live_capture { 1 } else { 0 }),
+      ],
     )
     let revision = match latest {
       [row] if row.text(2) == digest &&
@@ -252,7 +263,7 @@ fn save(
         versions.push(version(row.int(0), screen, row.int(1), digest))
         continue
       }
-      [row] => row.int(1) + 1
+      [row] => row.int(5) + 1
       _ => 1
     }
     if submission == 0 {

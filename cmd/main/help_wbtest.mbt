@@ -85,3 +85,18 @@ test "manual checks report dangling links and missing opening sentences together
     e => raise e
   }
 }
+
+///|
+test "moonlight help lists image, which draws on demand on Moonlight's machine, and the discussion commands" {
+  let index = manual().index()
+  for command in ["image", "discussion", "discuss", "forward"] {
+    assert_true(index.contains("moonlight \{command}"), msg=index)
+  }
+  let image = manual().command_help("image")
+  for
+    said in [
+      "--box", "--point", "--out", "nothing of it is kept", "run it where Moonlight runs",
+    ] {
+    assert_true(image.contains(said), msg=image)
+  }
+}

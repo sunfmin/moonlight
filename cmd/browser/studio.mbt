@@ -38,10 +38,15 @@ fn studio(
   // labelled with where it was rendered (ADR 0007).
   let others = s.versions.filter(p => {
     p.id != v.id &&
-    p.project == v.project &&
-    p.screen == v.screen &&
-    p.scenario == v.scenario &&
-    p.variant == v.variant
+    (
+      p.id == s.against ||
+      (
+        p.project == v.project &&
+        p.screen == v.screen &&
+        p.scenario == v.scenario &&
+        p.variant == v.variant
+      )
+    )
   })
   let previous = match others.search_by(p => p.id == s.against) {
     Some(_) as chosen => chosen
@@ -111,7 +116,14 @@ fn studio(
           } else {
             @h.fragment([])
           },
-          plate(v, s.draft, send, true, selected=s.selected),
+          plate(
+            v,
+            s.draft,
+            send,
+            true,
+            selected=s.selected,
+            discussion=s.discussion,
+          ),
         ],
       ),
       @h.aside(class="notes", [

@@ -11,6 +11,10 @@ enum Command {
   Bind
   Unbind
   Annotation
+  Image
+  Discussion
+  Discuss
+  Forward
   Handle
   Serve
   Verdicts
@@ -71,11 +75,89 @@ impl @help.Command for Command with fn help(self) {
           store_option(),
         ],
       )
+    Image =>
+      @help.CommandHelp::new(
+        "image",
+        group=by_the_agent,
+        text="Write one version's PNG to a file, with each `--box` and `--point` drawn on it and numbered in the order given; with none, its original bytes. The picture is drawn on demand and nothing of it is kept. It reads the store on this machine, so run it where Moonlight runs: a copied context's command is for an agent on the owner's machine.",
+        args=[
+          @help.Arg::positional("version", help="Version ID from feedback."),
+          @help.Arg::option("out", help="The PNG file to write, replaced."),
+          @help.Arg::option(
+            "box",
+            repeatable=true,
+            value_name="X,Y,W,H",
+            help="A box from its top left, its width and height, in fractions of the picture.",
+          ),
+          @help.Arg::option(
+            "point",
+            repeatable=true,
+            value_name="X,Y",
+            help="A point, in fractions of the picture from its top left.",
+          ),
+        ],
+      )
+    Discussion =>
+      @help.CommandHelp::new(
+        "discussion",
+        group=by_the_agent,
+        text="Read one discussion: its version, project and screen, the selection it is pinned to (`marks`, each a point or a box in fractions from the top left, with the owner's words), and its entries in the order written, each with `kind`, `text`, `agent`, `session` and `at`. A discussion opens when the owner copies a context from 现场 for their own agent; it is never delivered. `feedback` answers every discussion under its version's `discussions`.",
+        args=[@help.Arg::positional("id", help="Discussion ID.")],
+      )
+    Discuss =>
+      @help.CommandHelp::new(
+        "discuss",
+        group=by_the_agent,
+        text="Append an entry to a discussion, as the agent the owner handed its context to. Write one per proposal you make, one per decision the owner takes and one per commit, and a summary when the conversation ends; not one per message. Keep the details in your own session and name its log with --session: nothing of it is copied in. A decision is the agent's report of the owner's words, shown as «Agent 记录», never a verdict. Answers `{\"discussion\", \"entry\"}`.",
+        args=[
+          @help.Arg::positional("id", help="Discussion ID."),
+          @help.Arg::positional("kind", help="What the entry is.", values=[
+            ("summary", "Where the discussion stands."),
+            ("proposal", "A way to do it; there may be several."),
+            ("decision", "What the owner chose, which proposal, and why."),
+            ("change", "What was done; carries --commit."),
+          ]),
+          @help.Arg::positional(
+            "text",
+            help="The entry, at most 4000 characters.",
+          ),
+          @help.Arg::option(
+            "agent",
+            help="Who writes it, such as `claude-code`.",
+          ),
+          @help.Arg::option(
+            "session",
+            help="Your session's reference, such as the path of its log.",
+          ),
+          @help.Arg::option("commit", help="A change's commit."),
+          @help.Arg::option(
+            "after",
+            help="A change's version ID captured after it, for the before and after.",
+          ),
+          @help.Arg::option(
+            "proposal",
+            help="A decision's proposal, by its entry ID.",
+          ),
+        ],
+      )
+    Forward =>
+      @help.CommandHelp::new(
+        "forward",
+        group=by_the_agent,
+        text="Turn a discussion into a feedback annotation on its version, over its selection, delivered to the project's Factorium checkout like any other note, and add an entry to the discussion pointing at it. Forwarding it again keeps nothing more. Answers `{\"discussion\", \"annotation\", \"checkout\", \"reason\"}`.",
+        args=[
+          @help.Arg::positional("id", help="Discussion ID."),
+          @help.Arg::positional(
+            "text",
+            help="The feedback, at most 450 characters.",
+          ),
+        ],
+      )
     Feedback =>
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
+        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. Each version's `discussions` are the selections the owner copied a context of for an agent, each with its entries in order (`moonlight discussion --help`). A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
       )
     Handle =>
       @help.CommandHelp::new(
@@ -137,7 +219,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Live scenes
           #|
-          #|With `--provider http://127.0.0.1:PORT`, repeated for each host, the 现场 page drives Moonlight Protocol scene providers on loopback, such as the app's iOS and Mac hosts or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,annotate,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "versions", "annotations"}`. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app. In 现场 the frame only takes notes, a click a point and a drag a box; the console beside it acts on the app. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
+          #|With `--provider http://127.0.0.1:PORT`, repeated for each host, the 现场 page drives Moonlight Protocol scene providers on loopback, such as the app's iOS and Mac hosts or the protocol's reference fixture. The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,annotate,context,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "version", "annotations"}`. That version is a live capture: history, never current or approved, and it reopens no approval. `context` with `{"frame", "marks": [{"x", "y", "width", "height", "text"}]}` keeps the frame the same way and opens a discussion on the marks, answering `{"project", "version", "discussion", "markdown"}`, the context the owner copies for their own agent (`moonlight discuss --help`); `annotate` or `context` given that `version` keeps the frame on it, not again. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app. In 现场 the frame only takes notes, a click a point and a drag a box; the console beside it acts on the app. `recording` gives the session's actions as the profile's ActionRecords, for trot-cli. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
           #|
           #|## Targets
           #|
@@ -199,7 +281,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "db",
         group=by_the_agent,
-        text="Export the local store as JSON, omitting host-only repository paths and origins.",
+        text="Export the local store as JSON, omitting host-only repository paths and origins, and agents' session references.",
         args=[
           @help.Arg::positional("verb", help="Use export.", values=[
             ("export", "Dump all tables."),
@@ -291,6 +373,10 @@ fn manual() -> @help.Help[Command] {
       Bind,
       Unbind,
       Annotation,
+      Image,
+      Discussion,
+      Discuss,
+      Forward,
       Feedback,
       Handle,
       Serve,
@@ -349,6 +435,24 @@ fn value(args : @argparse.Matches, key : String) -> String {
 }
 
 ///|
+/// The values of every `--box` and `--point` in `argv`, in the order
+/// given, which numbers them on the picture: a box `x,y,w,h`, a point
+/// `x,y`.
+fn marks(argv : Array[String]) -> Array[String] {
+  let marks = []
+  for i, arg in argv {
+    for option in ["--box", "--point"] {
+      if arg == option && i + 1 < argv.length() {
+        marks.push(argv[i + 1])
+      } else if arg.has_prefix(option + "=") {
+        marks.push(arg[option.length() + 1:].to_owned())
+      }
+    }
+  }
+  marks
+}
+
+///|
 async fn main {
   let argv = @env.args()[1:].to_owned()
   if argv == ["--version"] {
@@ -389,6 +493,25 @@ async fn main {
             png=value(args, "png"),
             marked=value(args, "marked"),
           )
+        Image =>
+          Picture(
+            version=value(args, "version"),
+            out=value(args, "out"),
+            marks=FixedArray::from_array(marks(argv)),
+          )
+        Discussion => Discussion(id=value(args, "id"))
+        Discuss =>
+          Discuss(
+            id=value(args, "id"),
+            kind=value(args, "kind"),
+            text=value(args, "text"),
+            agent=value(args, "agent"),
+            session=value(args, "session"),
+            commit=value(args, "commit"),
+            after=value(args, "after"),
+            proposal=value(args, "proposal"),
+          )
+        Forward => Forward(id=value(args, "id"), text=value(args, "text"))
         Feedback => Feedback
         Handle =>
           Handle(
