@@ -112,3 +112,25 @@ test "a server says a store refusal on its terminal once, until the store answer
   )
   assert_eq(say(said, Receipt(body="{}")), None)
 }
+
+///|
+async test "the store watch says a newer store's refusal at the read after its migration" {
+  with_store(db => {
+    let lines = []
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => {
+        watch_store(db, line => lines.push(line), interval=10)
+      })
+      @async.sleep(30)
+      // A sound store is never said.
+      assert_eq(lines, [])
+      @db.open(db, migrations=[..@core.migrations, "SELECT 1"]).close()
+      for _ in 0..<100 {
+        guard lines.is_empty() else { break }
+        @async.sleep(10)
+      }
+    })
+    assert_eq(lines.length(), 1, msg=lines.join("\n"))
+    assert_true(lines[0].contains("restart `moonlight serve`"), msg=lines[0])
+  })
+}

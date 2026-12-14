@@ -200,19 +200,28 @@ async fn serve_command(
       group.spawn_bg(no_wait=true, () => {
         @async.retry(FixedDelay(2000), () => @service.pump(db))
       })
-      // The store, read every few seconds whether or not a page asks: a
-      // newer moonlight that migrates it under this server is said on the
-      // terminal at once.
-      let said = Ref("")
       group.spawn_bg(no_wait=true, () => {
-        while true {
-          if say(said, @service.handle(Doctor, db~)) is Some(line) {
-            @stdio.stderr.write(@utf8.encode(line + "\n"))
-          }
-          @async.sleep(5000)
-        }
+        watch_store(db, line => @stdio.stderr.write(@utf8.encode(line + "\n")))
       })
       app.serve(listener)
     })
   })
+}
+
+///|
+/// Read the store every `interval` ms whether or not a page asks, and hand
+/// `sink` each change of its refusal: a newer moonlight that migrates it
+/// under this server is said on the terminal at once. Runs until cancelled.
+async fn watch_store(
+  db : String,
+  sink : async (String) -> Unit,
+  interval~ : Int32 = 5000,
+) -> Unit {
+  let said = Ref("")
+  while true {
+    if say(said, @service.handle(Doctor, db~)) is Some(line) {
+      sink(line)
+    }
+    @async.sleep(interval)
+  }
 }
