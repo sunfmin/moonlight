@@ -63,6 +63,7 @@ let gallery : Model = {
   listed: [],
   opened: "project=Sky",
   project: [],
+  asking: "",
   page: Wall("Sky"),
   origin: Projects,
   focus: None,

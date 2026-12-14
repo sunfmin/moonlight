@@ -165,3 +165,18 @@ test "a project's versions are read only when it or one of its versions is opene
   let (closed, _) = step({ ..opened, focus: None, }, Opened("", ""))
   assert_eq(closed.versions.map(v => v.id), [3])
 }
+
+///|
+test "a project read in flight is not asked for again" {
+  let cleanup = browser("#page=project%2FSky")
+  defer cleanup()
+  let start = { ..gallery, opened: "", project: [], }
+  let (asked, _) = step(start, Follow)
+  assert_eq(asked.asking, "project=Sky")
+  let (again, effects) = step(asked, Follow)
+  assert_eq(again.asking, "project=Sky")
+  // Only the scroll runs: no second read.
+  ignore(effects)
+  let (answered, _) = step(again, Opened("project=Sky", "{\"versions\":[]}"))
+  assert_eq((answered.asking, answered.opened), ("", "project=Sky"))
+}

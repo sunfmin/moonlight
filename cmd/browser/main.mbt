@@ -24,6 +24,9 @@ priv struct Model {
   /// and its versions.
   opened : String
   project : Array[@review.Version]
+  /// The project read in flight, as `wanted` asked for it, so a second
+  /// navigation before it answers does not ask again.
+  asking : String
   page : Page
   origin : Page
   focus : Int32?
@@ -360,6 +363,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       )
     }
     Opened(query, body) => {
+      let s = if query == s.asking { { ..s, asking: "", } } else { s }
       // A read the page no longer wants is dropped: the next one follows.
       guard query == wanted(s) else { return (s, @cmd.none) }
       let rows : Array[@review.Version] = if query == "" {
@@ -535,6 +539,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           listed: [],
           opened: "",
           project: [],
+          asking: "",
           page: Today,
           origin: Today,
           focus: None,

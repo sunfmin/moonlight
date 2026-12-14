@@ -126,8 +126,11 @@ fn navigate(
     next,
     if m is Navigate(_) {
       @cmd.batch([scroll, fetch_library(send, query~)])
-    } else if query != next.opened {
-      @cmd.batch([scroll, fetch_project(send, query)])
+    } else if query != next.opened && query != next.asking {
+      return (
+        { ..next, asking: query, },
+        @cmd.batch([scroll, fetch_project(send, query)]),
+      )
     } else {
       scroll
     },
