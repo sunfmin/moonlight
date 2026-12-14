@@ -289,21 +289,28 @@ async function live(page,{url,cli,capture,images}) {
   // A click on the frame acts on nothing: it freezes the frame and drops a
   // numbered point. A drag draws a numbered box on the same frame.
   const acted=await actions()
-  assert.equal(acted,before+1,'only the reload is an action')
+  assert.equal(acted,before,'the wheel over the frame reaches no app')
+  await page.$eval('.scene',s=>{s.scrollTop=0})
+  await page.evaluate(()=>scrollTo(0,0))
   const framed=await page.locator('.screen').boundingBox()
   const on=(x,y)=>({x:framed.x+x*framed.width/390,y:framed.y+y*framed.height/844})
   const submit=on(100,240)
   await page.mouse.click(submit.x,submit.y)
   await page.waitForSelector('.screen.active .pin')
+  // The note's field takes the keys without moving the frame under the
+  // pointer.
+  assert.deepEqual(await page.locator('.screen').boundingBox(),framed)
   const [from,to]=[on(16,96),on(374,312)]
   await page.mouse.move(from.x,from.y)
   await page.mouse.down()
   await page.mouse.move((from.x+to.x)/2,(from.y+to.y)/2,{steps:4})
   await page.mouse.move(to.x,to.y,{steps:4})
   await page.mouse.up()
-  await page.waitForSelector('.screen .box')
+  await page.waitForFunction(()=>document.querySelectorAll('.annotate li').length===2 &&
+    document.querySelector('.screen .box .pin')?.textContent==='2',null,{timeout:3000}).catch(async e=>{
+    throw new Error(e.message+' '+await page.innerHTML('.screen')+' | '+await page.innerText('.annotate'))
+  })
   assert.equal(await actions(),acted,'a click or a drag on the frame sends no action')
-  assert.equal(await page.locator('.annotate li').count(),2)
   assert(await page.locator('.annotate .deliver').isDisabled())
   // Frozen, the console's actions wait, so the app stays on the frame.
   assert(await page.locator('.console .reload').isDisabled())
@@ -360,8 +367,8 @@ async function live(page,{url,cli,capture,images}) {
   // The link opens 反馈 on those two notes alone, the box drawn on its
   // picture; the studio draws it on the version.
   await page.setViewportSize({width:1280,height:844})
-  await page.click('.annotate .sent a')
-  await page.waitForFunction(()=>document.querySelectorAll('.feedback-row').length===2)
+  await page.click('.annotate .sent .view')
+  await page.waitForFunction(()=>document.querySelectorAll('.feedback-row').length===2).catch(async e=>{throw new Error(page.url()+' '+await page.locator('.feedback-row').count()+' '+(await page.innerText('body')).slice(0,600))})
   assert.equal(await page.locator('.feedback-row .marked .box').count(),1)
   assert.equal(await page.locator('.feedback-row .marked .pin').count(),2)
   assert.match(await page.innerText('.inbox .only'),/现场发送的 2 条/)

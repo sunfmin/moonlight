@@ -304,7 +304,6 @@ test "a click on the frame drops a point and a drag draws a box, freezing the fr
   assert_false(frozen(sent.live) || sent.live.busy)
   let done = html(sent)
   assert_true(done.contains("已发送 · 2 条 → 查看"), msg=done)
-  assert_true(done.contains("#page=feedback&amp;notes=3,4"), msg=done)
   assert_true(done.contains("Demo 未绑定，绑定后投递"), msg=done)
 }
 

@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "In the browser, [0009](0009-live-annotation.md) supersedes how the wheel scrolled: the wheel over the frame only pans it, and the console scrolls each scroll container.",
+  "source": "docs/adr/0006-live-control.md:15"
+}

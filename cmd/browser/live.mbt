@@ -448,10 +448,7 @@ fn live_update(
         text: "",
         token: "",
       }
-      (
-        with_live({ ..l, drawing: Some(drawing), sent: [], status: "", }),
-        @cmd.none,
-      )
+      (with_live({ ..l, drawing: Some(drawing), }), @cmd.none)
     }
     Drag(x, y) =>
       match l.drawing {
@@ -674,7 +671,17 @@ fn shaped(
 ///|
 /// Puts the cursor in the field of the note at `index`, the one just made.
 extern "js" fn focus_note(index : Int32) -> Unit =
-  #| index => document.querySelectorAll('.annotate input')[index]?.focus()
+  #| index => document.querySelectorAll('.annotate input')[index]?.focus({preventScroll: true})
+
+///|
+/// Goes to `hash` in this page, as a link would: the page follows it.
+extern "js" fn follow(hash : String) -> Unit =
+  #| hash => { location.hash = hash }
+
+///|
+/// Whether a button or a finger is down as the pointer moves.
+extern "js" fn pressed(e : @dom.MouseEvent) -> Bool =
+  #| e => e.buttons !== 0
 
 ///|
 /// Keeps the pointer on the frame while it draws, and keeps the browser
@@ -721,12 +728,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       hold_pointer(e)
       send(Lived(Press(fraction(e, true), fraction(e, false))))
     })
+    // A click's up can arrive before the page draws its down: the update,
+    // not the drawn page, knows whether a note is being drawn.
     .on_pointermove(e => {
-      guard l.drawing is Some(_) else { return @cmd.none }
+      guard pressed(e) else { return @cmd.none }
       send(Lived(Drag(fraction(e, true), fraction(e, false))))
     })
     .on_pointerup(e => {
-      guard l.drawing is Some(_) else { return @cmd.none }
       send(Lived(Release(fraction(e, true), fraction(e, false))))
     })
     |> ignore
@@ -876,9 +884,18 @@ fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.fragment([])
     } else {
       @h.p(class="sent", [
-        @h.a(
-          href="#page=feedback&notes=" +
-            l.sent.map(i => i.to_string()).join(","),
+        @h.button(
+          type_="button",
+          class="view",
+          on_click=@cmd.custom_cmd(
+            _ => {
+              follow(
+                "#page=feedback&notes=" +
+                l.sent.map(i => i.to_string()).join(","),
+              )
+            },
+            kind=AfterRender,
+          ),
           "已发送 · \{l.sent.length()} 条 → 查看",
         ),
         @h.small(l.destination),

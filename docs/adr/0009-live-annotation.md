@@ -12,7 +12,11 @@ The first press freezes the frame. A click drops a numbered point and a drag dra
 
 «发送» captures the frozen frame as a version and keeps every note on that version, in one submission: `POST /live/:id/annotate {"frame", "notes"}`. A frame the app has left since is refused, since the notes would mark pixels nobody saw. The frame then goes live again, and the console links to the notes in 反馈. The live page keeps no list of past notes. There is no other capture in the browser.
 
-The screen is the title of the scene shown. The project is the app's, as the provider answers it from profile 1.4 (`moonlight:app`, [protocol ADR 0008](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0008-app-project-and-source.md)), matched by name and never chosen by the user; a project of that name is made when none exists. The source repository it answers becomes the project's source: its local root where the provider gives one and it holds that origin, else the Factorium checkout of that origin. From there 0002 finds or registers the checkout and delivers. A project that stays unbound keeps its notes and says why. A provider older than 1.4 names no app: its session cannot be annotated, and the console says which profile the provider must serve.
+The screen is the title of the scene shown. The project is the app's, as the provider answers it from profile 1.4 (`moonlight:app`, [protocol ADR 0008](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0008-app-project-and-source.md)), matched by name and never chosen by the user; a project of that name is made when none exists.
+
+The source repository the provider answers becomes the project's source: its local root where the provider gives one and it holds that origin, else the Factorium checkout of that origin. From there 0002 finds or registers the checkout and delivers. A project that stays unbound keeps its notes and says why.
+
+A provider older than 1.4 names no app: its session cannot be annotated, and the console says which profile the provider must serve.
 
 A session bound to no platform is annotated too. Its capture stays history and cannot be approved (0007), and its notes are delivered like any other.
 
