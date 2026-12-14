@@ -1,0 +1,10 @@
+{
+  "tree": "2c7727846cbbe4f90b799fa5cb21691e70b11b6e+d1fba762150c532c",
+  "lines": 497,
+  "serves": "moonlight#34",
+  "considered": "Keeping images as SQLite blobs and only adding thumbnails (rejected by the owner's decision 1); reusing marked.mbt's Canvas decode and PNG encoder for thumbnails instead of a new image library (done); reusing ingest's Shot decode for the thumbnail (done); keeping the single /library answer and filtering in the browser (rejected: decision 6 is to stop sending every version); deleting the per-submission journal grouping (done).",
+  "reviewer": "codex:01a2752a-4ade-7e41-8f2a-a4b702b86e86:default",
+  "author": "claude-code:ff7c4956-b9f7-5c2b-a9f3-faff0bfe478d:opus",
+  "cut": "In service/library.mbt and service/service.mbt, merge image and thumbnail into one handler that resolves pictured once and selects the file reader by the existing thumbnail flag. In cmd/main/server.mbt, register both image routes from one path-and-flag loop. In cmd/browser/main.mbt, share the project request and timeout fallback between polling and navigation, and replace merged's seen map and two push loops with a single ID-to-version map populated overview first and project second, then sort its values as before. In cmd/browser/main.mbt and cmd/browser/list.mbt, resolve each cover once and reuse the project-cover pairs for journal rendering and visible rows.",
+  "answer": "Made every cut named: service image() takes the thumbnail flag and resolves pictured once; server registers /image and /thumb from one loop; browser project_read is shared by polling and navigation; merged fills one id map overview first then project; covered() resolves each project's cover once for the journal and the visible rows. The rest is the issue's own scope: image files with atomic writes and verification, thumbnail scaling and a filtered PNG encoder, the store_has_images migration, the per-project library, and their tests."
+}
