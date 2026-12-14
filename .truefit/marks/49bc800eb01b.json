@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Lists and strips show `/thumb/<digest>` with `loading=\"lazy\"`; only an opened version reads its original.",
+  "source": "docs/adr/0011-image-files.md:21"
+}
