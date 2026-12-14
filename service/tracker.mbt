@@ -142,29 +142,29 @@ async fn Job::recover_filing(j : Job) -> Int32? {
 ///|
 async fn Job::file(j : Job, message : String) -> Int32 {
   let open : Array[Ticket] = @json.from_json(issue(["list", j.checkout]))
-  let dir = @fs.tmpdir(prefix="moonlight-")
-  defer @fs.remove(dir, recursive=true)
-  let file = dir + "/review"
-  @fs.write_text(file, message, permission=0o600)
-  let args = [
-    "add",
-    j.checkout,
-    @review.review_title + " " + j.marker(),
-    "--body-file",
-    file,
-  ]
-  let answer = issue(args) catch {
-    Refusal("maybe_duplicate") => {
-      for ticket in open {
-        args.push("--distinct-from")
-        args.push(
-          "\{ticket.number}: Separate Moonlight annotation with no accepting review receipt for this project.",
-        )
+  let answer = @scratch.with_dir("review", dir => {
+    let file = dir + "/review"
+    @fs.write_text(file, message, permission=0o600)
+    let args = [
+      "add",
+      j.checkout,
+      @review.review_title + " " + j.marker(),
+      "--body-file",
+      file,
+    ]
+    issue(args) catch {
+      Refusal("maybe_duplicate") => {
+        for ticket in open {
+          args.push("--distinct-from")
+          args.push(
+            "\{ticket.number}: Separate Moonlight annotation with no accepting review receipt for this project.",
+          )
+        }
+        issue(args)
       }
-      issue(args)
+      e => raise e
     }
-    e => raise e
-  }
+  })
   let ticket : Ticket = @json.from_json(answer)
   guard ticket.checkout == j.checkout && ticket.number > 0 else {
     raise Refusal("invalid")

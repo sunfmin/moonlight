@@ -26,6 +26,7 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "gaato/png",
+  "moonlight/scratch",
 } for "wbtest"
 
 pkgtype(kind: "executable")
