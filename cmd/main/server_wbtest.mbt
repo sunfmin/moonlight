@@ -127,3 +127,42 @@ test "a server says a store refusal on its terminal once, until the store answer
   )
   assert_eq(say(said, Receipt(body="{}")), None)
 }
+
+///|
+test "a server's store refusal that cannot open its store names neither the store's path nor SQLite's reason" {
+  let fault : @core.Fault = {
+    code: BadStore,
+    message: "cannot open the store `/secret/moonlight.db`: disk I/O error",
+    fix: "check the file",
+  }
+  let said = served(fault)
+  assert_eq(said.code, BadStore)
+  assert_false(said.message.contains("/secret/moonlight.db"), msg=said.message)
+  assert_false(said.message.contains("disk I/O error"), msg=said.message)
+  assert_true(
+    said.message.contains("cannot open, read or write its store"),
+    msg=said.message,
+  )
+}
+
+///|
+async test "the store watch says a newer store's refusal at the read after its migration" {
+  with_store(db => {
+    let lines = []
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => {
+        watch_store(db, line => lines.push(line), interval=10)
+      })
+      @async.sleep(30)
+      // A sound store is never said.
+      assert_eq(lines, [])
+      @db.open(db, migrations=[..@core.migrations, "SELECT 1"]).close()
+      for _ in 0..<100 {
+        guard lines.is_empty() else { break }
+        @async.sleep(10)
+      }
+    })
+    assert_eq(lines.length(), 1, msg=lines.join("\n"))
+    assert_true(lines[0].contains("restart `moonlight serve`"), msg=lines[0])
+  })
+}
