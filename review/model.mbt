@@ -34,6 +34,64 @@ pub(all) struct Version {
   /// approval of another version leaves it open or requested.
   standing : Standing
   annotations : Array[Annotation]
+  /// The discussions pinned to selections on it, each with its entries in
+  /// the order written (ADR 0010).
+  discussions : Array[Discussion]
+}
+
+///|
+/// The eligibility of a live capture: a frame kept for feedback or for a
+/// copied context is history, never current, never approved, and reopens
+/// no approval (ADR 0010).
+pub let live_capture : String = "live-capture"
+
+///|
+/// One mark of a selection: a point, or a box from it when `width` and
+/// `height` are not 0, in fractions from the top left, with the owner's
+/// words on it, "" for none.
+#derive(Eq, ToJson, @json.FromJson)
+pub(all) struct Mark {
+  x : Double
+  y : Double
+  width : Double
+  height : Double
+  text : String
+}
+
+///|
+/// A discussion: what an agent and the owner said about a selection on a
+/// live capture, as the agent recorded it. It is never delivered.
+#derive(Eq, ToJson, @json.FromJson)
+pub(all) struct Discussion {
+  id : Int32
+  version : Int32
+  marks : Array[Mark]
+  at : String
+  entries : Array[Entry]
+}
+
+///|
+/// One entry of a discussion, as an agent wrote it: `kind` is `summary`,
+/// `proposal`, `decision` (the agent's report of the owner's choice, never
+/// a verdict), `change` (with its `commit`, and the version captured after
+/// it, `after`, or 0), or `feedback`, the discussion forwarded as
+/// `annotation`, whose delivery is `checkout` and `issue`. `session` is the
+/// agent's session reference, "" for none; `proposal` the proposal a
+/// decision chose, or 0.
+#derive(Eq, ToJson, @json.FromJson)
+pub(all) struct Entry {
+  id : Int32
+  kind : String
+  text : String
+  agent : String
+  session : String
+  proposal : Int32
+  commit : String
+  after : Int32
+  annotation : Int32
+  checkout : String
+  issue : Int32
+  at : String
 }
 
 ///|

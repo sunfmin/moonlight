@@ -38,6 +38,14 @@ priv struct Live {
   /// where they go.
   sent : Array[Int32]
   destination : String
+  /// The live capture made of the frozen frame, 0 before one: «复制上下文»
+  /// and «发反馈» share it (ADR 0010).
+  captured : Int32
+  /// The context «复制上下文» copied for the frozen frame, its discussion,
+  /// and whether the clipboard took it; "" before one.
+  context : String
+  discussion : Int32
+  copied : Bool
   /// The target chosen for the next session, or the one this session is
   /// bound to: `ios/iphone`, or "" for none (ADR 0007).
   platform : String
@@ -80,6 +88,10 @@ let no_live : Live = {
   annotation: "",
   sent: [],
   destination: "",
+  captured: 0,
+  context: "",
+  discussion: 0,
+  copied: false,
   platform: "",
   runtime: Json::null(),
   targets: [],
@@ -117,6 +129,11 @@ priv enum LiveMsg {
   /// Files the notes; the answer of the filing.
   Deliver
   Delivered(String)
+  /// Copies the selection's context for the owner's own agent; the answer,
+  /// and whether the clipboard took it.
+  Hand
+  Handed(String)
+  Pasted(Bool)
   Export
   /// The targets and runtimes the providers have.
   Discovered(String)
@@ -483,9 +500,9 @@ fn live_update(
       if i >= 0 && i < notes.length() {
         notes.remove(i) |> ignore
       }
-      (with_live({ ..l, notes, }), @cmd.none)
+      (with_live(thawed({ ..l, notes, })), @cmd.none)
     }
-    Discard => (with_live({ ..l, notes: [], }), @cmd.none)
+    Discard => (with_live(thawed({ ..l, notes: [], })), @cmd.none)
     // Every note goes in one filing, of the frame they were made on.
     Deliver => {
       guard ready(l) else { return (s, @cmd.none) }
@@ -500,7 +517,11 @@ fn live_update(
         }
         note
       })
-      let body : Json = { "frame": l.shown, "notes": Json::array(notes) }
+      let body : Json = {
+        "frame": l.shown,
+        "version": l.captured,
+        "notes": Json::array(notes),
+      }
       (
         with_live({ ..l, busy: true, status: "", }),
         call(l, "annotate", body.stringify(), t => Delivered(t), send),
@@ -541,9 +562,72 @@ fn live_update(
       } else {
         "投递到 Factorium · \{field("checkout")}"
       }
-      let next = { ..l, busy: false, notes: [], sent: ids, destination, }
+      let next = thawed({ ..l, busy: false, notes: [], sent: ids, destination, })
       (with_live(next), @cmd.batch([refresh(next), fetch_library(send)]))
     }
+    // The selection, with the words written on it, is handed over; the
+    // frame stays frozen, for «发反馈» on the same capture.
+    Hand => {
+      guard selected(l) else { return (s, @cmd.none) }
+      let marks = l.notes.map(n => {
+        let mark : Json = {
+          "x": n.x,
+          "y": n.y,
+          "width": n.width,
+          "height": n.height,
+          "text": n.text.trim().to_owned(),
+        }
+        mark
+      })
+      let body : Json = {
+        "frame": l.shown,
+        "version": l.captured,
+        "marks": Json::array(marks),
+      }
+      (
+        with_live({ ..l, busy: true, status: "", copied: false, }),
+        call(l, "context", body.stringify(), t => Handed(t), send),
+      )
+    }
+    Handed(body) => {
+      let number = (key : String) => {
+        match @wire.parsed(body) {
+          Object(o) if o.get(key) is Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        }
+      }
+      guard @wire.parsed(body) is Object(o) &&
+        o.get("markdown") is Some(String(markdown)) else {
+        let why = @wire.answer_of(body).error
+        return (
+          with_live({
+            ..l,
+            busy: false,
+            status: "未复制：" +
+            (if why == "" { "请求被拒绝" } else { why }),
+          }),
+          @cmd.none,
+        )
+      }
+      (
+        with_live({
+          ..l,
+          busy: false,
+          captured: number("version"),
+          discussion: number("discussion"),
+          context: markdown,
+        }),
+        @cmd.batch([
+          @cmd.perform(ok => send(Lived(Pasted(ok))), () => {
+            copy(markdown).wait() catch {
+              _ => false
+            }
+          }),
+          fetch_library(send),
+        ]),
+      )
+    }
+    Pasted(copied) => (with_live({ ..l, copied, }), @cmd.none)
     Scene(_) if frozen(l) => (s, @cmd.none)
     Scene(verb) =>
       (
@@ -613,6 +697,21 @@ fn live_update(
 /// sent.
 fn frozen(l : Live) -> Bool {
   !l.notes.is_empty() || l.drawing is Some(_)
+}
+
+///|
+/// The frame as it goes live again: its capture, context and discussion
+/// were of the frozen frame, once its notes are gone.
+fn thawed(l : Live) -> Live {
+  guard l.notes.is_empty() else { return l }
+  { ..l, captured: 0, context: "", discussion: 0, copied: false, }
+}
+
+///|
+/// Whether the selection can be handed over: there is one, and nothing
+/// else is under way. Its words are optional.
+fn selected(l : Live) -> Bool {
+  !l.notes.is_empty() && !l.busy && l.drawing is None
 }
 
 ///|
@@ -878,11 +977,12 @@ fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       sent,
       @h.p(
         class="hint",
-        "在画面上点一下放一个点，拖一下画一个框：画面会定格，可以标好几处，写完一起发送。",
+        "在画面上点一下放一个点，拖一下画一个框：画面会定格，可以标好几处。复制上下文交给你自己的代理讨论，或写好意见发反馈给 Factorium。",
       ),
     ])
   }
-  @h.form(class="annotate", on_submit=send(Lived(Deliver)), [
+  // Enter copies the context, the default; «发反馈» files the notes.
+  @h.form(class="annotate", on_submit=send(Lived(Hand)), [
     @h.ol(
       l.notes.mapi((i, n) => {
         @h.li([
@@ -907,6 +1007,21 @@ fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
         ])
       }),
     ),
+    if l.context == "" {
+      @h.fragment([])
+    } else if l.copied {
+      @h.p(class="copied", [
+        @h.strong("已复制"),
+        @h.small(
+          "讨论 #\{l.discussion} · 版本 \{l.captured}：粘贴给你的代理，它会把方案、决定和改动记回这里",
+        ),
+      ])
+    } else {
+      @h.div(class="copied", [
+        @h.small("剪贴板不可用，请手动复制："),
+        @h.code(class="context", l.context),
+      ])
+    },
     @h.div(class="line", [
       @h.button(
         type_="button",
@@ -915,7 +1030,19 @@ fn annotate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
         on_click=send(Lived(Discard)),
         "放弃",
       ),
-      @h.button(type_="submit", class="deliver", disabled=!ready(l), "发送"),
+      @h.button(
+        type_="button",
+        class="deliver",
+        disabled=!ready(l),
+        on_click=send(Lived(Deliver)),
+        "发反馈",
+      ),
+      @h.button(
+        type_="submit",
+        class="hand",
+        disabled=!selected(l),
+        "复制上下文",
+      ),
     ]),
   ])
 }

@@ -82,4 +82,18 @@ pub let migrations : Array[String] = [
     #|ALTER TABLE annotations ADD COLUMN width REAL NOT NULL DEFAULT 0 CHECK (width BETWEEN 0 AND 1);
     #|ALTER TABLE annotations ADD COLUMN height REAL NOT NULL DEFAULT 0 CHECK (height BETWEEN 0 AND 1);
   ),
+  // A discussion is pinned to a selection, its marks as JSON, on a live
+  // capture, and agents append its entries; it is never delivered (ADR
+  // 0010). A change carries its commit.
+  (
+    #|CREATE TABLE discussions(id INTEGER PRIMARY KEY, version INTEGER NOT NULL REFERENCES versions,
+    #|  marks TEXT NOT NULL, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|CREATE TABLE entries(id INTEGER PRIMARY KEY, discussion INTEGER NOT NULL REFERENCES discussions,
+    #|  kind TEXT NOT NULL CHECK (kind IN ('summary','proposal','decision','change','feedback')),
+    #|  text TEXT NOT NULL, agent TEXT NOT NULL, session TEXT NOT NULL DEFAULT '',
+    #|  proposal INTEGER NOT NULL DEFAULT 0, "commit" TEXT NOT NULL DEFAULT '',
+    #|  after INTEGER NOT NULL DEFAULT 0, annotation INTEGER NOT NULL DEFAULT 0,
+    #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    #|  CHECK (kind<>'change' OR "commit"<>''));
+  ),
 ]

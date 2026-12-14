@@ -240,21 +240,32 @@ fn save(
       eligibility,
     } = provenance
     // A subject's versions are its target's: the same pixels from another
-    // host, or with less evidence, make a version of their own.
+    // host, or with less evidence, make a version of their own. A live
+    // capture is matched only with live captures, so one between two
+    // ingests of the same pixels never makes the second a new version.
+    let subject : Array[@moondb.Value] = [
+      Text(project),
+      Text(screen),
+      Text(scenario),
+      Text(variant),
+      Text(target),
+    ]
+    let live = eligibility == @review.live_capture
     let latest = tx.query(
-      "SELECT id,revision,digest,eligibility,provenance FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? ORDER BY id DESC LIMIT 1",
-      [Text(project), Text(screen), Text(scenario), Text(variant), Text(target)],
+      "SELECT id,revision,digest,eligibility,provenance FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? AND (eligibility=?)=? ORDER BY id DESC LIMIT 1",
+      [..subject, Text(@review.live_capture), Int(if live { 1 } else { 0 })],
     )
-    let revision = match latest {
-      [row] if row.text(2) == digest &&
-        row.text(3) == eligibility &&
-        runtime_of(row.text(4)) == runtime_of(observation) => {
-        versions.push(version(row.int(0), screen, row.int(1), digest))
-        continue
-      }
-      [row] => row.int(1) + 1
-      _ => 1
+    if latest is [row] &&
+      row.text(2) == digest &&
+      row.text(3) == eligibility &&
+      runtime_of(row.text(4)) == runtime_of(observation) {
+      versions.push(version(row.int(0), screen, row.int(1), digest))
+      continue
     }
+    let revision = tx.query(
+      "SELECT coalesce(max(revision),0)+1 FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=?",
+      subject,
+    )[0].int(0)
     if submission == 0 {
       submission = tx.query(
         "INSERT INTO submissions(project) VALUES(?) RETURNING id",

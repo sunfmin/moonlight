@@ -62,29 +62,36 @@ pub impl ToJson for Request with fn to_json(self) {
         "digest": digest,
         "latest": latest,
       }
-    Annotate(
-      project~,
-      origin~,
-      root~,
-      screen~,
-      png~,
-      state~,
-      digest~,
-      latest~,
-      notes~,
-    ) =>
+    Annotate(frame~, notes~) =>
+      { "command": "annotate", "frame": ToJson::to_json(frame), "notes": notes }
+    Context(frame~, marks~, session~) =>
       {
-        "command": "annotate",
-        "project": project,
-        "origin": origin,
-        "root": root,
-        "screen": screen,
-        "png": ToJson::to_json(png),
-        "state": state,
-        "digest": digest,
-        "latest": latest,
-        "notes": notes,
+        "command": "context",
+        "frame": ToJson::to_json(frame),
+        "marks": marks,
+        "session": session,
       }
+    Picture(version~, out~, marks~) =>
+      {
+        "command": "picture",
+        "version": version,
+        "out": out,
+        "marks": ToJson::to_json(marks),
+      }
+    Discussion(id~) => { "command": "discussion", "id": id }
+    Discuss(id~, kind~, text~, agent~, session~, commit~, after~, proposal~) =>
+      {
+        "command": "discuss",
+        "id": id,
+        "kind": kind,
+        "text": text,
+        "agent": agent,
+        "session": session,
+        "commit": commit,
+        "after": after,
+        "proposal": proposal,
+      }
+    Forward(id~, text~) => { "command": "forward", "id": id, "text": text }
   }
 }
 
@@ -172,18 +179,37 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         digest=text(object, "digest", path),
         latest=text(object, "latest", path),
       )
-    "annotate" if object.get("png") is Some(png) =>
+    "annotate" if object.get("frame") is Some(frame) =>
       Annotate(
-        project=text(object, "project", path),
-        origin=text(object, "origin", path),
-        root=text(object, "root", path),
-        screen=text(object, "screen", path),
-        png=@json.from_json(png, path~),
-        state=text(object, "state", path),
-        digest=text(object, "digest", path),
-        latest=text(object, "latest", path),
+        frame=@json.from_json(frame, path~),
         notes=text(object, "notes", path),
       )
+    "context" if object.get("frame") is Some(frame) =>
+      Context(
+        frame=@json.from_json(frame, path~),
+        marks=text(object, "marks", path),
+        session=text(object, "session", path),
+      )
+    "picture" if object.get("marks") is Some(marks) =>
+      Picture(
+        version=text(object, "version", path),
+        out=text(object, "out", path),
+        marks=@json.from_json(marks, path~),
+      )
+    "discussion" => Discussion(id=text(object, "id", path))
+    "discuss" =>
+      Discuss(
+        id=text(object, "id", path),
+        kind=text(object, "kind", path),
+        text=text(object, "text", path),
+        agent=text(object, "agent", path),
+        session=text(object, "session", path),
+        commit=text(object, "commit", path),
+        after=text(object, "after", path),
+        proposal=text(object, "proposal", path),
+      )
+    "forward" =>
+      Forward(id=text(object, "id", path), text=text(object, "text", path))
     _ => raise path.error("no command `\{command}`")
   }
 }

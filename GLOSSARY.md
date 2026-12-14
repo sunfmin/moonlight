@@ -18,7 +18,10 @@
 - A visual subject's **current version** is its latest eligible one. Where none is eligible, its latest is shown, as history.
 - A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The service answers it beside each version and flow; the browser shows it and derives none.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
-- A frame is **frozen** from the first note made on it until its notes are sent, which captures it, or discarded. It only takes notes: the app is acted on from the console beside it.
+- A frame is **frozen** from the first note made on it until its notes are sent or discarded. It only takes notes: the app is acted on from the console beside it.
+- A **live capture** is the version a frozen frame becomes when its notes are sent or its context is copied, once for both. It is history: never current, never approved, and it reopens no approval.
+- A **context** is the Markdown «复制上下文» puts on the clipboard for the owner's own agent: where the selection is, what it hits, and how to draw it and write back.
+- A **discussion** is pinned to a selection on a live capture. The agent appends its **entries**: a summary, a proposal, a decision it records of the owner's words, or a change with its commit. It is never delivered unless forwarded as a note.
 - A live session's **app** is the project and source repository its provider answers it shows. Notes sent from the session are filed under that project.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.

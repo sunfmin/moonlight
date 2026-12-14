@@ -42,6 +42,8 @@ priv struct Model {
   /// The notes 反馈 shows alone, as a live filing links to them; none for
   /// every note.
   only : Array[Int32]
+  /// The discussion the studio's panel shows, 0 for none (ADR 0010).
+  discussion : Int32
 }
 
 ///|
@@ -53,6 +55,10 @@ priv enum Msg {
   Saved(Int32, Draft?)
   Filter(String)
   Locate(Int32, Int32)
+  /// Opens a version with one of its discussions shown.
+  Discussed(Int32, Int32)
+  /// Opens a version after a change beside the one before it.
+  Contrast(Int32, Int32)
   Details(Int32)
   Dismiss(Int32)
   Tick
@@ -293,6 +299,16 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     }
     Open(id) => return go({ ..s, focus: Some(id), selected: 0, })
     Locate(id, selected) => return go({ ..s, focus: Some(id), selected, })
+    Discussed(id, discussion) =>
+      return go({ ..s, focus: Some(id), selected: 0, discussion, })
+    Contrast(before, after) =>
+      return go({
+        ..s,
+        focus: Some(after),
+        selected: 0,
+        compare: true,
+        against: before,
+      })
     Filter(filter) => return go({ ..s, filter, })
     Back =>
       if s.focus is Some(_) {
@@ -394,6 +410,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           signing: false,
           live: no_live,
           only: [],
+          discussion: 0,
         },
         send(Tick),
       )

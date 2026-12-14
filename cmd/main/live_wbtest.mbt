@@ -595,3 +595,129 @@ async test "notes on one frozen frame make one version of the scene under the ap
     )
   })
 }
+
+///|
+/// A Git repository at a new directory under `dir`, its `origin` the app's,
+/// with one commit: the commit's SHA.
+async fn app_repository(root : String) -> String {
+  let git = (args : Array[String]) => {
+    @process.run(
+      "git",
+      [
+        "-C", root, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+        ..args,
+      ],
+      stdout=Collect,
+    )
+    .stdout_text()
+    .trim()
+    .to_owned()
+  }
+  @fs.mkdir(root)
+  ignore(git(["init", "-q"]))
+  ignore(git(["remote", "add", "origin", "https://example.invalid/demo.git"]))
+  ignore(git(["commit", "--allow-empty", "-qm", "Fixture"]))
+  git(["rev-parse", "HEAD"])
+}
+
+///|
+async test "a box selection copies a context an agent finds its way from, and its image command draws the box" {
+  with_live((url, db, stub) => {
+    let dir = @fs.realpath(@fs.tmpdir(prefix="moonlight-context-"))
+    defer @fs.remove(dir, recursive=true)
+    let root = dir + "/demo"
+    let commit = app_repository(root)
+    // The project's notes stay local: nothing is registered with Factorium.
+    ignore(@service.handle(Bind(project="Demo", checkout=None), db~))
+    stub.app = {
+      "project": "Demo",
+      "origin": "https://example.invalid/demo.git",
+      "root": root,
+    }
+    let (_, opened) = live_call(url, "", "/live", body={
+      "target": { "platform": "macos", "deviceFamily": "mac" },
+    })
+    guard opened is Object(o) &&
+      o.get("id") is Some(String(a)) &&
+      o.get("token") is Some(String(token)) else {
+      fail(opened.stringify())
+    }
+    let box : Json = {
+      "x": 0.1,
+      "y": 0.2,
+      "width": 0.3,
+      "height": 0.1,
+      "text": "Lift the title",
+    }
+    let (code, answer) = live_call(url, token, "/live/\{a}/context", body={
+      "frame": 1,
+      "marks": [box],
+    })
+    assert_eq(code, 200, msg=answer.stringify())
+    guard answer is Object(r) &&
+      r.get("markdown") is Some(String(markdown)) &&
+      r.get("discussion") is Some(Number(d, ..)) &&
+      r.get("version") is Some(Number(v, ..)) else {
+      fail(answer.stringify())
+    }
+    let (d, v) = (d.to_int(), v.to_int())
+    let command = "moonlight image \{v} --box 0.1,0.2,0.3,0.1 --out /tmp/moonlight-discussion-\{d}.png --db '\{db}'"
+    for
+      said in [
+        "Project: Demo",
+        "origin `https://example.invalid/demo.git`",
+        "local root `\{root}`",
+        "commit `\{commit}`",
+        "Scene: Demo start (scenario `demo`), variant `en light 1×1`",
+        "Target: macOS · Mac (`macos/mac`); runtime: macOS",
+        "Box from (0.1, 0.2) points, 0.3×0.1 points; x 0.1, y 0.2, width 0.3, height 0.1 of the frame",
+        "The owner wrote: \"Lift the title\"",
+        "Hits `go`: \"Go\", traits button",
+        "`\{command}`",
+        "discussion \{d}",
+        "`moonlight discuss \{d} proposal ",
+        "`moonlight discuss \{d} change \"<what was done>\" --commit <sha>",
+        "`moonlight discussion \{d} --db",
+      ] {
+      assert_true(markdown.contains(said), msg="\{said}\n---\n\{markdown}")
+    }
+    assert_true(!markdown.contains("`list`"), msg=markdown)
+    // The command, run as copied, writes the frame with the box drawn.
+    let exe = binary()
+    let ran = @process.run(
+      "sh",
+      ["-c", exe + command[9:].to_owned()],
+      stdout=Collect,
+      stderr=Collect,
+      accepted_exit_code=_ => true,
+    )
+    assert_eq(ran.exit_code, 0, msg=ran.stderr_text() + ran.stdout_text())
+    let out = "/tmp/moonlight-discussion-\{d}.png"
+    defer (@fs.remove(out) catch { _ => () })
+    let drawn = @png.decode(@fs.read_binary(out), max_output=1024)
+    let rgba = FixedArray::make(4, b'\x00')
+    drawn.converter.rgba8(drawn.row(0), 1, rgba.mut_view())
+    assert_eq((rgba[0], rgba[1], rgba[2]), (b'\xcc', b'\x48', b'\x1d'))
+    // «发反馈» on the same frozen frame keeps its notes on that one
+    // capture: one version, not two.
+    let (sent, receipt) = live_call(url, token, "/live/\{a}/annotate", body={
+      "frame": 1,
+      "version": v,
+      "notes": [
+        {
+          "x": 0.1,
+          "y": 0.2,
+          "width": 0.3,
+          "height": 0.1,
+          "text": "Lift the title",
+          "token": "c1",
+        },
+      ],
+    })
+    assert_eq(sent, 200, msg=receipt.stringify())
+    assert_eq(
+      kept_notes(db),
+      (["1 Demo Demo start"], ["1 0.1,0.2 0.3×0.1 Lift the title"]),
+    )
+  })
+}

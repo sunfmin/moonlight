@@ -87,30 +87,14 @@ async fn answer(
         digest~,
         latest=body(latest),
       )
-    Annotate(
-      project~,
-      origin~,
-      root~,
-      screen~,
-      png~,
-      state~,
-      digest~,
-      latest~,
-      notes~,
-    ) =>
-      annotate(
-        store,
-        db,
-        project,
-        origin,
-        root,
-        screen,
-        png,
-        body(state),
-        digest~,
-        latest=body(latest),
-        body(notes),
-      )
+    Annotate(frame~, notes~) => annotate(store, db, frame, body(notes))
+    Context(frame~, marks~, session~) =>
+      context(store, db, frame, body(marks), body(session))
+    Picture(version~, out~, marks~) => picture(store, version, out, marks)
+    Discussion(id~) => discussion(store, id)
+    Discuss(id~, kind~, text~, agent~, session~, commit~, after~, proposal~) =>
+      discuss(store, id, kind, text, agent, session, commit, after, proposal)
+    Forward(id~, text~) => forward(store, db, id, text)
   }
 }
 

@@ -80,9 +80,10 @@ priv struct Current {
 
 ///|
 /// The order that makes a visual subject's current version first: its
-/// latest eligible one, else its latest, which is history only (ADR 0007).
-/// `latest` and the library both rank by it.
-let ranking : String = "eligibility<>'',id DESC"
+/// latest eligible one, else its latest, which is history only (ADR 0007),
+/// a live capture last, as it is never current (ADR 0010). `latest` and
+/// the library both rank by it.
+let ranking : String = "eligibility='\{@review.live_capture}',eligibility<>'',id DESC"
 
 ///|
 /// What a visual subject on `target` is now, from the first of its
