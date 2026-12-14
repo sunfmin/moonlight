@@ -241,13 +241,14 @@ html:has(.details[open]) {overflow:hidden}
 .pick {display:block;width:100%;text-align:left;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--muted)}
 .pick.active {color:var(--fg)}
 @media(max-width:940px){.stage {grid-template-columns:150px minmax(0,1fr) 228px;gap:20px}}
-/* Narrow, the live stage folds as the studio's desk does: the scene first, the rail a strip under it. */
+/* Narrow, the live stage folds as the studio's desk does: the scene first, the rail under it, its rows wrapping so none is hidden past the edge. */
 @media(max-width:720px){
- .stage {display:flex;flex-direction:column;gap:14px}
+ .stage {display:flex;flex-direction:column;align-items:stretch;gap:14px}
  .scene {order:-1;max-height:54dvh;padding:16px}
  .console {position:static}
- .live .rail {position:static;max-height:none;padding:6px 0}
- .rail .scenario {display:flex;flex:none;align-items:center;gap:4px}
+ .screen,.screen img {max-width:100%}
+ .live .rail {position:static;max-height:none;padding:6px 0;flex-wrap:wrap}
+ .rail .scenario {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
  .rail .scenario small {padding:0 4px 0 10px}
  .pick {width:auto;white-space:nowrap}
 }
