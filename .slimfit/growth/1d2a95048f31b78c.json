@@ -1,0 +1,10 @@
+{
+  "tree": "8143d96fae0bbdcbad1462aaca67b69c3fa8d21b+d1fba762150c532c",
+  "lines": 96,
+  "serves": "moonlight#26",
+  "considered": "the studio's top-bar steps (moved and shared, not copied), the live wheel queue (its pattern reused for the queued switch), the dropdown (deleted), the render's row list (factored into shown() for the arrows)",
+  "reviewer": "codex:01a2721f-cc72-72d3-adf5-36fbea6fd1c7:default",
+  "author": "claude-code:ac5ee13f-3d32-5d28-b99c-15cc87183ed8:opus",
+  "cut": "In cmd/browser/live.mbt, collect each contiguous scenario’s title and buttons in a fresh array and wrap the groups once, removing the row copy, clear, and final flush. In cmd/browser/studio.mbt and cmd/browser/live.mbt, have the shared step buttons emit Step(-1) and Step(1), reusing cmd/browser/main.mbt’s existing row and variant dispatch and removing both index callbacks. In cmd/browser/live_wbtest.mbt, reuse one variant JSON builder for both the list and state fixtures.",
+  "answer": "Made all three: scenes() builds the groups in one pass with no flush, the steps buttons send Step(-1)/Step(1) through main's one dispatch, and live_wbtest has one variant() builder for list and state"
+}
