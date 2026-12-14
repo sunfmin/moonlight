@@ -67,6 +67,13 @@ async test "ingest keeps each original and a 480 px thumbnail as files beside th
       fail("the thumbnail is no PNG")
     }
     assert_eq((small.width, small.height), (480, 240))
+    // Each thumbnail pixel is the mean of the source pixels under it, to
+    // the right edge: opaque, its green the row's.
+    let last = (100 * 480 + 479) * 4
+    assert_eq(
+      (small.pixels[last + 1], small.pixels[last + 3]),
+      (b'\xfa', b'\xff'),
+    )
     // The store keeps no image: no table of them is left.
     let store = @db.open(db, migrations=@core.migrations)
     let tables = store.read(tx => {
@@ -85,8 +92,12 @@ async test "ingest keeps each original and a 480 px thumbnail as files beside th
       fail("no thumbnail")
     }
     assert_eq(png, @fs.read_binary(thumbnail))
-    // The same bytes again reuse the file; a dry run writes none.
+    // The same bytes again reuse the file as it is, never written over; a
+    // dry run writes none.
+    @fs.rename(original, dir + "/kept.png")
+    @fs.symlink(target=dir + "/kept.png", original)
     ingested(db, dir, "Sky", "Lake", bytes) |> ignore
+    assert_true(@fs.kind(original, follow_symlink=false) is SymLink)
     @fs.remove(dir + "/images", recursive=true)
     @fs.write_binary(dir + "/dry.png", wide(600, 10))
     handle(
@@ -239,5 +250,47 @@ async test "the studio's library reads the projects with one cover each, and a p
       fail("no feedback")
     }
     assert_eq(ids(every), [list, map, lake])
+  })
+}
+
+///|
+async test "an older version with a note stays in the overview, and its note's words are read without its picture" {
+  with_dir((dir, db) => {
+    guard shot(db, dir, png(b'\x00')) is Object(home) &&
+      home.get("id") is Some(Number(id, ..)) &&
+      home.get("digest") is Some(String(digest)) else {
+      fail("no version")
+    }
+    guard handle(
+        Annotate(
+          frame=frozen_home(png(b'\x00'), version=id.to_int()),
+          notes=([{ "x": 0.5, "y": 0.5, "text": "Lift", "token": "n1" }] : Json).stringify(),
+        ),
+        db~,
+      )
+      is Receipt(body~) else {
+      fail("not annotated")
+    }
+    let noted = field(@json.parse(body), "version")
+    // A later submission's version is the project's cover; the noted one,
+    // neither cover nor favourite nor discussed, is listed for its note.
+    let (lake, _) = ingested(db, dir, "Sky", "Lake", png(b'\x01'))
+    guard handle(Library(project="", version=0), db~) is Receipt(body~) &&
+      @json.parse(body) is Object(o) &&
+      o.get("versions") is Some(Array(rows)) else {
+      fail("no library")
+    }
+    let ids = rows.map(r => {
+      guard r is Object(v) && v.get("id") is Some(Number(id, ..)) else {
+        fail("no id")
+      }
+      id.to_int()
+    })
+    assert_eq(ids, [lake, noted])
+    // The words alone read no picture: a missing original refuses nothing.
+    @fs.remove("\{dir}/images/\{digest[:2]}/\{digest}.png")
+    let answer = handle(Annotation(id="1", png="", marked=""), db~)
+    guard answer is Receipt(body~) else { fail(text(answer)) }
+    assert_true(body.contains("\"text\":\"Lift\""), msg=body)
   })
 }

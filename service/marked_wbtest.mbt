@@ -47,3 +47,26 @@ test "a note's place says in words where it is" {
     content="the box from 10% across and 20% down the image, 50% of its width wide and 25% of its height high",
   )
 }
+
+///|
+test "each row of a written PNG is filtered the way that leaves the least to compress" {
+  // Eight opaque pixels a row, their red rising, every row the same.
+  let pixels = FixedArray::make(8 * 4 * 4, b'\xff')
+  for y in 0..<4 {
+    for x in 0..<8 {
+      pixels[(y * 8 + x) * 4] = (x * 16).to_byte()
+    }
+  }
+  let png = ({ width: 8, height: 4, pixels, } : Canvas).png()
+  // The one IDAT follows the signature and IHDR, 33 bytes in.
+  let length = (png[33].to_int() << 24) |
+    (png[34].to_int() << 16) |
+    (png[35].to_int() << 8) |
+    png[36].to_int()
+  let raw = @zlib.decompress(png[41:41 + length])
+  // Each row is its filter's byte, then 8 RGB pixels: the first row by
+  // its left neighbour (sub), the rest by the row above (up).
+  assert_eq([raw[0], raw[25], raw[50], raw[75]], [
+    b'\x01', b'\x02', b'\x02', b'\x02',
+  ])
+}
