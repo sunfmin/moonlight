@@ -60,12 +60,23 @@
 #                             `moonc -v` and its MOON_HOME, a line each. What
 #                             a CI runner runs before the tests (tide-cli's
 #                             ADR 0018), keeping the pair for its later steps
+#   release.sh desc           the formula's desc, moon.mod's `description`
+#                             (its one home), checked as build checks it
+#                             first: refused, naming the rule, when empty,
+#                             over 80 characters (Homebrew's limit), starting
+#                             with the tool's name, saying `binary` or `parses
+#                             a command`, or ending with a period. Builds
+#                             nothing
 #   release.sh dry [<outdir>] what the gate runs: build at the development form
 #                             X.Y.Z+<commits>.g<commit>[.dirty] (X.Y.Z+0.dirty
 #                             before the first commit) into <outdir>
 #                             (a temporary directory, removed after, when none
 #                             is given),
 #                             check the formula, publish nothing
+#
+# The formula carries `# audience: agent`, its first line in the class, when
+# the repository holds the agent skill skills/<name>/SKILL.md, and not
+# otherwise: the owner's global CLAUDE.md lists exactly those formulas.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -85,7 +96,7 @@ ARCHS=arm64
 STAMP=cmd/main/version.mbt
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z[-pre]> <outdir> | binary <vX.Y.Z[-pre]> <outdir> | cut <vX.Y.Z> | publish <vX.Y.Z> <dir> | moon | dry [<outdir>]" >&2
+    echo "usage: release.sh build <vX.Y.Z[-pre]> <outdir> | binary <vX.Y.Z[-pre]> <outdir> | cut <vX.Y.Z> | publish <vX.Y.Z> <dir> | moon | desc | dry [<outdir>]" >&2
     exit 2
 }
 
@@ -95,6 +106,29 @@ check_tag() {
     pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
     [ -z "${2:-}" ] || pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
     printf '%s\n' "$1" | grep -Eq "$pattern" || usage
+}
+
+# check_desc: answers (in $desc) moon.mod's description, or refuses it,
+# naming the rule it breaks.
+check_desc() {
+    desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' moon.mod)
+    refuse=
+    lower=$(printf '%s' "$desc" | tr '[:upper:]' '[:lower:]')
+    if [ -z "$desc" ]; then
+        refuse="it is empty: moon.mod needs a description"
+    elif [ ${#desc} -gt 80 ]; then
+        refuse="it is ${#desc} characters, over Homebrew's 80"
+    else
+        case $lower in
+        "$NAME"*) refuse="it starts with the tool's name" ;;
+        *binary* | *"parses a command"*) refuse="it says how the tool is built (binary, parses a command), not what it does" ;;
+        *.) refuse="it ends with a period" ;;
+        esac
+    fi
+    [ -z "$refuse" ] || {
+        echo "release: refusing desc '$desc': $refuse" >&2
+        exit 1
+    }
 }
 
 # toolchain: the one every build here runs on, which scripts/moon-path names:
@@ -149,10 +183,11 @@ build() {
         echo "release: $bin holds '$archs', not '$ARCHS'" >&2
         exit 1
     }
-    desc=$(sed -n 's/^description = "\(.*\)"$/\1/p' moon.mod)
-    [ -n "$desc" ] || desc=$NAME
+    audience=
+    [ ! -f "skills/$NAME/SKILL.md" ] || audience='
+  # audience: agent'
     cat >"$2/$NAME.rb" <<FORMULA
-class $CLASS < Formula
+class $CLASS < Formula$audience
   desc "$desc"
   homepage "$REPO"
   url "@URL@"
@@ -323,6 +358,8 @@ never_started() {
 # Every command but publish builds, or (moon) names the toolchain: it is
 # resolved first, so each program the script runs after, `date` among them,
 # is found on the PATH it leaves.
+# A formula's desc is checked before anything is built.
+case "${1:-}" in build | dry | cut | desc) check_desc ;; esac
 case "${1:-}" in build | binary | dry | moon | cut) toolchain ;; esac
 
 case "${1:-}" in
@@ -352,6 +389,11 @@ moon)
     moon version
     moonc -v
     echo "$MOON_HOME"
+    exit 0
+    ;;
+desc)
+    [ $# -eq 1 ] || usage
+    echo "$desc"
     exit 0
     ;;
 dry)
