@@ -18,7 +18,7 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|     },
   #|     fetch: async url => {
   #|       window.requested = url
-  #|       return {ok: true, text: async () => '{"versions":[]}'}
+  #|       return {ok: true, text: async () => '{"projects":[],"versions":[]}'}
   #|     }
   #|   }
   #|   const saved = Object.getOwnPropertyDescriptors(globalThis)
@@ -47,7 +47,7 @@ test "initial load follows a shared wall without rewriting its history entry" {
   defer cleanup()
   let (wall, _) = step(
     { ..gallery, loading: true, page: Today, },
-    Loaded("{\"versions\":[]}"),
+    Loaded("{\"projects\":[],\"versions\":[]}"),
   )
   assert_true(wall.page == Wall("Sky"))
   assert_eq(fragment(), link)
@@ -135,4 +135,33 @@ test "the studio's previous and next sit atop its notes, wrap, and answer the ar
   assert_eq(wrapped.focus, Some(current.id))
   let (back, _) = step(wrapped, Step(-1))
   assert_eq(back.focus, Some(ridge.id))
+}
+
+///|
+test "a project's versions are read only when it or one of its versions is opened" {
+  let cleanup = browser("")
+  defer cleanup()
+  assert_eq(wanted({ ..gallery, page: Today, }), "")
+  assert_eq(wanted(gallery), "project=Sky")
+  assert_eq(wanted({ ..gallery, page: Today, focus: Some(2), }), "project=Sky")
+  // A version linked before it is read names itself.
+  assert_eq(wanted({ ..gallery, page: Today, focus: Some(9), }), "version=9")
+  // The overview's versions and the project's are held as one list.
+  let ridge = { ..current, id: 3, project: "Ridge", submission: 3, }
+  let overview = { ..gallery, page: Today, listed: [ridge], versions: [ridge], }
+  let (opened, _) = step(
+    { ..overview, focus: Some(9), },
+    Opened(
+      "version=9",
+      ToJson::to_json({ "versions": [{ ..current, id: 9, }] }).stringify(),
+    ),
+  )
+  assert_eq(opened.versions.map(v => v.id), [3, 9])
+  assert_eq(opened.opened, "project=Sky")
+  // A read the page no longer wants changes nothing.
+  let (stale, _) = step(opened, Opened("project=Atlas", "{\"versions\":[]}"))
+  assert_eq(stale.versions.map(v => v.id), [3, 9])
+  // Closing the project drops its versions.
+  let (closed, _) = step({ ..opened, focus: None, }, Opened("", ""))
+  assert_eq(closed.versions.map(v => v.id), [3])
 }

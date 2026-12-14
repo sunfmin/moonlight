@@ -563,7 +563,10 @@ fn live_update(
         "投递到 Factorium · \{field("checkout")}"
       }
       let next = thawed({ ..l, busy: false, notes: [], sent: ids, destination, })
-      (with_live(next), @cmd.batch([refresh(next), fetch_library(send)]))
+      (
+        with_live(next),
+        @cmd.batch([refresh(next), fetch_library(send, query=wanted(s))]),
+      )
     }
     // The selection, with the words written on it, is handed over; the
     // frame stays frozen, for «发反馈» on the same capture.
@@ -623,7 +626,7 @@ fn live_update(
               _ => false
             }
           }),
-          fetch_library(send),
+          fetch_library(send, query=wanted(s)),
         ]),
       )
     }

@@ -48,6 +48,21 @@ let gallery : Model = {
       current: false,
     },
   ],
+  projects: [
+    {
+      project: "Sky",
+      checkout: "",
+      reason: "",
+      cover: 2,
+      submission: 2,
+      submitted: "2026-01-01T00:00:00Z",
+      versions: 2,
+      batch: 1,
+    },
+  ],
+  listed: [],
+  opened: "project=Sky",
+  project: [],
   page: Wall("Sky"),
   origin: Projects,
   focus: None,
@@ -186,7 +201,7 @@ test "a version shows its target and actual host, and one of another host or non
     versions: [compatible, ..gallery.versions, mac],
   })
   assert_true(
-    wall.contains("/image/new") && !wall.contains("/image/compat"),
+    wall.contains("/thumb/new") && !wall.contains("/thumb/compat"),
     msg=wall,
   )
   // Side by side with the iPhone's version, each says where it was drawn.
@@ -733,4 +748,20 @@ test "an opened discussion with no entries yet says the agent has written nothin
   let page = html(empty)
   assert_true(page.contains("代理还没有记录"), msg=page)
   assert_false(page.contains("class=\"timeline\""), msg=page)
+}
+
+///|
+test "lists show each version's thumbnail, read lazily, and only the version opened its original" {
+  let projects = html({ ..gallery, page: Projects, })
+  // One cover for the project, its latest submission's first version.
+  assert_true(
+    projects.contains("<img src=\"/thumb/new\" alt=\"Lake\" loading=\"lazy\">") &&
+    !projects.contains("/thumb/old") &&
+    !projects.contains("/image/") &&
+    projects.contains("2 个版本"),
+    msg=projects,
+  )
+  let studio = html({ ..gallery, focus: Some(current.id), })
+  assert_true(studio.contains("<img src=\"/image/new\""), msg=studio)
+  assert_false(studio.contains("/image/old"), msg=studio)
 }
