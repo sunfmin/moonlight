@@ -399,16 +399,13 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
         @sub.on_url_changed(send.map(_ => Follow)),
         @sub.on_key_down(
           @cmd.Emit(k => {
-            let d = match k.key() {
-              "ArrowLeft" => -1
-              "ArrowRight" => 1
-              _ => 0
-            }
-            guard d != 0 &&
-              !(k.alt_key() || k.ctrl_key() || k.meta_key() || k.shift_key()) &&
-              !editing() else {
-              return @cmd.none
-            }
+            let d = arrow_step(k.key(), [
+              k.alt_key(),
+              k.ctrl_key(),
+              k.meta_key(),
+              k.shift_key(),
+            ])
+            guard d != 0 && !editing() else { return @cmd.none }
             send(Step(d))
           }),
         ),
@@ -422,6 +419,18 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
 ///|
 fn main {
   @rabbita.new(start).mount("app")
+}
+
+///|
+/// The step a key takes through a list: an arrow alone, never one with a
+/// modifier `held` (Alt, Ctrl, Meta or Shift); 0 for any other.
+fn arrow_step(key : String, held : Array[Bool]) -> Int32 {
+  guard !held.contains(true) else { return 0 }
+  match key {
+    "ArrowLeft" => -1
+    "ArrowRight" => 1
+    _ => 0
+  }
 }
 
 ///|

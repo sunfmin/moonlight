@@ -1,0 +1,34 @@
+{
+  "tree": "7ae2c90016d2dad6790301de77903b5dc9a34c6a+3d6e497f8a4e2035",
+  "picker": "codex:01a27225-0fd0-7d02-9175-d6e39c4486f4:default",
+  "author": "claude-code:74d12ab2-8a9b-5902-b890-87703bee6cfd:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:359:51: replace && with || in live_update [m-c71b91aee896c5ea]",
+        "why": "A provider update that changes only the variant can leave the highlight stale, while the tests preselect that variant or change both fields.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:479:36: replace && with || in live_update [m-fe00bff7bb5e51db]",
+        "why": "A successful switch can briefly restore the old highlight, and the test checks the highlight only after the next state poll.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:755:17: replace && with || in scene_at [m-dc640393e3cc8077]",
+        "why": "A poll reporting a changed scene during an immediate switch could overwrite the chosen index, while the busy-poll test sends an unchanged scene.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/main.mbt:193:41: replace && with || in update [m-a461d6175ad91963]",
+        "why": "An arrow press after a session starts but before its variants arrive can step through an empty list, and the tests start with populated lists.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 155
+}
