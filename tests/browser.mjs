@@ -132,6 +132,7 @@ await main(import.meta,async t=>{
   await review.close()
   console.log('Packaged library, history, comparison, scroll, draft, retry, resize, feedback, acknowledgement and restart passed')
   await unanswered(t)
+  await entered(t)
   await t.stop()
   await unconnected(t)
 })
@@ -160,6 +161,29 @@ async function unconnected(t) {
   } finally {fixture.end()}
   await page.close()
   console.log('No provider said on the live page, with no sign-in, passed')
+}
+
+// 现场 polls however it is entered: its sign-in is enabled after a reload on
+// it, and after the browser's back into it, with no press of 现场.
+async function entered(t) {
+  const page=await t.open(1280)
+  const ready=()=>page.waitForSelector('.live .start:not([disabled])')
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await ready()
+  await page.reload()
+  await ready()
+  // A reload on another page forgets what the polls had answered, so only a
+  // new poll can enable the sign-in.
+  await page.locator('.brand').click()
+  await page.waitForFunction(()=>!location.hash)
+  await page.reload()
+  await page.waitForSelector('.entry')
+  await page.evaluate(()=>{window.kept=true})
+  await page.goBack()
+  await ready()
+  assert.equal(await page.evaluate(()=>window.kept),true,'back stayed in the document')
+  await page.close()
+  console.log('The live page polling after a reload and by history passed')
 }
 
 // A sign-in route that does not answer is named with its status, never

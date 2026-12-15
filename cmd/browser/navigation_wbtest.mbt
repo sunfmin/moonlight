@@ -99,6 +99,41 @@ async test "opening feedback refreshes the library and omits the default filter"
 }
 
 ///|
+/// Whether taking `message` starts the live page's polls.
+fn polls(model : Model, message : Msg) -> (Model, Bool) {
+  let mut polled = false
+  let send = @cmd.Emit(m => {
+    if m is Lived(Poll) {
+      polled = true
+    }
+    @cmd.none
+  })
+  let (next, _) = update(model, message, send)
+  (next, polled)
+}
+
+///|
+test "entering the live page starts its polls, pressed, loaded or by history" {
+  let cleanup = browser("#page=live")
+  defer cleanup()
+  let empty = "{\"projects\":[],\"versions\":[]}"
+  let (loaded, polled) = polls(
+    { ..gallery, loading: true, page: Today, },
+    Loaded(empty),
+  )
+  assert_true(loaded.page == Live && polled)
+  // Already there, its polls run: the library's next read starts none.
+  assert_false(polls(loaded, Loaded(empty)).1)
+  // By history from a project, whose versions are dropped as it closes.
+  let (back, polled) = polls({ ..gallery, opened: "project=Sky", }, Follow)
+  assert_true(back.page == Live && polled)
+  let (left, polled) = polls(back, Navigate(Today))
+  assert_false(polled)
+  let (pressed, polled) = polls(left, Navigate(Live))
+  assert_true(pressed.page == Live && polled)
+}
+
+///|
 extern "js" fn scroll_y() -> Int32 =
   #| () => scrollY
 
