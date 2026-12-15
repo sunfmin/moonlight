@@ -307,10 +307,6 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         }
         _ => s
       }
-    Navigate(Live) => {
-      let (model, cmd) = go({ ..s, page: Live, focus: None, selected: 0, })
-      return (model, @cmd.batch([cmd, send(Lived(Poll))]))
-    }
     Decided(why) =>
       return (
         { ..s, signing: false, error: why, },

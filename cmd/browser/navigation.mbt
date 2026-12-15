@@ -120,19 +120,20 @@ fn navigate(
     against: 0,
     only,
   }
+  // However the live page is entered, its polls start; leaving ends them.
+  let polls = if next.page == Live && s.page != Live {
+    send(Lived(Poll))
+  } else {
+    @cmd.none
+  }
   // A project's versions are read when it is opened (ADR 0011).
   let query = wanted(next)
-  (
-    next,
-    if m is Navigate(_) {
-      @cmd.batch([scroll, fetch_library(send, query~)])
-    } else if query != next.opened && query != next.asking {
-      return (
-        { ..next, asking: query, },
-        @cmd.batch([scroll, fetch_project(send, query)]),
-      )
-    } else {
-      scroll
-    },
-  )
+  let (next, read) = if m is Navigate(_) {
+    (next, fetch_library(send, query~))
+  } else if query != next.opened && query != next.asking {
+    ({ ..next, asking: query, }, fetch_project(send, query))
+  } else {
+    (next, @cmd.none)
+  }
+  (next, @cmd.batch([scroll, polls, read]))
 }
