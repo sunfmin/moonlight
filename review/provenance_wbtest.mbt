@@ -20,3 +20,28 @@ test "a simulator or a virtual machine never satisfies a target, even one that a
     assert_false(satisfies(runtime, target), msg=environment)
   }
 }
+
+///|
+test "a variant's label holds its id, so each text size reads apart, and is as before without one" {
+  let label = (id : String) => {
+    let variant : Map[String, Json] = {
+      "locale": "es",
+      "width": 393,
+      "height": 852,
+      "appearance": "light",
+    }
+    if id != "" {
+      variant["id"] = Json::string(id)
+    }
+    variant_label(Json::object(variant))
+  }
+  assert_eq(
+    label("iphone-6.3-light-es-accessibility3"),
+    "es light 393×852 · iphone-6.3-light-es-accessibility3",
+  )
+  assert_eq(
+    label("iphone-6.3-light-es-large"),
+    "es light 393×852 · iphone-6.3-light-es-large",
+  )
+  assert_eq(label(""), "es light 393×852")
+}

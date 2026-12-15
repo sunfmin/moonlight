@@ -312,3 +312,19 @@ name = "feedback-every-version"
 says = "`moonlight feedback` still answers every version."
 source = "docs/adr/0011-image-files.md:21"
 check = ["test the studio's library reads the projects with one cover each, and a project's versions only when it is opened"]
+
+# The promises of a variant's id (ADR 0012).
+[[promise]]
+name = "variant-id-keys-subject"
+says = "The label is both what the owner reads and a version's variant, so two variants with different ids never share a subject."
+source = "docs/adr/0012-variant-id.md:9"
+check = [
+  "test captures of one scene at two text sizes, told apart only by the variant's id, are two subjects",
+  "test the live list tells two text sizes of a variant apart by their ids",
+]
+
+[[promise]]
+name = "variant-without-id-keeps-label"
+says = "A variant without an `id` keeps the label it had."
+source = "docs/adr/0012-variant-id.md:9"
+check = ["test a variant's label holds its id, so each text size reads apart, and is as before without one"]

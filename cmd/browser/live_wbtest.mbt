@@ -88,6 +88,39 @@ test "the live list shows each scene's title once, its variants under it, and pr
 }
 
 ///|
+test "the live list tells two text sizes of a variant apart by their ids" {
+  let sized = (size : String) => {
+    guard variant("light") is Object(v) else { panic() }
+    v["id"] = Json::string("mac-light-en_US-" + size)
+    Json::object(v)
+  }
+  let scenarios : Json = {
+    "scenarios": [
+      {
+        "id": "sign-in",
+        "title": "Sign in",
+        "variants": [sized("large"), sized("accessibility3")],
+      },
+    ],
+  }
+  let send = @cmd.Emit(_ => @cmd.none)
+  let (listed, _) = update(
+    two_scenes(),
+    Lived(Listed(scenarios.stringify())),
+    send,
+  )
+  let page = html(listed)
+  for size in ["large", "accessibility3"] {
+    assert_true(
+      page.contains(
+        ">en_US light 1024×720 · mac-light-en_US-\{size}</button>",
+      ),
+      msg=page,
+    )
+  }
+}
+
+///|
 test "three nexts clicked while the session is busy end in one switch, to the third after" {
   let send = @cmd.Emit(_ => @cmd.none)
   let (busy, _) = update(two_scenes(), Lived(Scene("reload")), send)
