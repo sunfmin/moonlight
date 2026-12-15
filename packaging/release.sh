@@ -67,6 +67,9 @@
 #                             with the tool's name, saying `binary` or `parses
 #                             a command`, or ending with a period. Builds
 #                             nothing
+#   release.sh agent          the formula's lines that mark the tool an agent's,
+#                             checked as build checks them first (for_agents).
+#                             Builds nothing
 #   release.sh dry [<outdir>] what the gate runs: build at the development form
 #                             X.Y.Z+<commits>.g<commit>[.dirty] (X.Y.Z+0.dirty
 #                             before the first commit) into <outdir>
@@ -74,9 +77,10 @@
 #                             is given),
 #                             check the formula, publish nothing
 #
-# The formula carries `# audience: agent`, its first line in the class, when
-# the repository holds the agent skill skills/<name>/SKILL.md, and not
-# otherwise: the owner's global CLAUDE.md lists exactly those formulas.
+# The formula carries `# audience: agent`, its first line in the class, then
+# `# agent-when: <text>`, when the repository holds the agent skill
+# skills/<name>/SKILL.md, and not otherwise: the owner's global CLAUDE.md
+# lists exactly those formulas, each with its agent-when.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -96,7 +100,7 @@ ARCHS=arm64
 STAMP=cmd/main/version.mbt
 
 usage() {
-    echo "usage: release.sh build <vX.Y.Z[-pre]> <outdir> | binary <vX.Y.Z[-pre]> <outdir> | cut <vX.Y.Z> | publish <vX.Y.Z> <dir> | moon | desc | dry [<outdir>]" >&2
+    echo "usage: release.sh build <vX.Y.Z[-pre]> <outdir> | binary <vX.Y.Z[-pre]> <outdir> | cut <vX.Y.Z> | publish <vX.Y.Z> <dir> | moon | desc | agent | dry [<outdir>]" >&2
     exit 2
 }
 
@@ -129,6 +133,36 @@ check_desc() {
         echo "release: refusing desc '$desc': $refuse" >&2
         exit 1
     }
+}
+
+# for_agents: answers (in $agent) the formula's lines marking the tool an
+# agent's, empty when it has no skill: `# audience: agent`, and `#
+# agent-when:` the skill's description on one line, its one home being
+# skills/<name>/SKILL.md's front matter. Refuses a skill whose description
+# does not begin with `Use when`.
+for_agents() {
+    agent=
+    skill=skills/$NAME/SKILL.md
+    [ -f "$skill" ] || return 0
+    # The front matter's description, its folded lines joined: a value on
+    # its line, or under `>`/`|` and their variants, or quoted.
+    when=$(awk '
+        NR == 1 { if ($0 != "---") exit; next }
+        $0 == "---" { exit }
+        on && /^[^ \t]/ { exit }
+        /^description:/ { on = 1; sub(/^description:[ \t]*/, ""); if ($0 ~ /^[>|][-+]?$/) next }
+        on { sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if ($0 != "") { printf "%s%s", sep, $0; sep = " " } }
+    ' "$skill" | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")
+    case $when in
+    "Use when"*) ;;
+    *)
+        echo "release: $skill's description \"$when\" does not begin with 'Use when': say there when an agent should reach for $NAME, which the formula carries as its agent-when (tide-cli help release)" >&2
+        exit 1
+        ;;
+    esac
+    agent="  # audience: agent
+  # agent-when: $when
+"
 }
 
 # toolchain: the one every build here runs on, which scripts/moon-path names:
@@ -206,12 +240,9 @@ build() {
         echo "release: $bin holds '$archs', not '$ARCHS'" >&2
         exit 1
     }
-    audience=
-    [ ! -f "skills/$NAME/SKILL.md" ] || audience='
-  # audience: agent'
     cat >"$2/$NAME.rb" <<FORMULA
-class $CLASS < Formula$audience
-  desc "$desc"
+class $CLASS < Formula
+${agent}  desc "$desc"
   homepage "$REPO"
   url "@URL@"
   sha256 "@SHA256@"
@@ -381,8 +412,9 @@ never_started() {
 # Every command but publish builds, or (moon) names the toolchain: it is
 # resolved first, so each program the script runs after, `date` among them,
 # is found on the PATH it leaves.
-# A formula's desc is checked before anything is built.
+# A formula's desc and agent lines are checked before anything is built.
 case "${1:-}" in build | dry | cut | desc) check_desc ;; esac
+case "${1:-}" in build | dry | cut | agent) for_agents ;; esac
 case "${1:-}" in build | binary | dry | moon | cut) toolchain ;; esac
 
 case "${1:-}" in
@@ -417,6 +449,11 @@ moon)
 desc)
     [ $# -eq 1 ] || usage
     echo "$desc"
+    exit 0
+    ;;
+agent)
+    [ $# -eq 1 ] || usage
+    printf '%s' "$agent"
     exit 0
     ;;
 dry)
