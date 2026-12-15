@@ -41,6 +41,52 @@ async test "loopback serves the library but rejects cross-site requests" {
 }
 
 ///|
+async test "a read the studio polls costs a 304 and no body until what it answers changes" {
+  with_store(db => {
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let mut library = ("", "")
+        for path in ["/library", "/library?project=Atlas", "/owner", "/flows"] {
+          let url = "http://\{listener.local_addr()}\{path}"
+          let (full, body) = @http.get(url)
+          assert_eq(full.code, 200)
+          assert_false(body.text() == "")
+          let tag = full.headers.get("etag").unwrap_or("")
+          assert_false(tag == "", msg=path)
+          assert_true(
+            full.headers.get("cache-control") == Some("private, no-cache"),
+            msg=path,
+          )
+          let (same, none) = @http.get(url, headers={ "If-None-Match": tag })
+          assert_eq((same.code, none.text()), (304, ""), msg=path)
+          if path == "/library" {
+            library = (url, tag)
+          }
+        }
+        // A delivery's progress records no change, so no cursor moves: the
+        // answer's own hash does.
+        let store = @db.open(db, migrations=@core.migrations)
+        store.write(dry_run=false, tx => {
+          tx.execute("INSERT INTO submissions(id,project) VALUES(1,'Atlas')", [])
+          tx.execute(
+            "INSERT INTO versions(submission,screen,revision,digest) VALUES(1,'Lake',1,'d')",
+            [],
+          )
+        })
+        |> ignore
+        store.close()
+        let (url, tag) = library
+        let (changed, body) = @http.get(url, headers={ "If-None-Match": tag })
+        assert_eq(changed.code, 200)
+        assert_true(body.text().contains("Lake"))
+      })
+    })
+  })
+}
+
+///|
 /// The native suite also exercises the JS-only client in Node, without Chrome.
 async test "browser views render under the JavaScript target" {
   let result = @process.run(

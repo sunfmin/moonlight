@@ -18,4 +18,4 @@ The owner emptied the store before this change. A store that still has image row
 
 ## The studio reads less
 
-`/library` answers the projects, each with one cover, and only the versions a list shows across projects: each cover, each favourite, each with a note or a discussion. A project's versions are read with `/library?project=<name>`, or `?version=<id>` for a link, when it or one of them is opened. Lists and strips show `/thumb/<digest>` with `loading="lazy"`; only an opened version reads its original. Both answers are `immutable`, as the URL is the digest. `moonlight feedback` still answers every version.
+`/library` answers the projects, each with one cover, and only the versions a list shows across projects: each cover, each favourite, each with a note or a discussion. A project's versions are read with `/library?project=<name>`, or `?version=<id>` for a link, when it or one of them is opened. Lists and strips show `/thumb/<digest>` with `loading="lazy"`; only the studio reads originals (0014). Both answers are `immutable`, as the URL is the digest. `moonlight feedback` still answers every version.

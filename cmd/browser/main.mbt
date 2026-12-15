@@ -58,6 +58,10 @@ priv struct Model {
   only : Array[Int32]
   /// The discussion the studio's panel shows, 0 for none (ADR 0010).
   discussion : Int32
+  /// The originals being fetched, and those that arrived, by digest
+  /// (ADR 0014).
+  fetching : Array[String]
+  arrived : Array[String]
 }
 
 ///|
@@ -99,6 +103,8 @@ priv enum Msg {
   /// ← or →: the previous or the next of the studio's rows or the live
   /// scene's variants.
   Step(Int32)
+  /// The original of this digest was fetched, or cannot be.
+  Arrived(String)
 }
 
 ///|
@@ -292,6 +298,12 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         { ..s, error: "复制失败，请手动选中公钥", }
       }
     Lived(m) => return live_update(s, m, send)
+    Arrived(digest) =>
+      if s.arrived.contains(digest) {
+        s
+      } else {
+        { ..s, arrived: [..s.arrived, digest], }
+      }
     Step(d) =>
       match (s.focus, s.page) {
         (Some(id), _) => {
@@ -564,6 +576,8 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           live: no_live,
           only: [],
           discussion: 0,
+          fetching: [],
+          arrived: [],
         },
         send(Tick),
       )
@@ -585,7 +599,11 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
         ),
       ])
     },
-    update~,
+    update=(s, m, send) => {
+      let (next, cmd) = update(s, m, send)
+      let (next, fetch) = fetch_originals(next, send)
+      (next, @cmd.batch([cmd, fetch]))
+    },
   )
   state.view(s => render(s, send))
 }

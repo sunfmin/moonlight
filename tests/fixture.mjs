@@ -85,13 +85,18 @@ export async function stage(program,{db='reviews.db'}={}) {
   return t
 }
 
-// Waits until `page`'s images are decoded and two frames have painted.
+// Waits until each version opened on `page` shows its original in place of
+// its thumbnail, the images are decoded and two frames have painted.
 export async function settle(page) {
   await page.evaluate(async()=>{
     // A decode rejects when the page swaps the image's source under it (the
     // studio reuses its <img>s); it is then the new source that must decode.
     // One whose source stayed and still fails is a broken image, and throws.
     for (;;) {
+      if (document.querySelector('.paper img[srcset]')) {
+        await new Promise(resolve=>setTimeout(resolve,20))
+        continue
+      }
       const images=[...document.images],sources=images.map(img=>img.src)
       try {
         await Promise.all(images.map(img=>img.decode()))

@@ -67,9 +67,15 @@ fn image(v : @review.Version) -> @h.Html {
 }
 
 ///|
-/// A version's original: only the version opened reads it.
-fn original(v : @review.Version) -> @h.Html {
-  @h.img(src="/image/" + v.digest, alt=v.screen)
+/// A version opened: its original once that `arrived`, its thumbnail until
+/// then. The thumbnail's density makes it 1920 px wide to the layout, so it
+/// is bounded to the size the original will have.
+fn opened_image(v : @review.Version, arrived~ : Bool) -> @h.Html {
+  if arrived {
+    @h.img(src="/image/" + v.digest, alt=v.screen)
+  } else {
+    @h.img(srcset="/thumb/\{v.digest} 0.25x", alt=v.screen)
+  }
 }
 
 ///|

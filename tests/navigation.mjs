@@ -1,7 +1,10 @@
 // Every page of the library at its own URL: a copy opened at one, reload,
-// back and forward land where they were.
+// back and forward land where they were; and what it moves over a slow link:
+// the thumbnail first, the neighbours ahead, and next to nothing when idle.
 import assert from 'node:assert/strict'
 import {main,library} from './fixture.mjs'
+
+const atlas='/#page=project/Atlas'
 
 await main(import.meta,async t=>{
   await library(t)
@@ -9,8 +12,68 @@ await main(import.meta,async t=>{
   const page=await t.open(1280)
   await page.waitForSelector('.entry')
   await navigation(page,t.browser)
+  await switching(t)
+  await idle(t)
   console.log('Journal, project, gallery and image URLs, reload, back and forward passed')
 })
+
+// Every original is held until released: an opened version shows its
+// thumbnail meanwhile, and nothing else is fetched until its own arrived.
+async function switching(t) {
+  const page=await t.browser.newPage()
+  page.setDefaultTimeout(10000)
+  const asked=[]
+  let release
+  const released=new Promise(resolve=>{release=resolve})
+  await page.route('**/image/*',async route=>{
+    asked.push(new URL(route.request().url()).pathname)
+    await released
+    await route.continue()
+  })
+  await page.goto(t.url+atlas)
+  await page.waitForFunction(()=>document.querySelectorAll('.print').length===3)
+  const digests=await page.locator('.print img').evaluateAll(imgs=>imgs.map(i=>i.getAttribute('src').split('/').pop()))
+  await page.locator('.print').first().click()
+  await page.waitForFunction(digest=>{
+    const img=document.querySelector('.paper img')
+    return img?.currentSrc.endsWith('/thumb/'+digest) && img.complete && img.naturalWidth>0
+  },digests[0])
+  await page.waitForTimeout(200)
+  assert.deepEqual(asked,['/image/'+digests[0]],'Only the opened original is asked for, and is still in flight')
+  const size=()=>page.locator('.paper img').boundingBox()
+  const before=await size()
+  release()
+  const shows=digest=>page.waitForFunction(src=>{
+    const img=document.querySelector('.paper img')
+    return img?.getAttribute('src')===src && img.complete && img.naturalWidth>0
+  },'/image/'+digest)
+  await shows(digests[0])
+  assert.deepEqual(await size(),before,'The picture keeps its size as its original replaces the thumbnail')
+  for(const end=Date.now()+5000;asked.length<3 && Date.now()<end;)await page.waitForTimeout(20)
+  assert.deepEqual(asked.slice().sort(),digests.map(d=>'/image/'+d).sort(),'Next and previous are fetched ahead')
+  await page.click('.next')
+  await shows(digests[1])
+  await page.close()
+  console.log('Thumbnail before the original, next and previous fetched ahead passed')
+}
+
+// Ten seconds of a project open with nothing changing, by the bytes of every
+// answer as the network carried them, headers among them.
+async function idle(t) {
+  const page=await t.browser.newPage()
+  await page.goto(t.url+atlas)
+  await page.waitForFunction(()=>document.querySelectorAll('.print').length===3)
+  await page.waitForTimeout(3000)
+  const network=await page.context().newCDPSession(page)
+  let received=0,polls=0
+  network.on('Network.loadingFinished',e=>{received+=e.encodedDataLength;polls++})
+  await network.send('Network.enable')
+  await page.waitForTimeout(10000)
+  await page.close()
+  console.log('Idle project, 10 s:',polls,'answers,',received,'bytes')
+  assert(polls>=8,'The page still polls')
+  assert(received<10000,received+' bytes')
+}
 
 async function navigation(page,browser) {
   const today=page.url()

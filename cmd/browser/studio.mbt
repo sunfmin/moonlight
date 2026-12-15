@@ -24,19 +24,11 @@ fn tool(
 }
 
 ///|
-fn studio(
-  s : Model,
-  rows : Array[@review.Version],
-  i : Int32,
-  send : @cmd.Emit[Msg],
-) -> @h.Html {
-  let v = rows[i]
-  let n = rows.length()
-  let history = s.versions.filter(p => p.subject() == v.subject())
-  // What can stand beside it: its other revisions, and the same screen,
-  // scenario and variant from another host or of unknown provenance, each
-  // labelled with where it was rendered (ADR 0007).
-  let others = s.versions.filter(p => {
+/// What can stand beside `v`: its other revisions, and the same screen,
+/// scenario and variant from another host or of unknown provenance, each
+/// labelled with where it was rendered (ADR 0007).
+fn others(s : Model, v : @review.Version) -> Array[@review.Version] {
+  s.versions.filter(p => {
     p.id != v.id &&
     (
       p.id == s.against ||
@@ -48,13 +40,36 @@ fn studio(
       )
     )
   })
-  let previous = match others.search_by(p => p.id == s.against) {
+}
+
+///|
+/// The version compared beside `v`: the one chosen, else its previous
+/// revision.
+fn previous(s : Model, v : @review.Version) -> @review.Version? {
+  let others = others(s, v)
+  match others.iter().find_first(p => p.id == s.against) {
     Some(_) as chosen => chosen
     None =>
-      others.search_by(p => {
+      others
+      .iter()
+      .find_first(p => {
         p.subject() == v.subject() && p.revision == v.revision - 1
       })
   }
+}
+
+///|
+fn studio(
+  s : Model,
+  rows : Array[@review.Version],
+  i : Int32,
+  send : @cmd.Emit[Msg],
+) -> @h.Html {
+  let v = rows[i]
+  let n = rows.length()
+  let history = s.versions.filter(p => p.subject() == v.subject())
+  let others = others(s, v)
+  let previous = previous(s, v)
   let pair = s.compare && previous is Some(_)
   @h.div(class="studio", [
     @h.div(class="bar", [
@@ -111,8 +126,8 @@ fn studio(
           (if pair { " pair" } else { "" }) +
           (if s.zoom { " zoomed" } else { "" }),
         [
-          if s.compare && previous is Some(index) {
-            plate(others[index], None, send, false)
+          if s.compare && previous is Some(p) {
+            plate(p, None, send, false, arrived=s.arrived.contains(p.digest))
           } else {
             @h.fragment([])
           },
@@ -121,6 +136,7 @@ fn studio(
             s.draft,
             send,
             true,
+            arrived=s.arrived.contains(v.digest),
             selected=s.selected,
             discussion=s.discussion,
           ),
@@ -162,9 +178,7 @@ fn studio(
               @h.small("对照"),
               ..others.map(p => {
                 @h.button(
-                  class=active(
-                    pair && previous.map(i => others[i].id) == Some(p.id),
-                  ),
+                  class=active(pair && previous.map(p => p.id) == Some(p.id)),
                   title=host(p),
                   on_click=send(Against(p.id)),
                   "v\{p.revision} · \{origin(p)}",
