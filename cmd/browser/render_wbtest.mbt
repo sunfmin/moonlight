@@ -764,7 +764,7 @@ test "lists show each version's thumbnail, read lazily, and only the version ope
   let projects = html({ ..gallery, page: Projects, })
   // One cover for the project, its latest submission's first version.
   assert_true(
-    projects.contains("<img src=\"/thumb/new\" alt=\"Lake\" loading=\"lazy\">") &&
+    projects.contains("<img loading=\"lazy\" src=\"/thumb/new\" alt=\"Lake\">") &&
     !projects.contains("/thumb/old") &&
     !projects.contains("/image/") &&
     projects.contains("2 个版本"),

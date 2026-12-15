@@ -135,6 +135,15 @@ export async function draw(t) {
   await page.close()
 }
 
+// Ingests `count` screens of their own, S1 on, into `project` in one batch.
+export async function many(t,project,count) {
+  const page=await t.browser.newPage()
+  const shots={}
+  for(let i=0;i<count;i++)shots[`S${i+1}=${i}.png`]=await screenshot(page,i)
+  await page.close()
+  return ingest(t,project,shots)
+}
+
 // The library: Delta, Summit, Coast and Grove each hold Lake and Ridge as
 // PNGs, and Atlas Lake, Ridge and Valley as the iPhone captured them, its
 // Lake then replaced: v2, from the trail logs. Answers each ingest's receipt.
