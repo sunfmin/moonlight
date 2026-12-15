@@ -8,7 +8,7 @@ The profile's Variant names a locale, a size and an appearance, and no text size
 
 A variant with an `id` is labelled by its locale, appearance and size, then its whole `id`: `es light 393×852 · iphone-6.3-light-es-accessibility3`. The label is both what the owner reads and a version's variant, so two variants with different ids never share a subject. A variant without an `id` keeps the label it had.
 
-The `id` is kept whole although it repeats the locale and appearance. Its form is the provider's: cutting out what looks repeated could make two ids equal, and Moonlight would be guessing at another tool's names. Should the profile gain a text-size field, the label can show that in words, by a decision of its own.
+The `id` is kept whole although it repeats the locale and appearance. Its form is the provider's: cutting out what looks repeated could make two ids equal, and Moonlight would be guessing at another tool's names. Should the profile gain a text-size field, the label can show that in words, by a decision of its own: [0014](0014-variant-text-category.md).
 
 ## Versions already kept
 

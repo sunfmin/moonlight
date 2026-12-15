@@ -22,8 +22,8 @@ test "a simulator or a virtual machine never satisfies a target, even one that a
 }
 
 ///|
-test "a variant's label holds its id, so each text size reads apart, and is as before without one" {
-  let label = (id : String) => {
+test "a variant's label holds its textCategory and its id, so each text size reads apart, and is as before without them" {
+  let label = (id : String, size : String) => {
     let variant : Map[String, Json] = {
       "locale": "es",
       "width": 393,
@@ -33,15 +33,24 @@ test "a variant's label holds its id, so each text size reads apart, and is as b
     if id != "" {
       variant["id"] = Json::string(id)
     }
+    if size != "" {
+      variant["textCategory"] = Json::string(size)
+    }
     variant_label(Json::object(variant))
   }
   assert_eq(
-    label("iphone-6.3-light-es-accessibility3"),
+    label("iphone-6.3-light-es-accessibility3", ""),
     "es light 393×852 · iphone-6.3-light-es-accessibility3",
   )
   assert_eq(
-    label("iphone-6.3-light-es-large"),
+    label("iphone-6.3-light-es-large", ""),
     "es light 393×852 · iphone-6.3-light-es-large",
   )
-  assert_eq(label(""), "es light 393×852")
+  assert_eq(label("", ""), "es light 393×852")
+  assert_eq(label("", "accessibility3"), "es light 393×852 accessibility3")
+  assert_eq(label("", "large"), "es light 393×852 large")
+  assert_eq(
+    label("iphone-6.3-es", "accessibility3"),
+    "es light 393×852 accessibility3 · iphone-6.3-es",
+  )
 }

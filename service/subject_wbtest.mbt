@@ -218,27 +218,32 @@ async test "a flow request reads the ledger once: one git rev-parse" {
 }
 
 ///|
-async test "captures of one scene at two text sizes, told apart only by the variant's id, are two subjects" {
-  with_dir((dir, db) => {
-    for size in ["large", "accessibility3"] {
-      let variant : Json = {
-        "locale": "es",
-        "width": 393,
-        "height": 852,
-        "appearance": "light",
-        "id": "iphone-6.3-light-es-\{size}",
+async test "captures of one scene at two text sizes, told apart only by the variant's id or only by its textCategory, are two subjects" {
+  for field in ["id", "textCategory"] {
+    with_dir((dir, db) => {
+      for size in ["large", "accessibility3"] {
+        let variant : Map[String, Json] = {
+          "locale": "es",
+          "width": 393,
+          "height": 852,
+          "appearance": "light",
+        }
+        variant[field] = Json::string(size)
+        let capture = profile_capture(
+          png(b'\x00'),
+          variant=Json::object(variant),
+        )
+        ignore(shot(db, dir, png(b'\x00'), capture~))
       }
-      let capture = profile_capture(png(b'\x00'), variant~)
-      ignore(shot(db, dir, png(b'\x00'), capture~))
-    }
-    // Each is its own subject's first version, and current.
-    guard library_of(db)
-      is [
-        { revision: 1, current: true, variant: a, .. },
-        { revision: 1, current: true, variant: b, .. },
-      ] else {
-      fail("the two text sizes are versions of one subject")
-    }
-    assert_true(a != b, msg=a)
-  })
+      // Each is its own subject's first version, and current.
+      guard library_of(db)
+        is [
+          { revision: 1, current: true, variant: a, .. },
+          { revision: 1, current: true, variant: b, .. },
+        ] else {
+        fail("two text sizes by \{field} are versions of one subject")
+      }
+      assert_true(a != b, msg=a)
+    })
+  }
 }
