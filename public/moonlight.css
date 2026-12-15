@@ -273,6 +273,7 @@ html:has(.details[open]) {overflow:hidden}
 .console form {display:flex;gap:8px}
 .console input {flex:1;width:0;min-width:0;border-bottom:1px solid var(--rule);padding:6px 0;font-size:14px}
 .console .export {justify-self:start}
+.live .line h2 {white-space:nowrap}
 .live .rail {position:sticky;top:24px;max-height:calc(100vh - 48px);padding:0}
 .scenario small {display:block;padding:12px 8px 4px;color:var(--fg);font-weight:600}
 .pick {display:block;width:100%;text-align:left;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--muted)}
@@ -287,7 +288,7 @@ html:has(.details[open]) {overflow:hidden}
  .live .rail {position:static;max-height:none;padding:6px 0;flex-wrap:wrap}
  .rail .scenario {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
  .rail .scenario small {padding:0 4px 0 10px}
- .pick {width:auto;white-space:nowrap}
+ .pick {width:auto}
 }
 .owner {border-top:1px solid var(--rule);margin-top:40px;padding-top:22px}
 .owner h2 {font:normal 21px var(--book);margin-bottom:8px}

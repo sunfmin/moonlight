@@ -3,6 +3,7 @@
 // browser holds a key of its own. No credential is stored anywhere.
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {profile} from 'moonlight-protocol/conformance/profile.mjs'
 import assert from 'node:assert/strict'
 import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
 
@@ -416,4 +417,22 @@ async function live(page,{url,cli,capture,images}) {
   await page.click('.timeline .contrast')
   await page.waitForSelector('.pair')
   await capture('studio','change')
+
+  // A provider listing one variant at two text sizes, told apart by its id
+  // alone: a row each once the page is opened again, and the one picked is the one shown.
+  const sizes=['large','accessibility3']
+  const ids=sizes.map(size=>`iphone-6.3-light-es-${size}`)
+  profile.conformanceScenario.variants.push(...ids.map(id=>({locale:'es',width:393,height:852,appearance:'light',id})))
+  await page.goto(url)
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.click('.live .start')
+  await page.waitForFunction(()=>document.querySelectorAll('.rail .pick').length===4)
+  const rows=(await page.locator('.rail .pick').allInnerTexts()).slice(2)
+  assert.deepEqual(rows,ids.map(id=>`es light 393×852 · ${id}`))
+  await page.click('.rail .pick >> nth=3')
+  await shows(rows[1],'4 / 4')
+  await capture('live','sizes')
+  await page.setViewportSize({width:390,height:844})
+  await narrow('live','sizes')
+  assert(await page.$eval('.live .rail',r=>r.scrollWidth<=r.clientWidth),'a long row is cut off at the rail')
 }

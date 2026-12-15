@@ -149,7 +149,7 @@ fn png(red : Byte) -> Bytes {
 /// lists them (ADR 0008).
 fn profile_capture(
   bytes : Bytes,
-  variant~ : String = "",
+  variant~ : Json = "",
   target~ : String = "ios/iphone",
   accept? : Array[String],
   host~ : String = "ios/iphone/device",
@@ -213,7 +213,9 @@ async fn shot(
     @fs.write_binary(dir + "/shot.png", bytes)
     dir + "/shot.png"
   } else {
-    let json = capture.unwrap_or(profile_capture(bytes, variant~))
+    let json = capture.unwrap_or(
+      profile_capture(bytes, variant=Json::string(variant)),
+    )
     @fs.write_text(dir + "/shot.json", json.stringify())
     dir + "/shot.json"
   }
