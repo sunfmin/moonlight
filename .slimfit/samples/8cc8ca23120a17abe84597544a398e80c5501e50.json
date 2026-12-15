@@ -1,0 +1,29 @@
+{
+  "tip": "8cc8ca23120a17abe84597544a398e80c5501e50",
+  "from": "84c8e68c9835158a9726bf6d5dbed8cd8843637b",
+  "pool": 6,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:800:6: replace l.connected == Some(false) with true in live_page [m-f492ce11b6875a0c]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:800:26: replace false with true in live_page [m-e0cdf57da477c999]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:800:18: replace == with != in live_page [m-15e541c9633ee913]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:321:35: replace != with == in live_update [m-36ec62819998e28b]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:823:31: replace || with && in live_page [m-4b88497f5ece12fe]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
