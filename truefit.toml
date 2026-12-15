@@ -341,3 +341,9 @@ name = "idle-poll-empty"
 says = "An answer the browser already holds is a 304 with no body."
 source = "docs/adr/0013-slow-link.md:13"
 check = ["test a read the studio polls costs a 304 and no body until what it answers changes"]
+
+[[promise]]
+name = "broken-original-shown"
+says = "An original that cannot be read still shows as broken, never as its thumbnail: 0011 refuses it, and the owner must see that."
+source = "docs/adr/0013-slow-link.md:9"
+check = ["test an original that cannot be read shows as broken, never as its thumbnail, and one given up is not shown"]
