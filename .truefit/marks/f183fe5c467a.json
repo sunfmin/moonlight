@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "That includes a provider that wrote only an `id` and now adds the field: its subjects start over once.",
+  "source": "docs/adr/0015-variant-text-category.md:13"
+}

@@ -319,7 +319,7 @@ name = "variant-id-keys-subject"
 says = "The label is both what the owner reads and a version's variant, so two variants with different ids never share a subject."
 source = "docs/adr/0012-variant-id.md:9"
 check = [
-  "test captures of one scene at two text sizes, told apart only by the variant's id, are two subjects",
+  "test captures of one scene at two text sizes, told apart only by the variant's id or only by its textCategory, are two subjects",
   "test the live list tells two text sizes of a variant apart by their ids",
 ]
 
@@ -327,7 +327,23 @@ check = [
 name = "variant-without-id-keeps-label"
 says = "A variant without an `id` keeps the label it had."
 source = "docs/adr/0012-variant-id.md:9"
-check = ["test a variant's label holds its id, so each text size reads apart, and is as before without one"]
+check = ["test a variant's label holds its textCategory and its id, so each text size reads apart, and is as before without them"]
+
+# The promises of a variant's text size (ADR 0015).
+[[promise]]
+name = "text-category-keys-subject"
+says = "Two variants that differ only in `textCategory` never share a label or a subject."
+source = "docs/adr/0015-variant-text-category.md:7"
+check = [
+  "test captures of one scene at two text sizes, told apart only by the variant's id or only by its textCategory, are two subjects",
+  "test a variant's label holds its textCategory and its id, so each text size reads apart, and is as before without them",
+]
+
+[[promise]]
+name = "variant-without-text-category-keeps-label"
+says = "A variant without `textCategory` keeps the label it had."
+source = "docs/adr/0015-variant-text-category.md:7"
+check = ["test a variant's label holds its textCategory and its id, so each text size reads apart, and is as before without them"]
 
 # The promises of provider discovery.
 [[promise]]

@@ -235,9 +235,11 @@ async function live(page,{url,cli,capture,images}) {
   assert.equal(await page.locator('.rail .scenario small').count(),1)
   await page.click('.rail .pick >> nth=1')
   await shows('zh-Hans dark 390×844','2 / 4')
-  // The third is the first at a text size, which its label does not say.
+  // The third and fourth are the first at two text sizes, each in its label.
+  const labels=await page.locator('.rail .pick').allInnerTexts()
+  assert.deepEqual(labels.slice(2),[`${first} large`,`${first} accessibility3`])
   await page.click('.console .next')
-  await shows(first,'3 / 4')
+  await shows(labels[2],'3 / 4')
   await page.keyboard.press('ArrowLeft')
   await shows('zh-Hans dark 390×844','2 / 4')
   await page.focus('.type input')
