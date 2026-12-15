@@ -32,7 +32,7 @@ function repo(name,base='main',origin='.') {
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgiPgPAAGzAVj4UtvuAAAAAElFTkSuQmCC','base64')
 let server,url
 async function start(){
-  server=spawn(exe,['serve','--port','0'],{cwd,env,stdio:['ignore','pipe','inherit']})
+  server=spawn(exe,['serve','--port','0','--no-discover'],{cwd,env,stdio:['ignore','pipe','inherit']})
   const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
   url=JSON.parse(line).url
 }

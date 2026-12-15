@@ -328,3 +328,16 @@ name = "variant-without-id-keeps-label"
 says = "A variant without an `id` keeps the label it had."
 source = "docs/adr/0012-variant-id.md:9"
 check = ["test a variant's label holds its id, so each text size reads apart, and is as before without one"]
+
+# The promises of provider discovery.
+[[promise]]
+name = "registered-provider-checked"
+says = "A registered provider is used only when its url is on 127.0.0.1 by the letter, its process runs and its status answers as its file says."
+source = "docs/adr/0013-provider-discovery.md:7"
+check = ["test the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions"]
+
+[[promise]]
+name = "given-provider-stays"
+says = "A provider given with `--provider` is never removed by the registry, and its sessions reconnect as [0006](0006-live-control.md) says."
+source = "docs/adr/0013-provider-discovery.md:11"
+check = ["test the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions"]
