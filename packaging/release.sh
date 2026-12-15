@@ -141,12 +141,11 @@ toolchain() {
 
 # bundle <warren>: `warren build --bundle` of cmd/main into dist/. warren
 # builds in /tmp/warren-bundle.<its pid>.<random> (moonbitlang/async's
-# tmpdir, which reads no TMPDIR on macOS or Linux), ~40 MiB, and removes it
-# when it ends, on a TERM too, but not when it is killed (a command `factorium
-# worker exclusive` cuts short gets KILL 2 s after TERM): one left so is
-# removed here, before and after, as is every one of this user's whose maker
-# has ended; one whose maker still runs (a build beside this one) is kept
-# (moonlight#40).
+# tmpdir, which reads no TMPDIR on macOS or Linux) and removes it when it
+# ends, on a TERM too, but not when it is killed: `release.sh dry` sent KILL
+# during this step left 37 MiB (`du -sh`, 2026-12-15). So each of this
+# user's whose maker has ended is removed here, before and after; one whose
+# maker still runs (a build beside this one) is kept.
 bundle() {
     bundle_sweep
     status=0
