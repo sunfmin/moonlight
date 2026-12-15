@@ -766,3 +766,30 @@ test "lists show each version's thumbnail, read lazily, and only the version ope
   assert_true(studio.contains("<img src=\"/image/new\""), msg=studio)
   assert_false(studio.contains("/image/old"), msg=studio)
 }
+
+///|
+test "a serve with no provider says so on the live page and offers no sign-in" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let start = { ..gallery, page: Live, live: no_live, }
+  // Until the server answers, the sign-in waits.
+  assert_true(html(start).contains("class=\"start\" disabled"))
+  let (none, _) = update(
+    start,
+    Lived(Discovered(unconnected.stringify())),
+    send,
+  )
+  let page = html(none)
+  assert_true(page.contains("没有接 App"), msg=page)
+  assert_true(page.contains("--provider http://127.0.0.1:"), msg=page)
+  assert_true(page.contains("tide-xcode webdriver"), msg=page)
+  assert_false(page.contains("用通行密钥开始"), msg=page)
+  assert_false(page.contains("class=\"start\""), msg=page)
+  // A server that has a provider offers it.
+  let (some, _) = update(
+    start,
+    Lived(Discovered(({ "targets": [] } : Json).stringify())),
+    send,
+  )
+  assert_true(html(some).contains("用通行密钥开始"))
+  assert_false(html(some).contains("class=\"start\" disabled"))
+}

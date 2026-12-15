@@ -125,4 +125,40 @@ await main(import.meta,async t=>{
   assert.match(await review.innerText('.response'),/Adjusted/)
   await review.close()
   console.log('Packaged library, history, comparison, scroll, draft, retry, resize, feedback, acknowledgement and restart passed')
+  await unanswered(t)
+  await t.stop()
+  await unconnected(t)
 })
+
+// A serve with no provider says so on 现场, before any passkey ceremony,
+// and offers no sign-in that cannot succeed.
+async function unconnected(t) {
+  await t.start({provider:false})
+  const page=await t.open(1280)
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.waitForSelector('.live .unconnected')
+  const said=await page.innerText('.live')
+  for(const words of [/没有接 App/,/--provider http:\/\/127\.0\.0\.1:PORT/,/tide-xcode webdriver/])assert.match(said,words)
+  assert.equal(await page.locator('.live .start').count(),0)
+  await page.close()
+  console.log('No provider said on the live page, with no sign-in, passed')
+}
+
+// A sign-in route that does not answer is named with its status, never
+// taken for the owner's passkey failing.
+async function unanswered(t) {
+  const page=await t.open(1280)
+  await page.route(u=>u.pathname==='/owner',route=>route.request().method()==='GET'
+    ?route.fulfill({json:{owner:{key:'k'}}}):route.continue())
+  await page.route(u=>u.pathname==='/owner/nonce',route=>route.fulfill({status:404,body:''}))
+  await page.goto(t.url.replace('127.0.0.1','localhost'))
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.waitForSelector('.live .start:not([disabled])')
+  await page.click('.live .start')
+  await page.waitForSelector('.live .status')
+  const said=await page.innerText('.live .status')
+  assert.match(said,/\/owner\/nonce 没有应答（HTTP 404）/)
+  assert.doesNotMatch(said,/主人验证失败/)
+  await page.close()
+  console.log('A sign-in route answering 404 named, not taken for the passkey, passed')
+}
