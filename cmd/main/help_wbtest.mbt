@@ -18,7 +18,7 @@ test "help selects a single page or nests commands and topics in the whole manua
     fail("accepted an unknown topic")
   } catch {
     @help.Faults(messages) =>
-      assert_eq(messages, ["no topic `missing`; topics are `reviews`"])
+      assert_eq(messages, ["no topic `missing`; topics are `studio`, `reviews`"])
     e => raise e
   }
 }
@@ -79,7 +79,7 @@ test "manual checks report dangling links and missing opening sentences together
   } catch {
     @help.Faults(messages) =>
       assert_eq(messages, [
-        "topic `notes`: the link `help:versions` names no topic; topics are `notes`, `screens`, `draft`",
+        "topic `notes`: the link `help:versions` names no topic; topics are `studio`, `notes`, `screens`, `draft`",
         "topic `screens` does not open with a sentence", "topic `draft` does not open with a sentence",
       ])
     e => raise e
@@ -99,4 +99,23 @@ test "moonlight help lists image, which draws on demand on Moonlight's machine, 
     ] {
     assert_true(image.contains(said), msg=image)
   }
+}
+
+///|
+test "the manual says what agents looked for in the source: the studio's links, the waits, the app's source, the routes, the leftovers" {
+  let book = manual()
+  @help.check(book)
+  let studio = book.topic_help("studio")
+  for said in ["#version=", "#page=project/", "对照", "认可", "ArrowLeft"] {
+    assert_true(studio.contains(said), msg=said)
+  }
+  let serve = book.command_help("serve")
+  for
+    said in [
+      "moonlight.recording", "within 2 seconds", "no time limit", "`origin`", "GET /flows",
+    ] {
+    assert_true(serve.contains(said), msg=said)
+  }
+  assert_true(book.command_help("verdicts").contains("es light 393×852"))
+  assert_true(book.index().contains("\{@scratch.prefix}<name>.<pid>."))
 }
