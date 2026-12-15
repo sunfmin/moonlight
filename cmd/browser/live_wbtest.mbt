@@ -392,3 +392,52 @@ test "a long drag along one axis is a box, not a point, though it barely moves o
   assert_eq((box.x, box.y), (0.2, 0.5))
   assert_true((box.width - 0.4).abs() < 1.0e-9, msg=box.width.to_string())
 }
+
+///|
+test "next walks every row of a scene once, in order, though two of its variants are equal" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let a = variant("light")
+  let b = variant("dark")
+  let c : Json = {
+    "locale": "en_US",
+    "appearance": "light",
+    "width": 820,
+    "height": 1180,
+  }
+  let rows = [a, b, a, c]
+  let scenarios : Json = {
+    "scenarios": [
+      { "id": "streaks", "title": "Streaks", "variants": Json::array(rows) },
+    ],
+  }
+  let stated = (v : Json, frame : Int32) => {
+    let state : Json = {
+      "state": {
+        "scenario": "streaks",
+        "variant": v,
+        "generation": 1,
+        "frame": frame,
+      },
+      "lost": "",
+    }
+    Lived(Stated(state.stringify()))
+  }
+  let live = {
+    ..gallery,
+    page: Live,
+    live: { ..no_live, id: "live-1", token: "t", },
+  }
+  let (listed, _) = update(live, Lived(Listed(scenarios.stringify())), send)
+  let mut m = update(listed, stated(a, 1), send).0
+  assert_eq(m.live.at, 0)
+  let visited = []
+  for step in 0..<4 {
+    m = update(m, Step(1), send).0
+    m = update(m, Lived(Done("select", "{}")), send).0
+    m = update(m, stated(rows[m.live.at], step + 2), send).0
+    // The list arriving again keeps the row too.
+    m = update(m, Lived(Listed(scenarios.stringify())), send).0
+    visited.push(m.live.at)
+  }
+  assert_eq(visited, [1, 2, 3, 0])
+}
