@@ -1,0 +1,10 @@
+{
+  "tree": "a425747e43afb540eaedd84b9f4c780ee32c563f+adcfa85c224b604b",
+  "lines": 126,
+  "serves": "moonlight#47",
+  "considered": "Provider::new and Provider::call for the loopback and status checks (reused), @wire.parsed for the file (reused), the 404 stand-in for a serve without providers (deleted), the protocol's MoonBit binding (not a dependency here: wire reads the profile by hand)",
+  "reviewer": "agy:711e8476-cd13-4af1-a265-35b2a21e5c7a:gemini-4-neon-high",
+  "author": "claude-code:4b472796-7818-5e11-94af-03b0e88f1b59:opus",
+  "cut": "live/pid.c: delete the unused #ifdef _WIN32 branch since live/registry.mbt only handles POSIX paths; live/registry.mbt: replace the single-use Claim and Found structs, Claim::holds method, and patience constant with tuples and inline checks in discover; cmd/browser/live.mbt: merge the duplicated @cmd.batch/@cmd.delay branches in Beat(beat) by picking only the step command and interval, and inline the single-use connected and free bindings in Discovered.",
+  "answer": "Merged the Beat branches. Kept the Windows branch: release.yml builds a Windows binary, and Windows' C runtime has no kill, so it would not link. Kept Claim, Found, holds and patience: they name what a file claims and why a busy provider stays, which tuples would hide. Kept connected and free: each is read beside the comment that explains it."
+}

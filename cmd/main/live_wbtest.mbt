@@ -220,8 +220,10 @@ async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
     let stub = stub_provider(received)
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
-    let provider = @live.Provider::new("http://\{upstream.local_addr()}")
-    serve(db, { "/index.html": b"Moonlight" }, providers=[provider], app => {
+    let sessions = @live.Sessions::new([
+      @live.Provider::new("http://\{upstream.local_addr()}"),
+    ])
+    serve(db, { "/index.html": b"Moonlight" }, sessions~, app => {
       let listener = @moonback.listen(host="127.0.0.1", port=0)
       @async.with_task_group(group => {
         group.spawn_bg(no_wait=true, () => stub.serve(upstream))
@@ -725,6 +727,83 @@ async test "a box selection copies a context an agent finds its way from, and it
         kept_notes(db),
         (["1 Demo Demo start"], ["1 0.1,0.2 0.3×0.1 Lift the title"]),
       )
+    })
+  })
+}
+
+///|
+async test "the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions" {
+  @scratch.with_dir("registry", dir => {
+    let stub = stub_provider({
+      clicks: Map([]),
+      scrolls: Map([]),
+      stale: Map([]),
+      app: Json::null(),
+    })
+    defer stub.close()
+    let upstream = @moonback.listen(host="127.0.0.1", port=0)
+    let url = "http://\{upstream.local_addr()}"
+    // This process's pid, and one whose process has ended.
+    let pid = async fn(script : String) -> Double {
+      let ran = @process.run("/bin/sh", ["-c", script], stdout=Collect)
+      @json.from_json(@json.parse(ran.stdout_text()))
+    }
+    let (runs, gone) = (pid("echo $PPID"), pid("echo $$"))
+    let register = async fn(fields : Map[String, Json]) -> Unit {
+      let file : Map[String, Json] = {
+        "url": Json::string(url),
+        "pid": Json::number(runs),
+        "profile": "1.3",
+        "provider": "stub",
+        "runtimes": [],
+        "started": "2026-12-15T00:00:00Z",
+      }
+      for key, value in fields {
+        file[key] = value
+      }
+      @fs.write_text("\{dir}/one.json", Json::object(file).stringify())
+    }
+    let connected = async fn(sessions : @live.Sessions) -> Bool {
+      sessions.discover(dir)
+      sessions.targets() is Object(o) && o.get("connected") is Some(True)
+    }
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => stub.serve(upstream))
+      let sessions = @live.Sessions::new([])
+      let refused : Array[Map[String, Json]] = [
+        { "pid": Json::number(gone) },
+        { "url": Json::string(url.replace(old="127.0.0.1", new="localhost")) },
+        { "url": "http://example.com:80" },
+        { "url": Json::string(url + "/") },
+        { "provider": "another" },
+        { "profile": "9.9" },
+        { "started": Json::null() },
+      ]
+      for fields in refused {
+        register(fields)
+        assert_false(connected(sessions), msg=Json::object(fields).stringify())
+      }
+      register({})
+      @fs.write_text("\{dir}/broken.json", "{")
+      assert_true(connected(sessions))
+      let session = sessions.open(Agent)
+      let held = () => sessions.find(session.id, session.token) is Some(_)
+      // One that answers late twice stays, and leaves the third time.
+      register({ "provider": "another" })
+      assert_true(connected(sessions) && connected(sessions) && held())
+      assert_false(connected(sessions) || held())
+      // One that takes its file away leaves at once, its sessions ended.
+      register({})
+      assert_true(connected(sessions))
+      let again = sessions.open(Agent)
+      @fs.remove("\{dir}/one.json")
+      assert_false(connected(sessions))
+      assert_true(sessions.find(again.id, again.token) is None)
+      // One given at the start stays whatever the registry says.
+      let given = @live.Sessions::new([@live.Provider::new(url)])
+      let kept = given.open(Agent)
+      assert_true(connected(given))
+      assert_true(given.find(kept.id, kept.token) is Some(_))
     })
   })
 }

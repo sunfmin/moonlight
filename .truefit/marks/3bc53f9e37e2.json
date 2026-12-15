@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`moonlight serve` reads the [protocol's registry](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0010-provider-registry.md) at its start and every two seconds while it runs.",
+  "source": "docs/adr/0013-provider-discovery.md:7"
+}

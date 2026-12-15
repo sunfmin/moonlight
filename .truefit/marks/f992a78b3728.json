@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The live routes are always there, and `/live/targets` says with `connected` whether there is any provider.",
+  "source": "docs/adr/0013-provider-discovery.md:15"
+}

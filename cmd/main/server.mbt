@@ -84,7 +84,7 @@ fn say(said : Ref[String], answer : @core.Answer) -> String? {
 async fn serve(
   db : String,
   assets : Map[String, Bytes],
-  providers~ : Array[@live.Provider] = [],
+  sessions~ : @live.Sessions = @live.Sessions::new([]),
   run : async (@moonback.App) -> Unit,
 ) -> Unit {
   guard !assets.is_empty() else {
@@ -162,14 +162,7 @@ async fn serve(
       owner("/owner", registration => Enroll(registration~))
       owner("/verdict/propose", proposal => Propose(proposal~))
       owner("/verdict", verdict => Decide(verdict~))
-      if !providers.is_empty() {
-        live_routes(
-          ctx,
-          db,
-          @live.Sessions::new(providers),
-          @service.SignIns::new(),
-        )
-      }
+      live_routes(ctx, db, sessions, @service.SignIns::new())
       // The URL is the digest: both answers are immutable.
       for route in [("/image/:digest", false), ("/thumb/:digest", true)] {
         let (path, thumbnail) = route
@@ -191,6 +184,7 @@ async fn serve_command(
   db : String,
   number : String,
   urls : Array[String],
+  discover~ : Bool,
 ) -> Unit {
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
@@ -212,8 +206,14 @@ async fn serve_command(
       )
     }
   }
-  serve(db, warren_assets(), providers~, app => {
+  let sessions = @live.Sessions::new(providers)
+  let registry = @live.registry(@env.get_env_vars())
+  serve(db, warren_assets(), sessions~, app => {
     @service.reconcile_all(db)
+    // Whoever reads the address finds the providers that already run.
+    if discover {
+      sessions.discover(registry)
+    }
     let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
     let address : Json = { "url": "http://\{listener.local_addr()}" }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))
@@ -224,6 +224,14 @@ async fn serve_command(
       group.spawn_bg(no_wait=true, () => {
         watch_store(db, line => @stdio.stderr.write(@utf8.encode(line + "\n")))
       })
+      if discover {
+        group.spawn_bg(no_wait=true, () => {
+          while true {
+            @async.sleep(2000)
+            sessions.discover(registry)
+          }
+        })
+      }
       app.serve(listener)
     })
   })

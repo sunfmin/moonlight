@@ -113,6 +113,15 @@ async fn Provider::call(
 }
 
 ///|
+/// The provider's Status, none when it does not answer within the two
+/// seconds the registry's readers wait: one that hangs holds up no other.
+async fn Provider::status(self : Provider) -> Json? noraise {
+  @async.with_timeout_opt(2000, () => self.call(Get, "/status")) catch {
+    _ => None
+  }
+}
+
+///|
 /// Who a live session belongs to. The owner's session and each agent's are
 /// separate (ADR 0003): a token opens only its own session, and only the
 /// owner's signed-in browser acts on the owner's.
@@ -157,17 +166,26 @@ pub struct Session {
 }
 
 ///|
-/// Every live session of one `moonlight serve`, on the providers it names:
-/// one per host, such as a Mac's and an iPhone's.
+/// Every live session of one `moonlight serve`, on the providers it was
+/// given and those it found in the registry (`discover`): one per host, such
+/// as a Mac's and an iPhone's.
 pub struct Sessions {
-  providers : Array[Provider]
+  given : Array[Provider]
+  /// Those found, by their url.
+  priv mut found : Map[String, Found]
   map : Map[String, Session]
   mut next : Int32
 }
 
 ///|
-pub fn Sessions::new(providers : Array[Provider]) -> Sessions {
-  { providers, map: Map([]), next: 1, }
+pub fn Sessions::new(given : Array[Provider]) -> Sessions {
+  { given, found: Map([]), map: Map([]), next: 1, }
+}
+
+///|
+/// The providers a session can be opened on now, the given ones first.
+fn Sessions::providers(self : Sessions) -> Array[Provider] {
+  [..self.given, ..self.found.values().map(f => f.provider)]
 }
 
 ///|
@@ -197,7 +215,14 @@ pub async fn Sessions::open(
 ) -> Session raise Failed {
   let target = target.unwrap_or(Json::null())
   let provider = if target is Null {
-    self.providers[0]
+    guard self.providers() is [first, ..] else {
+      raise Failed(
+        code="session not created",
+        reason="no-provider",
+        message="没有连接提供方：启动一个会登记自己的提供方（例如 tide-xcode live <dir>），或用 moonlight serve --provider 指定",
+      )
+    }
+    first
   } else {
     let key = @review.target_key(target)
     guard key != "" else {
@@ -568,12 +593,16 @@ pub async fn Sessions::freeze(
 /// Every runtime each provider says it has, by Status: none for one that
 /// does not answer, or serves a profile older than 1.2.
 async fn Sessions::runtimes(self : Sessions) -> Array[(Provider, Json)] noraise {
+  let providers = self.providers()
+  let answers = @async.all(providers.map(p => () => p.status())) catch {
+    _ => []
+  }
   let all = []
-  for provider in self.providers {
-    let status = provider.call(Get, "/status") catch { _ => continue }
-    if status is Object(s) && s.get("moonlight:runtimes") is Some(Array(rs)) {
+  for i, answer in answers {
+    if answer is Some(Object(s)) &&
+      s.get("moonlight:runtimes") is Some(Array(rs)) {
       for r in rs {
-        all.push((provider, r))
+        all.push((providers[i], r))
       }
     }
   }
@@ -588,6 +617,7 @@ async fn Sessions::runtimes(self : Sessions) -> Array[(Provider, Json)] noraise 
 /// compatibility mode). A target no device serves is served in an
 /// environment `accept` names (`compatibility`) where a runtime of it does:
 /// its row's `target` then carries the opt-in, which opens that session.
+/// `connected` says whether there is any provider at all.
 pub async fn Sessions::targets(
   self : Sessions,
   accept~ : Array[String] = [],
@@ -651,7 +681,11 @@ pub async fn Sessions::targets(
     }
     row
   })
-  { "targets": Json::array(targets), "runtimes": Json::array(all) }
+  {
+    "connected": !self.providers().is_empty(),
+    "targets": Json::array(targets),
+    "runtimes": Json::array(all),
+  }
 }
 
 ///|
@@ -674,7 +708,7 @@ fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
       } else {
         "：已连接的运行环境是 " + seen.join("；")
       }) +
-      "。请在\{family}真机上启动提供方，用 moonlight serve --provider 指给它后重开会话；模拟器、虚拟机、Mac 上的兼容模式和其他平台的宿主都不能代替。",
+      "。请在\{family}真机上启动提供方，它登记后（或用 moonlight serve --provider 指给它后）重开会话；模拟器、虚拟机、Mac 上的兼容模式和其他平台的宿主都不能代替。",
   )
 }
 
@@ -999,7 +1033,7 @@ pub fn Sessions::list(self : Sessions) -> Json {
     })
     .collect()
   {
-    "providers": Json::array(self.providers.map(p => Json::string(p.base))),
+    "providers": Json::array(self.providers().map(p => Json::string(p.base))),
     "sessions": Json::array(rows),
   }
 }

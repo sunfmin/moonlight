@@ -177,3 +177,15 @@ test "a session is annotated only when its provider names both the app's project
     assert_true(with_app(half).contains("moonlight:app"), msg=half.stringify())
   }
 }
+
+///|
+test "the registry is under XDG's state directory, or home's where that is unset or relative" {
+  let at = (env : Map[String, String]) => registry(env)
+  assert_eq(
+    at({ "XDG_STATE_HOME": "/s", "HOME": "/h" }),
+    "/s/moonlight-protocol/providers",
+  )
+  for env in [{ "HOME": "/h" }, { "XDG_STATE_HOME": "s", "HOME": "/h" }] {
+    assert_eq(at(env), "/h/.local/state/moonlight-protocol/providers")
+  }
+}
