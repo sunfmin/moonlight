@@ -394,22 +394,14 @@ fn live_update(
     Beat(beat) =>
       if s.page != Live || beat != l.beat {
         (s, @cmd.none)
-      } else if l.id == "" {
-        (
-          s,
-          @cmd.batch([
-            discovery(send),
-            @cmd.delay(send(Lived(Beat(beat))), 2000),
-          ]),
-        )
       } else {
-        (
-          s,
-          @cmd.batch([
-            call(l, "state", "", t => Stated(t), send),
-            @cmd.delay(send(Lived(Beat(beat))), 500),
-          ]),
-        )
+        let (read, wait) = if l.id == "" {
+          (discovery(send), 2000)
+        } else {
+          (call(l, "state", "", t => Stated(t), send), 500)
+        }
+        let next = @cmd.delay(send(Lived(Beat(beat))), wait)
+        (s, @cmd.batch([read, next]))
       }
     Stated(body) => {
       let stated = @wire.answer_of(body)
