@@ -53,6 +53,9 @@ priv struct Live {
   runtime : Json
   /// The targets `/live/targets` offers, each available or with its remedy.
   targets : Array[@wire.Target]
+  /// Whether this serve has a provider to open a session on: none until
+  /// `/live/targets` answers, false when the serve has no live routes.
+  connected : Bool?
 }
 
 ///|
@@ -95,7 +98,13 @@ let no_live : Live = {
   platform: "",
   runtime: Json::null(),
   targets: [],
+  connected: None,
 }
+
+///|
+/// What discovery reads in place of `/live/targets` on a serve started
+/// without `--provider`: it mounts no live routes, so the route is 404.
+let unconnected : Json = { "connected": false }
 
 ///|
 priv enum LiveMsg {
@@ -238,14 +247,14 @@ fn transition(before : @wire.State, after : @wire.State) -> String {
 /// The targets and runtimes of `/live/targets`, or "": a target an iOS app
 /// on a Mac serves in compatibility mode among them, as the owner opted in
 /// (ADR 0008).
-extern "js" fn discover() -> @js.Promise[String] =
-  #| () => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
+extern "js" fn discover(absent : String) -> @js.Promise[String] =
+  #| (absent) => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.status === 404 ? absent : r.ok ? r.text() : '').catch(() => '')
 
 ///|
 /// Reads the targets and runtimes into the page.
 fn discovery(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   @cmd.perform(t => send(Lived(Discovered(t))), () => {
-    discover().wait() catch {
+    discover(unconnected.stringify()).wait() catch {
       _ => ""
     }
   })
@@ -306,7 +315,11 @@ fn live_update(
       )
     }
     Discovered(body) => {
-      let targets = @wire.targets_of(@wire.parsed(body))
+      let answer = @wire.parsed(body)
+      // Only a serve without live routes is known to have no provider: an
+      // answer lost on the way leaves the sign-in to say what went wrong.
+      let connected = Some(answer != unconnected)
+      let targets = @wire.targets_of(answer)
       // The first available target is chosen until the owner chooses.
       let platform = if l.platform == "" &&
         targets.iter().find_first(t => t.available) is Some(t) {
@@ -314,12 +327,17 @@ fn live_update(
       } else {
         l.platform
       }
-      (with_live({ ..l, targets, platform, }), @cmd.none)
+      (with_live({ ..l, targets, platform, connected, }), @cmd.none)
     }
     Platform(platform) => (with_live({ ..l, platform, status: "", }), @cmd.none)
     Leave => {
       forget_session()
-      let next = { ..no_live, platform: l.platform, targets: l.targets, }
+      let next = {
+        ..no_live,
+        platform: l.platform,
+        targets: l.targets,
+        connected: l.connected,
+      }
       (
         with_live(next),
         @cmd.batch([
@@ -343,6 +361,7 @@ fn live_update(
         platform: @review.target_key(opened.target),
         runtime: opened.runtime,
         targets: l.targets,
+        connected: Some(true),
       }
       (
         with_live(l),
@@ -778,6 +797,15 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   } else {
     @h.p(class="status", l.status)
   }
+  if l.connected == Some(false) {
+    return @h.section(class="live", [
+      @h.h2("现场"),
+      @h.p(
+        class="unconnected",
+        "这个 Moonlight 没有接 App：moonlight serve 启动时没有给 --provider，现场打不开，也无需登录。先启动场景提供方（例如 tide-xcode webdriver），再用 moonlight serve --provider http://127.0.0.1:PORT 重新启动，PORT 是提供方打印的端口。",
+      ),
+    ])
+  }
   if l.id == "" {
     return @h.section(class="live", [
       @h.h2("现场"),
@@ -792,6 +820,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.button(
         class="start",
         disabled=l.busy ||
+          l.connected is None ||
           (l.platform != "" && !(chosen(l) is Some({ available: true, .. }))),
         on_click=send(Lived(Start)),
         "用通行密钥开始",

@@ -9,8 +9,10 @@ extern "js" fn read(path : String) -> @js.Promise[String] =
 /// The owner's passkey ceremony, all of it in the browser that holds the
 /// passkey: enroll it the first time, then have the server propose a
 /// statement at `propose`, sign it, and submit the assertion with the
-/// proposal to `submit`. Answers "" once accepted, else why not. The relying
-/// party is localhost, so a page on 127.0.0.1 moves there first.
+/// proposal to `submit`. Answers "" once accepted, else why not: the
+/// server's refusal, or for a route that does not answer (404 or 5xx with no
+/// refusal) the route and its status. The relying party is localhost, so a
+/// page on 127.0.0.1 moves there first.
 extern "js" fn ceremony(
   propose : String,
   submit : String,
@@ -27,7 +29,9 @@ extern "js" fn ceremony(
   #|   const url = buf => b64(buf).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
   #|   const call = (path, body) => fetch(path, {method:'POST', body:JSON.stringify(body),
   #|     headers:{'Content-Type':'application/json','X-Moonlight':'owner'}})
-  #|     .then(async r => ({ok:r.ok, body:await r.json().catch(()=>({}))}))
+  #|     .then(async r => ({ok:r.ok, status:r.status, path, body:await r.json().catch(()=>({}))}))
+  #|   const why = (r, refused) => r.body.error ||
+  #|     (r.status === 404 || r.status >= 500 ? `${r.path} 没有应答（HTTP ${r.status}）` : refused)
   #|   try {
   #|     const state = await fetch('/owner').then(r => r.json())
   #|     if (!state.owner) {
@@ -39,17 +43,17 @@ extern "js" fn ceremony(
   #|       const enrolled = await call('/owner', {credential:url(made.rawId),
   #|         key:b64(made.response.getPublicKey()), client:b64(made.response.clientDataJSON),
   #|         authenticator:b64(made.response.getAuthenticatorData())})
-  #|       if (!enrolled.ok) return enrolled.body.error || '登记失败'
+  #|       if (!enrolled.ok) return why(enrolled, '登记失败')
   #|     }
   #|     const asked = await call(propose, JSON.parse(body))
-  #|     if (!asked.ok) return asked.body.error || '主人验证失败'
+  #|     if (!asked.ok) return why(asked, '主人验证失败')
   #|     const got = await navigator.credentials.get({publicKey:{challenge:bytes(asked.body.challenge),
   #|       rpId:'localhost', userVerification:'required',
   #|       allowCredentials:[{type:'public-key', id:bytes(asked.body.credential)}]}})
   #|     const done = await call(submit, {...asked.body,
   #|       authenticator:b64(got.response.authenticatorData), client:b64(got.response.clientDataJSON),
   #|       signature:b64(got.response.signature)})
-  #|     return done.ok ? '' : (done.body.error || '主人验证失败')
+  #|     return done.ok ? '' : why(done, '主人验证失败')
   #|   } catch (e) {
   #|     return e && e.name === 'NotAllowedError' ? '已取消' : '通行密钥不可用'
   #|   }

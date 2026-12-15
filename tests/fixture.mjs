@@ -50,8 +50,9 @@ export async function stage(program,{db='reviews.db'}={}) {
   const servers=[]
   const errors=[]
   const t={cwd,exe,env,cli,browser,errors,url:'',images:[]}
-  t.start=async()=>{
-    const server=spawn(exe,['serve','--port','0','--provider',scenes.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  // `provider:false` starts it as the owner may, with no app connected.
+  t.start=async({provider=true}={})=>{
+    const server=spawn(exe,['serve','--port','0',...(provider?['--provider',scenes.url]:[])],{cwd,env,stdio:['ignore','pipe','inherit']})
     servers.push(server)
     const [data]=await once(server.stdout,'data',{signal:AbortSignal.timeout(10000)})
     t.url=JSON.parse(data).url

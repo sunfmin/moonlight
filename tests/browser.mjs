@@ -16,6 +16,11 @@ async function restored(page,y) {
   await settle(page)
   assert.equal(await page.evaluate(()=>scrollY),y)
 }
+// Waits until an opened project shows its `count` prints: its cover comes
+// first, the others when its own read answers (ADR 0011).
+async function opened(page,count) {
+  await page.waitForFunction(n=>document.querySelectorAll('.print').length===n,count)
+}
 
 await main(import.meta,async t=>{
   const {cli,open}=t
@@ -33,8 +38,7 @@ await main(import.meta,async t=>{
   assert.equal(await page.locator('.entry').count(),5)
   await scroll(page,380)
   await page.locator('.project',{hasText:'Atlas'}).click()
-  await page.waitForSelector('.prints')
-  assert.equal(await page.locator('.print').count(),3)
+  await opened(page,3)
   await page.locator('.print').first().click()
   await page.click('.compare')
   await page.waitForSelector('.pair')
@@ -58,7 +62,7 @@ await main(import.meta,async t=>{
     const check=await open(width)
     if(width===390) {
       await check.locator('.project').first().tap()
-      await check.waitForSelector('.prints')
+      await opened(check,3)
       await scroll(check,500)
       await check.locator('.print').nth(1).tap()
       await check.tap('.back')
@@ -125,4 +129,40 @@ await main(import.meta,async t=>{
   assert.match(await review.innerText('.response'),/Adjusted/)
   await review.close()
   console.log('Packaged library, history, comparison, scroll, draft, retry, resize, feedback, acknowledgement and restart passed')
+  await unanswered(t)
+  await t.stop()
+  await unconnected(t)
 })
+
+// A serve with no provider says so on 现场, before any passkey ceremony,
+// and offers no sign-in that cannot succeed.
+async function unconnected(t) {
+  await t.start({provider:false})
+  const page=await t.open(1280)
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.waitForSelector('.live .unconnected')
+  const said=await page.innerText('.live')
+  for(const words of [/没有接 App/,/--provider http:\/\/127\.0\.0\.1:PORT/,/tide-xcode webdriver/])assert.match(said,words)
+  assert.equal(await page.locator('.live .start').count(),0)
+  await page.close()
+  console.log('No provider said on the live page, with no sign-in, passed')
+}
+
+// A sign-in route that does not answer is named with its status, never
+// taken for the owner's passkey failing.
+async function unanswered(t) {
+  const page=await t.open(1280)
+  await page.route(u=>u.pathname==='/owner',route=>route.request().method()==='GET'
+    ?route.fulfill({json:{owner:{key:'k'}}}):route.continue())
+  await page.route(u=>u.pathname==='/owner/nonce',route=>route.fulfill({status:404,body:''}))
+  await page.goto(t.url.replace('127.0.0.1','localhost'))
+  await page.getByRole('button',{name:'现场',exact:true}).click()
+  await page.waitForSelector('.live .start:not([disabled])')
+  await page.click('.live .start')
+  await page.waitForSelector('.live .status')
+  const said=await page.innerText('.live .status')
+  assert.match(said,/\/owner\/nonce 没有应答（HTTP 404）/)
+  assert.doesNotMatch(said,/主人验证失败/)
+  await page.close()
+  console.log('A sign-in route answering 404 named, not taken for the passkey, passed')
+}
