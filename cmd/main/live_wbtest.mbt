@@ -749,7 +749,7 @@ async test "the registry leads only to a loopback provider whose process runs an
       @json.from_json(@json.parse(ran.stdout_text()))
     }
     let (runs, gone) = (pid("echo $PPID"), pid("echo $$"))
-    let register = async fn(fields : Map[String, Json]) -> Unit {
+    let register = async fn(fields : Map[String, Json], name : String) -> Unit {
       let file : Map[String, Json] = {
         "url": Json::string(url),
         "pid": Json::number(runs),
@@ -761,7 +761,7 @@ async test "the registry leads only to a loopback provider whose process runs an
       for key, value in fields {
         file[key] = value
       }
-      @fs.write_text("\{dir}/one.json", Json::object(file).stringify())
+      @fs.write_text("\{dir}/\{name}", Json::object(file).stringify())
     }
     let connected = async fn(sessions : @live.Sessions) -> Bool {
       sessions.discover(dir)
@@ -780,27 +780,38 @@ async test "the registry leads only to a loopback provider whose process runs an
         { "started": Json::null() },
       ]
       for fields in refused {
-        register(fields)
+        register(fields, "one.json")
         assert_false(connected(sessions), msg=Json::object(fields).stringify())
       }
-      register({})
+      @fs.remove("\{dir}/one.json")
+      // A file still being written is no provider's yet, by either name.
+      for name in [".one.json", "one.json.tmp"] {
+        register({}, name)
+        assert_false(connected(sessions), msg=name)
+      }
+      register({}, "one.json")
       @fs.write_text("\{dir}/broken.json", "{")
       assert_true(connected(sessions))
       let session = sessions.open(Agent)
       let held = () => sessions.find(session.id, session.token) is Some(_)
       // One that answers late twice stays, and leaves the third time.
-      register({ "provider": "another" })
+      register({ "provider": "another" }, "one.json")
       assert_true(connected(sessions) && connected(sessions) && held())
       assert_false(connected(sessions) || held())
       // One that takes its file away leaves at once, its sessions ended.
-      register({})
+      register({}, "one.json")
       assert_true(connected(sessions))
       let again = sessions.open(Agent)
+      // One given at the start is the same provider when it registers too.
+      let given = @live.Sessions::new([@live.Provider::new(url)])
+      assert_true(connected(given))
+      assert_true(
+        given.list() is Object(o) && o.get("providers") == Some([url]),
+      )
       @fs.remove("\{dir}/one.json")
       assert_false(connected(sessions))
       assert_true(sessions.find(again.id, again.token) is None)
-      // One given at the start stays whatever the registry says.
-      let given = @live.Sessions::new([@live.Provider::new(url)])
+      // It stays whatever the registry says.
       let kept = given.open(Agent)
       assert_true(connected(given))
       assert_true(given.find(kept.id, kept.token) is Some(_))

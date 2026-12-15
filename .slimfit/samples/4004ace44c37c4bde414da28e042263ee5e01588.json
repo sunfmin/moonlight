@@ -1,0 +1,29 @@
+{
+  "tip": "4004ace44c37c4bde414da28e042263ee5e01588",
+  "from": "c8da2c02ed25dbc42c6a1188800eedd8f3806998",
+  "pool": 86,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/main.mbt:302:10: replace s.arrived.contains(digest) with true in update [m-8491978a91d3be8a]",
+        "outcome": "killed"
+      },
+      {
+        "name": "live/registry.mbt:41:30: replace && with || in claim [m-ad180f973f9325f9]",
+        "outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/originals.mbt:44:60: replace true with false in fetch_originals [m-d0774e1f33a81632]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:398:31: replace l.id == \"\" with true in live_update [m-2cbf32668a3d3b27]",
+        "outcome": "survived"
+      },
+      {
+        "name": "cmd/main/server.mbt:50:6: replace req.headers.get(\"if-none-match\") == Some(tag) with false in render_polled [m-d2ce995e3688cc19]",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 ///|
 /// Give Node a URL and the browser APIs used by navigation. Restore the
-/// globals after each test, including Node's real fetch.
+/// globals after each test, including Node's real fetch. A delay never ends.
 extern "js" fn browser(hash : String) -> () -> Unit =
   #| hash => {
   #|   const location = new URL('http://localhost/' + hash)
@@ -8,6 +8,7 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|     location,
   #|     history: {pushState(_, title, url) { location.href = new URL(url, location) }},
   #|     scrollY: 320,
+  #|     setTimeout() {},
   #|     window: {
   #|       location, scrollTo(x, y) { globalThis.scrollY = y },
   #|       queueMicrotask: f => f(), requestAnimationFrame: f => f(0)

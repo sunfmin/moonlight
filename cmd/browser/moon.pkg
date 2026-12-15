@@ -18,3 +18,8 @@ pkgtype(kind: "executable")
 import {
   "moonbitlang/core/async",
 } for "wbtest"
+
+// The async tests stand browser globals in Node's one global object: one at a
+// time, or each reads another's.
+
+max_concurrent_tests = 1

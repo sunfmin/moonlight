@@ -474,3 +474,21 @@ test "next walks every row of a scene once, in order, though two of its variants
   }
   assert_eq(visited, [1, 2, 3, 0])
 }
+
+///|
+async test "a poll reads the open session's state, or the targets without one, and stops off the page or once a newer round began" {
+  // What a poll of `beat` requests, "" for nothing.
+  let requested = async fn(s : Model, beat : Int32) -> String {
+    let cleanup = browser("")
+    defer cleanup()
+    run_effects(step(s, Lived(Beat(beat))).1)
+    requested_after_microtasks().wait()
+  }
+  let open = { ..two_scenes(), page: Live, }
+  let beat = open.live.beat
+  assert_eq(requested(open, beat), "/live/\{open.live.id}/state")
+  assert_eq(requested(open, beat - 1), "")
+  assert_eq(requested({ ..open, page: Projects, }, beat), "")
+  let targets = requested({ ..open, live: no_live, }, no_live.beat)
+  assert_true(targets.has_prefix("/live/targets"), msg=targets)
+}
