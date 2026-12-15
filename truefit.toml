@@ -341,3 +341,36 @@ name = "given-provider-stays"
 says = "A provider given with `--provider` is never removed by the registry, and its sessions reconnect as [0006](0006-live-control.md) says."
 source = "docs/adr/0013-provider-discovery.md:11"
 check = ["test the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions"]
+
+[[promise]]
+name = "busy-provider-kept"
+says = "One that only fails to answer leaves after three looks in a row, as a busy host answers late and leaving ends sessions."
+source = "docs/adr/0013-provider-discovery.md:9"
+check = ["test the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions"]
+
+[[promise]]
+name = "connected-says-any-provider"
+says = "The live routes are always there, and `/live/targets` says with `connected` whether there is any provider."
+source = "docs/adr/0013-provider-discovery.md:15"
+check = ["test the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions", "test a serve with no provider says so on the live page and offers no sign-in"]
+
+[[promise]]
+name = "registry-followed"
+says = "`moonlight serve` reads the [protocol's registry](https://github.com/sunfmin/moonlight-protocol/blob/main/docs/adr/0010-provider-registry.md) at its start and every two seconds while it runs."
+source = "docs/adr/0013-provider-discovery.md:7"
+kept = "tests/live.mjs keeps it on the packaged binary and the protocol's reference provider; scripts/test-names.sh lists MoonBit's tests alone"
+kept_until = "2027-06-15"
+
+[[promise]]
+name = "registry-ignored"
+says = "`--no-discover` ignores the registry, so a test never meets the providers of the host it runs on."
+source = "docs/adr/0013-provider-discovery.md:11"
+kept = "tests/live.mjs keeps it on the packaged binary; scripts/test-names.sh lists MoonBit's tests alone"
+kept_until = "2027-06-15"
+
+[[promise]]
+name = "live-page-follows"
+says = "现场 reads it every two seconds while no session is open, so it goes from how to start a provider to the sign-in by itself."
+source = "docs/adr/0013-provider-discovery.md:15"
+kept = "tests/browser.mjs keeps it in the browser; scripts/test-names.sh lists MoonBit's tests alone"
+kept_until = "2027-06-15"
