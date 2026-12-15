@@ -16,6 +16,11 @@ async function restored(page,y) {
   await settle(page)
   assert.equal(await page.evaluate(()=>scrollY),y)
 }
+// Waits until an opened project shows its `count` prints: its cover comes
+// first, the others when its own read answers (ADR 0011).
+async function opened(page,count) {
+  await page.waitForFunction(n=>document.querySelectorAll('.print').length===n,count)
+}
 
 await main(import.meta,async t=>{
   const {cli,open}=t
@@ -33,8 +38,7 @@ await main(import.meta,async t=>{
   assert.equal(await page.locator('.entry').count(),5)
   await scroll(page,380)
   await page.locator('.project',{hasText:'Atlas'}).click()
-  await page.waitForSelector('.prints')
-  assert.equal(await page.locator('.print').count(),3)
+  await opened(page,3)
   await page.locator('.print').first().click()
   await page.click('.compare')
   await page.waitForSelector('.pair')
@@ -58,7 +62,7 @@ await main(import.meta,async t=>{
     const check=await open(width)
     if(width===390) {
       await check.locator('.project').first().tap()
-      await check.waitForSelector('.prints')
+      await opened(check,3)
       await scroll(check,500)
       await check.locator('.print').nth(1).tap()
       await check.tap('.back')
