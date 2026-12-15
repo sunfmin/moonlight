@@ -61,9 +61,16 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 
 ///|
 /// A version's thumbnail, read only as it nears the screen: the lists and
-/// strips show these (ADR 0011).
+/// strips show these (ADR 0011). `loading` is in `attrs` to be set before
+/// `src`: Chromium reads a URL that an earlier list has put off as soon as
+/// `src` is set, so set after it, opening a version from its project's wall
+/// read every thumbnail of the rail.
 fn image(v : @review.Version) -> @h.Html {
-  @h.img(src="/thumb/" + v.digest, alt=v.screen, loading="lazy")
+  @h.img(
+    attrs=@h.Attrs::build().loading("lazy"),
+    src="/thumb/" + v.digest,
+    alt=v.screen,
+  )
 }
 
 ///|

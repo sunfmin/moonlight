@@ -2,7 +2,7 @@
 // back and forward land where they were; and what it moves over a slow link:
 // the thumbnail first, the neighbours ahead, and next to nothing when idle.
 import assert from 'node:assert/strict'
-import {main,library} from './fixture.mjs'
+import {main,library,many} from './fixture.mjs'
 
 const atlas='/#page=project/Atlas'
 
@@ -14,6 +14,7 @@ await main(import.meta,async t=>{
   await navigation(page,t.browser)
   await switching(t)
   await idle(t)
+  await rail(t)
   console.log('Journal, project, gallery and image URLs, reload, back and forward passed')
 })
 
@@ -55,6 +56,47 @@ async function switching(t) {
   await shows(digests[1])
   await page.close()
   console.log('Thumbnail before the original, next and previous fetched ahead passed')
+}
+
+// A project of 120 versions opened from its wall: the rail reads only the
+// thumbnails near what it shows, and the rest as it is scrolled. Chromium
+// reads a lazy image at most 2500 px ahead (its distance on a slow link), so
+// the bound is the rows of 94 px in the rail's height and that.
+async function rail(t) {
+  const count=120
+  await many(t,'Trail',count)
+  const page=await t.open(1280)
+  const asked=new Set()
+  page.on('request',r=>{
+    const path=new URL(r.url()).pathname
+    if(path.startsWith('/thumb/'))asked.add(path)
+  })
+  // Waits until no thumbnail has been asked for in half a second.
+  const quiet=async()=>{
+    for(let before=-1;before!==asked.size;){
+      before=asked.size
+      await page.waitForTimeout(500)
+    }
+  }
+  await page.goto(t.url+'/#page=project/Trail')
+  await page.waitForFunction(n=>document.querySelectorAll('.print').length===n,count)
+  await quiet()
+  const wall=asked.size
+  await page.locator('.print').nth(2).click()
+  await page.waitForSelector('.rail')
+  await quiet()
+  const opened=asked.size-wall
+  const height=await page.locator('.rail').evaluate(e=>e.clientHeight)
+  const bound=Math.ceil((height+2500)/94)
+  console.log('Opened one of',count,'versions:',opened,'thumbnails after the wall\'s',wall+', bound',bound)
+  assert(wall+opened<count && opened<=bound,opened+' thumbnails, over '+bound)
+  for(let top=0;top<count*94;top+=height){
+    await page.locator('.rail').evaluate((e,top)=>{e.scrollTop=top},top)
+    await page.waitForTimeout(50)
+  }
+  await page.waitForFunction(()=>[...document.querySelectorAll('.rail img')].every(i=>i.complete && i.naturalWidth>0))
+  assert.equal(asked.size,count,'Scrolling the rail reads the rest')
+  await page.close()
 }
 
 // Ten seconds of a project open with nothing changing, by the bytes of every
