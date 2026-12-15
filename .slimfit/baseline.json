@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 10786,
-      "test_lines": 5289,
-      "tests": 106,
+      "prod_lines": 10825,
+      "test_lines": 5375,
+      "tests": 110,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 2474,
+      "covered_lines": 2481,
       "uncovered_lines": 195
     }
   },
@@ -17,6 +17,13 @@
       "from": 0.0,
       "to": 2.0,
       "reason": "serve_command's store-polling loop (m-1ee524687800a7ba, while true->false) and its no_wait spawn (m-58c1a0a93b853e30) run only in the packaged binary: the debug build refuses to serve, so no fast test reaches them; no_wait=false is equivalent while app.serve never returns. Follow-up issue moves the loop out to kill the first."
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "cmd/browser/live.mbt:107 replace false with true is equivalent: unconnected is a private sentinel, handed to discover() for a 404 and compared with in Discovered, both by the one constant; no server answer carries a connected field, so its literal value is never observable"
     }
   ],
   "kept": [],
@@ -97,7 +104,7 @@
   "measured": {
     "moonbit": {
       "uncovered_lines": 627,
-      "test_seconds": 8.348
+      "test_seconds": 8.629
     }
   }
 }

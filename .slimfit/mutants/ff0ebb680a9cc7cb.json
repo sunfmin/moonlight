@@ -1,0 +1,22 @@
+{
+  "tree": "8cc8ca23120a17abe84597544a398e80c5501e50+d1fba762150c532c",
+  "picker": "codex:01a277e4-7937-7511-8541-0b76355a23af:default",
+  "author": "claude-code:ce26290c-1579-50f2-90cf-38176eaefd86:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:364:25: replace true with false in live_update [m-e0da70efe6f8f904]",
+        "why": "The new tests stop before a session opens, so they would miss a successful sign-in rendering the no-provider message.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:107:41: replace false with true [m-3a020c9f1a258f57]",
+        "why": "The 404 fallback and its classifier share the same sentinel, and the render test uses it too, so none of these paths independently checks its literal value.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 33
+}
