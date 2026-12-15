@@ -56,6 +56,24 @@ Dir.mktmpdir do |root|
   output, status = run.call('The x binary: parses a command', 'dry')
   raise "dry accepted a stock desc: #{output}" if status.success? || !output.include?('release: refusing desc')
   puts "release desc checks passed for '#{desc}'"
+  # The formula's agent lines: the skill's description, its one home.
+  skill = "#{root}/skills/moonlight/SKILL.md"
+  output, status = run.call(desc, 'agent')
+  raise "marked a tool without a skill: #{output}" unless status.success? && output.empty?
+  FileUtils.mkdir_p(File.dirname(skill))
+  FileUtils.cp('skills/moonlight/SKILL.md', skill)
+  sentence = YAML.safe_load(File.read(skill, encoding: 'UTF-8')[/\A---\n(.*?)^---$/m, 1]).fetch('description')
+  output, status = run.call(desc, 'agent')
+  expected = "  # audience: agent\n  # agent-when: #{sentence}\n"
+  raise "wrong agent lines: #{output}" unless status.success? && output.b == expected.b
+  File.write(skill, "---\ndescription: >\n  Use when a note\n  waits.\nname: x\n---\ndescription: body\n")
+  output, status = run.call(desc, 'agent')
+  raise "folded: #{output}" unless status.success? && output.end_with?("# agent-when: Use when a note waits.\n")
+  File.write(skill, "---\ndescription: Reviews screenshots.\n---\n")
+  %w[agent dry].each do |mode|
+    output, status = run.call(desc, mode)
+    raise "#{mode} accepted no 'Use when': #{output}" if status.success? || !output.include?("does not begin with 'Use when'")
+  end
 end
 
 jobs = YAML.load_file('.github/workflows/release.yml').fetch('jobs')

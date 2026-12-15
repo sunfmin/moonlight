@@ -1,6 +1,6 @@
 ---
 name: moonlight
-description: Use when checking a Moonlight installation or looking up the available local screenshot review commands.
+description: Use when the user names Moonlight, the browser page where they review an app's screenshots and drive its live screens (现场), or says that page won't open, shows no 现场 or can't take notes (不能标注); or when a task puts PNGs or captures on it, starts its server, reads or answers the notes and approvals left there, asks the owner to approve a screen or flow, or follows a context copied from it (复制上下文).
 ---
 
 # Moonlight
