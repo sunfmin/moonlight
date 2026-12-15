@@ -19,8 +19,9 @@ moon check --deny-warn --target js cmd/browser
 npm ci --no-audit --no-fund --ignore-scripts --prefer-offline
 # The pure packages' contracts, alone, before the tests.
 moon prove
-# Every scratch directory a test makes is gone after: one the tests leave
-# (its maker ended) fails here, named (scripts/scratch-left.sh).
+# Every scratch directory a test makes is gone after: one the steps up to the
+# browser tests leave (its maker ended) fails below, named
+# (scripts/scratch-left.sh).
 scratch_before=$(mktemp)
 trap 'rm -f "$scratch_before"' EXIT
 scripts/scratch-left.sh list >"$scratch_before"
@@ -28,7 +29,6 @@ scripts/scratch-left.sh list >"$scratch_before"
 # `moon test`: it holds the change to its baseline (`slimfit help
 # factorium`).
 slimfit check
-scripts/scratch-left.sh check "$scratch_before"
 ruby tests/release.rb
 # What a cut releases, built into a temporary directory, its formula checked
 # (packaging/release.sh). First, as it renews a stale version stamp: the
@@ -52,6 +52,9 @@ fi
 if ! lightbox add --submitter "Moonlight browser tests" _build/renders >_build/handoff.json 2>_build/handoff.log; then
     echo "gate: Lightbox unavailable, renders remain in _build/renders" >&2
 fi
+# After the last step that runs moonlight or makes scratch: the tests,
+# release.sh dry's build, the browser tests and the binary they serve.
+scripts/scratch-left.sh check "$scratch_before"
 moon build --target native --release
 # The documents, each under its kind and within its budget.
 docfit check
