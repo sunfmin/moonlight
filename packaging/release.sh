@@ -139,6 +139,30 @@ toolchain() {
     . scripts/moon-path
 }
 
+# bundle <warren>: `warren build --bundle` of cmd/main into dist/. warren
+# builds in /tmp/warren-bundle.<its pid>.<random> (moonbitlang/async's
+# tmpdir, which reads no TMPDIR on macOS or Linux), ~40 MiB, and removes it
+# when it ends, on a TERM too, but not when it is killed (a command `factorium
+# worker exclusive` cuts short gets KILL 2 s after TERM): one left so is
+# removed here, before and after, as is every one of this user's whose maker
+# has ended; one whose maker still runs (a build beside this one) is kept
+# (moonlight#40).
+bundle() {
+    bundle_sweep
+    status=0
+    "$1" build --bundle --server-entry cmd/main || status=$?
+    bundle_sweep
+    return "$status"
+}
+
+bundle_sweep() {
+    find /tmp/ -maxdepth 1 -user "$(id -u)" -name 'warren-bundle.*' | while IFS= read -r dir; do
+        pid=$(basename "$dir" | awk -F. 'NF >= 3 { print $(NF - 1) }')
+        case "$pid" in '' | *[!0-9]*) continue ;; esac
+        kill -0 "$pid" 2>/dev/null || rm -rf "$dir"
+    done
+}
+
 # binary <release or empty> <outdir>: the binary in <outdir>, `<name>`, or
 # `<name>.exe` on Windows; answers (in $version) the version it says, and (in
 # $bin) its path. An empty release builds the development form.
@@ -157,7 +181,7 @@ binary() {
     if [ ! -x "$tools/warren" ] && [ ! -x "$tools/warren.exe" ]; then
         moon install "moonbit-community/warren@$warren_version" --bin "$tools"
     fi
-    "$tools/warren" build --bundle --server-entry cmd/main || {
+    bundle "$tools/warren" || {
         rm -f "$STAMP"
         exit 1
     }
