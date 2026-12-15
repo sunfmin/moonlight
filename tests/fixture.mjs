@@ -40,7 +40,7 @@ export async function stage(program,{db='reviews.db'}={}) {
   const cwd=mkdtempSync(join(tmpdir(),'moonlight-'))
   const exe=join(cwd,'moonlight')
   copyFileSync(program,exe)
-  const env={...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,'tracker.json'),MOONLIGHT_DB:join(cwd,db)}
+  const env={...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,'tracker.json'),MOONLIGHT_DB:join(cwd,db),XDG_STATE_HOME:join(cwd,'state')}
   const cli=(...args)=>JSON.parse(execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000}))
   const scenes=await provider()
   const browser=await chromium.launch({
@@ -50,7 +50,8 @@ export async function stage(program,{db='reviews.db'}={}) {
   const servers=[]
   const errors=[]
   const t={cwd,exe,env,cli,browser,errors,url:'',images:[]}
-  // `provider:false` starts it as the owner may, with no app connected.
+  // `provider:false` starts it as the owner may, with no app connected: it
+  // finds those registered under the stage's `cwd`, never this host's.
   t.start=async({provider=true}={})=>{
     const server=spawn(exe,['serve','--port','0',...(provider?['--provider',scenes.url]:[])],{cwd,env,stdio:['ignore','pipe','inherit']})
     servers.push(server)

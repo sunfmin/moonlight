@@ -3,6 +3,7 @@
 supported_targets = "+native"
 
 import {
+  "moonbitlang/core/async",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/base64",
@@ -10,6 +11,6 @@ import {
   "moonlight/wire",
 }
 
-import {
-  "moonbitlang/core/async",
-} for "wbtest"
+options(
+  "native-stub": [ "pid.c" ],
+)

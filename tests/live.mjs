@@ -10,6 +10,7 @@ import {join,resolve} from 'node:path'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
 import {REFERENCE_HOSTS,MAC_ONLY_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
+import {startRegistered} from 'moonlight-protocol/conformance/registry.mjs'
 import {provider,provenance} from './fixture.mjs'
 
 const iphone={platform:'ios',deviceFamily:'iphone'}
@@ -51,11 +52,11 @@ async function main() {
   const started=Date.now()
 
   // A provider that is not on loopback is refused before anything listens.
-  const refused=spawn(exe,['serve','--port','0','--provider','http://example.com:80'],{cwd,env,stdio:['ignore','pipe','pipe']})
+  const refused=spawn(exe,['serve','--port','0','--no-discover','--provider','http://example.com:80'],{cwd,env,stdio:['ignore','pipe','pipe']})
   const [code]=await once(refused,'exit')
   assert.notEqual(code,0)
 
-  const server=spawn(exe,['serve','--port','0','--provider',fixture.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  const server=spawn(exe,['serve','--port','0','--no-discover','--provider',fixture.url],{cwd,env,stdio:['ignore','pipe','inherit']})
   try {
     const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
     const url=JSON.parse(line).url
@@ -179,6 +180,7 @@ async function main() {
     await fixture.close()
   }
   await targets(exe,cwd,env,cli)
+  await discovered(exe,cwd,env)
   rmSync(cwd,{recursive:true,force:true})
   await annotated(exe)
 }
@@ -205,7 +207,7 @@ async function annotated(exe) {
   writeFileSync(join(cwd,'checkouts.json'),JSON.stringify([{name:'moonlight-protocol',path:repo,base:'main',proving:'proving'}]))
   const current=await provider()
   const legacy=await provider(0,{legacy:true})
-  const server=spawn(exe,['serve','--port','0','--provider',current.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  const server=spawn(exe,['serve','--port','0','--no-discover','--provider',current.url],{cwd,env,stdio:['ignore','pipe','inherit']})
   try {
     const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
     const url=JSON.parse(line).url
@@ -254,7 +256,7 @@ async function annotated(exe) {
   }
   // A provider of 1.1 names no app: its session says which profile it must
   // serve, and its notes are refused.
-  const old=spawn(exe,['serve','--port','0','--provider',legacy.url],{cwd,env,stdio:['ignore','pipe','inherit']})
+  const old=spawn(exe,['serve','--port','0','--no-discover','--provider',legacy.url],{cwd,env,stdio:['ignore','pipe','inherit']})
   try {
     const [line]=await once(old.stdout,'data',{signal:AbortSignal.timeout(20000)})
     const l=await open(JSON.parse(line).url)
@@ -280,7 +282,7 @@ async function targets(exe,cwd,env,cli) {
   const devices=await provider(0,{hosts:REFERENCE_HOSTS.filter(h=>h.runtime.platform!=='macos')})
   const legacy=await provider(0,{legacy:true})
   const serve=async (...fixtures)=>{
-    const server=spawn(exe,['serve','--port','0',...fixtures.flatMap(f=>['--provider',f.url])],{cwd,env,stdio:['ignore','pipe','inherit']})
+    const server=spawn(exe,['serve','--port','0','--no-discover',...fixtures.flatMap(f=>['--provider',f.url])],{cwd,env,stdio:['ignore','pipe','inherit']})
     const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
     return {server,url:JSON.parse(line).url}
   }
@@ -356,6 +358,55 @@ async function targets(exe,cwd,env,cli) {
     await Promise.all([macOnly.close(),devices.close(),legacy.close()])
   }
   console.log(`Target-bound live sessions passed in ${Date.now()-started} ms`)
+}
+
+// The reference provider found by the file it registers: a serve given no
+// provider lists it once it starts and drops it, and its sessions, once it
+// stops, with no restart; `--no-discover` sees none of it.
+async function discovered(exe,cwd,env) {
+  const started=Date.now()
+  const state=join(cwd,'state')
+  const serve=async (...flags)=>{
+    const server=spawn(exe,['serve','--port','0',...flags],{cwd,env:{...env,XDG_STATE_HOME:state},stdio:['ignore','pipe','inherit']})
+    const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    return {server,url:JSON.parse(line).url}
+  }
+  const listed=async url=>(await fetch(`${url}/live/targets`)).json()
+  // Waits for `url` to list providers or none, and answers what it lists.
+  const until=async (url,connected)=>{
+    for(const end=Date.now()+15000;Date.now()<end;){
+      const now=await listed(url)
+      if(now.connected===connected)return now
+      await new Promise(r=>setTimeout(r,100))
+    }
+    assert.fail(`never connected: ${connected}`)
+  }
+  const command=`"${process.execPath}" "${resolve('node_modules/moonlight-protocol/conformance/run.mjs')}" --serve 0`
+  const [run,deaf]=[await serve(),await serve('--no-discover')]
+  let fixture
+  try {
+    assert.equal((await listed(run.url)).connected,false)
+    const none=await fetch(`${run.url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:'{}'})
+    assert.deepEqual([none.status,(await none.json()).reason],[409,'no-provider'])
+    fixture=await startRegistered(command,state)
+    const now=await until(run.url,true)
+    assert.equal(now.targets.find(t=>t.key==='ios/iphone').provider,fixture.url)
+    const session=await open(run.url,iphone)
+    assert.equal((await session.ok('state')).runtime.deviceFamily,'iphone')
+    assert.equal((await listed(deaf.url)).connected,false)
+    await fixture.stop()
+    assert.deepEqual((await until(run.url,false)).runtimes,[])
+    assert.equal((await session.call('state')).status,404)
+    // One that runs before the serve is there from its first answer.
+    fixture=await startRegistered(command,state)
+    const second=await serve()
+    try {assert.equal((await listed(second.url)).connected,true)} finally {second.server.kill()}
+  } finally {
+    run.server.kill()
+    deaf.server.kill()
+    fixture?.end()
+  }
+  console.log(`Providers found in the registry passed in ${Date.now()-started} ms`)
 }
 
 if (import.meta.url===`file://${process.argv[1]}`) await main()

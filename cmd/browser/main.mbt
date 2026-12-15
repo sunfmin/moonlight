@@ -59,7 +59,7 @@ priv struct Model {
   /// The discussion the studio's panel shows, 0 for none (ADR 0010).
   discussion : Int32
   /// The originals being fetched, and those that arrived, by digest
-  /// (ADR 0013).
+  /// (ADR 0014).
   fetching : Array[String]
   arrived : Array[String]
 }

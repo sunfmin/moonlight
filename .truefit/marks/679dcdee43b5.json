@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "A provider could be reached only through a `--provider` given when `moonlight serve` started, so Moonlight was restarted each time one was started or upgraded.",
+  "source": "docs/adr/0013-provider-discovery.md:3"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "`--no-discover` ignores the registry, so a test never meets the providers of the host it runs on.",
+  "source": "docs/adr/0013-provider-discovery.md:11"
+}

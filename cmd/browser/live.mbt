@@ -53,9 +53,13 @@ priv struct Live {
   runtime : Json
   /// The targets `/live/targets` offers, each available or with its remedy.
   targets : Array[@wire.Target]
+  /// Whether the owner chose `platform`, else it follows what is available.
+  chose : Bool
   /// Whether this serve has a provider to open a session on: none until
-  /// `/live/targets` answers, false when the serve has no live routes.
+  /// `/live/targets` answers.
   connected : Bool?
+  /// The round of polls that goes on: a newer one ends the older.
+  beat : Int32
 }
 
 ///|
@@ -98,19 +102,18 @@ let no_live : Live = {
   platform: "",
   runtime: Json::null(),
   targets: [],
+  chose: false,
   connected: None,
+  beat: 0,
 }
-
-///|
-/// What discovery reads in place of `/live/targets` on a serve started
-/// without `--provider`: it mounts no live routes, so the route is 404.
-let unconnected : Json = { "connected": false }
 
 ///|
 priv enum LiveMsg {
   Start
   Opened(String)
+  /// Starts polling, in a new round; the next poll of a round.
   Poll
+  Beat(Int32)
   Stated(String)
   Framed(String)
   Inspected(String)
@@ -165,7 +168,6 @@ extern "js" fn open_session(body : String) -> @js.Promise[String] =
   #|   const opened = await fetch('/live', {method: 'POST', headers: {'X-Moonlight': 'live'}, body})
   #|   const text = await opened.text()
   #|   if (opened.ok) sessionStorage.setItem('moonlight-live', text)
-  #|   else if (opened.status === 404) return JSON.stringify({error: '这个 Moonlight 没有接提供方：用 moonlight serve --provider 启动'})
   #|   return text || JSON.stringify({error: '无法连接提供方'})
   #| }
 
@@ -247,14 +249,14 @@ fn transition(before : @wire.State, after : @wire.State) -> String {
 /// The targets and runtimes of `/live/targets`, or "": a target an iOS app
 /// on a Mac serves in compatibility mode among them, as the owner opted in
 /// (ADR 0008).
-extern "js" fn discover(absent : String) -> @js.Promise[String] =
-  #| (absent) => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.status === 404 ? absent : r.ok ? r.text() : '').catch(() => '')
+extern "js" fn discover() -> @js.Promise[String] =
+  #| () => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
 
 ///|
 /// Reads the targets and runtimes into the page.
 fn discovery(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   @cmd.perform(t => send(Lived(Discovered(t))), () => {
-    discover(unconnected.stringify()).wait() catch {
+    discover().wait() catch {
       _ => ""
     }
   })
@@ -316,12 +318,19 @@ fn live_update(
     }
     Discovered(body) => {
       let answer = @wire.parsed(body)
-      // Only a serve without live routes is known to have no provider: an
-      // answer lost on the way leaves the sign-in to say what went wrong.
-      let connected = Some(answer != unconnected)
+      // Only a serve that says so has no provider: an answer lost on the way
+      // changes nothing, and leaves the sign-in to say what went wrong.
+      guard answer is Object(o) else {
+        let connected = Some(l.connected.unwrap_or(true))
+        return (with_live({ ..l, connected, }), @cmd.none)
+      }
+      let connected = Some(!(o.get("connected") is Some(False)))
       let targets = @wire.targets_of(answer)
-      // The first available target is chosen until the owner chooses.
-      let platform = if l.platform == "" &&
+      // The first available target is chosen until the owner chooses or a
+      // session is bound to one.
+      let free = l.id == "" && !l.chose
+      let platform = if free &&
+        !targets.iter().any(t => t.key == l.platform && t.available) &&
         targets.iter().find_first(t => t.available) is Some(t) {
         t.key
       } else {
@@ -329,7 +338,8 @@ fn live_update(
       }
       (with_live({ ..l, targets, platform, connected, }), @cmd.none)
     }
-    Platform(platform) => (with_live({ ..l, platform, status: "", }), @cmd.none)
+    Platform(platform) =>
+      (with_live({ ..l, platform, chose: true, status: "", }), @cmd.none)
     Leave => {
       forget_session()
       let next = {
@@ -337,6 +347,7 @@ fn live_update(
         platform: l.platform,
         targets: l.targets,
         connected: l.connected,
+        beat: l.beat,
       }
       (
         with_live(next),
@@ -362,6 +373,7 @@ fn live_update(
         runtime: opened.runtime,
         targets: l.targets,
         connected: Some(true),
+        beat: l.beat,
       }
       (
         with_live(l),
@@ -372,26 +384,32 @@ fn live_update(
         ]),
       )
     }
+    Poll => {
+      let l = { ..l, beat: l.beat + 1, }
+      live_update(with_live(l), Beat(l.beat), send)
+    }
     // While the page shows, the state is read twice a second; a new frame
-    // is fetched only when the state names one.
-    Poll =>
-      if s.page != Live {
+    // is fetched only when the state names one. With no session the targets
+    // are read again, as providers start and stop.
+    Beat(beat) =>
+      if s.page != Live || beat != l.beat {
         (s, @cmd.none)
-      } else if l.id == "" {
-        (s, discovery(send))
       } else {
-        (
-          s,
-          @cmd.batch([
-            call(l, "state", "", t => Stated(t), send),
-            @cmd.delay(send(Lived(Poll)), 500),
-          ]),
-        )
+        let (read, wait) = if l.id == "" {
+          (discovery(send), 2000)
+        } else {
+          (call(l, "state", "", t => Stated(t), send), 500)
+        }
+        let next = @cmd.delay(send(Lived(Beat(beat))), wait)
+        (s, @cmd.batch([read, next]))
       }
     Stated(body) => {
       let stated = @wire.answer_of(body)
       if stated.ended {
-        return (with_live({ ..no_live, status: stated.error, }), @cmd.none)
+        return (
+          with_live({ ..no_live, status: stated.error, beat: l.beat, }),
+          @cmd.none,
+        )
       }
       guard stated.state is Some(state) else {
         return (with_live({ ..l, status: stated.error, }), @cmd.none)
@@ -800,9 +818,10 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   if l.connected == Some(false) {
     return @h.section(class="live", [
       @h.h2("现场"),
+      say,
       @h.p(
         class="unconnected",
-        "这个 Moonlight 没有接 App：moonlight serve 启动时没有给 --provider，现场打不开，也无需登录。先启动场景提供方（例如 tide-xcode webdriver），再用 moonlight serve --provider http://127.0.0.1:PORT 重新启动，PORT 是提供方打印的端口。",
+        "这个 Moonlight 还没有接 App，现场打不开，也无需登录。启动一个：tide-xcode live <dir>，<dir> 是 App 的目录；它登记后几秒内出现在这里，Moonlight 不用重启。不登记的提供方，用 moonlight serve --provider http://127.0.0.1:PORT 重新启动来接，PORT 是它打印的端口。",
       ),
     ])
   }

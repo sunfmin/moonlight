@@ -16,7 +16,7 @@ async fn failed(res : @moonback.Responder, error : @live.Failed) -> Unit {
 }
 
 ///|
-/// The live routes, on the loopback providers `serve --provider` names.
+/// The live routes, on the loopback providers `sessions` has, given or found.
 /// Each forwards one command of the profile for one session, and only for
 /// the holder of that session's token; an owner's session also needs the
 /// owner's signed-in browser. No route forwards a URL or a command a caller

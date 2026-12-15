@@ -2,7 +2,7 @@
 /// The originals the studio needs next, by digest, none of them arrived: the
 /// version opened and the one compared beside it, and only once those are
 /// here, the next and the previous, so nothing competes with the picture
-/// the owner asked for (ADR 0013).
+/// the owner asked for (ADR 0014).
 fn needed(s : Model) -> Array[String] {
   let rows = shown(s)
   guard s.focus is Some(id) && rows.search_by(v => v.id == id) is Some(i) else {

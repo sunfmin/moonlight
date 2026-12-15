@@ -1,0 +1,5 @@
+{
+  "mark": "not",
+  "sentence": "Felix decided: “Moonlight discovers registered providers and never starts them”, because Moonlight must not know each provider's build and signing.",
+  "source": "docs/adr/0013-provider-discovery.md:3"
+}

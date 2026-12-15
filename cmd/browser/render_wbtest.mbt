@@ -786,23 +786,46 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   let start = { ..gallery, page: Live, live: no_live, }
   // Until the server answers, the sign-in waits.
   assert_true(html(start).contains("class=\"start\" disabled"))
-  let (none, _) = update(
-    start,
-    Lived(Discovered(unconnected.stringify())),
-    send,
-  )
+  let answered = (s : Model, body : Json) => {
+    update(s, Lived(Discovered(body.stringify())), send).0
+  }
+  let none = answered(start, { "connected": false, "targets": [] })
   let page = html(none)
   assert_true(page.contains("没有接 App"), msg=page)
   assert_true(page.contains("--provider http://127.0.0.1:"), msg=page)
-  assert_true(page.contains("tide-xcode webdriver"), msg=page)
+  assert_true(page.contains("tide-xcode live &lt;dir&gt;"), msg=page)
   assert_false(page.contains("用通行密钥开始"), msg=page)
   assert_false(page.contains("class=\"start\""), msg=page)
-  // A server that has a provider offers it.
-  let (some, _) = update(
-    start,
-    Lived(Discovered(({ "targets": [] } : Json).stringify())),
-    send,
+  // A provider that starts later offers it, its target chosen, with no
+  // reload of the page; an answer lost on the way changes nothing.
+  let some = answered(none, {
+    "connected": true,
+    "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+  })
+  for s in [some, answered(some, Json::null())] {
+    assert_eq(s.live.platform, "ios/iphone")
+    assert_true(html(s).contains("用通行密钥开始"))
+    assert_false(html(s).contains("class=\"start\" disabled"))
+  }
+  // The owner's choice of no target holds as the targets are read again.
+  let (unbound, _) = update(some, Lived(Platform("")), send)
+  let again = answered(unbound, {
+    "connected": true,
+    "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+  })
+  assert_eq(again.live.platform, "")
+  // The last provider gone ends the session: why stays beside how to start one.
+  let opened : Json = { "id": "live-1", "token": "t" }
+  let (session, _) = update(some, Lived(Opened(opened.stringify())), send)
+  let gone : Json = {
+    "error": "会话已结束，场景状态已丢失",
+    "ended": true,
+  }
+  let (ended, _) = update(session, Lived(Stated(gone.stringify())), send)
+  let left = html(answered(ended, { "connected": false, "targets": [] }))
+  assert_true(
+    left.contains("会话已结束，场景状态已丢失"),
+    msg=left,
   )
-  assert_true(html(some).contains("用通行密钥开始"))
-  assert_false(html(some).contains("class=\"start\" disabled"))
+  assert_true(left.contains("没有接 App"), msg=left)
 }
