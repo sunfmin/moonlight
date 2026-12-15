@@ -1163,12 +1163,17 @@ fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
 
 ///|
 /// Where the scene `state` names is in the list, while no switch is under
-/// way; the one chosen otherwise.
+/// way; the one chosen otherwise. The row chosen stays while it names that
+/// scene, so a list with two equal variants keeps the owner's place.
 fn scene_at(l : Live, state : @wire.State) -> Int32 {
   guard !l.busy && !l.queued else { return l.at }
-  l.variants
-  .search_by(v => v.scenario == state.scenario && v.variant == state.variant)
-  .unwrap_or(l.at)
+  let names = (v : @wire.Variant) => {
+    v.scenario == state.scenario && v.variant == state.variant
+  }
+  if l.variants.get(l.at) is Some(v) && names(v) {
+    return l.at
+  }
+  l.variants.search_by(names).unwrap_or(l.at)
 }
 
 ///|
