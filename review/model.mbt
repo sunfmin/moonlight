@@ -303,7 +303,7 @@ pub fn owner_of(json : Json) -> Owner? {
 /// A profile Variant as a version's variant: its locale, appearance and
 /// size, the words the browser shows, then its `textCategory` and its `id`
 /// where it has them, so two text sizes or two ids never share a label
-/// (ADR 0014, 0012).
+/// (ADR 0015, 0012).
 pub fn variant_label(variant : Json) -> String {
   match variant {
     String(text) => text
