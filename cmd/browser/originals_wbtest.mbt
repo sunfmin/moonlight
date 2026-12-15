@@ -29,12 +29,16 @@ test "a comparison needs both its originals before its neighbours" {
 
 ///|
 /// A browser whose images settle only as the test says: the one of `broken`
-/// fails at once, any other stays in flight.
+/// fails at once, the one of "none" cannot be asked for, any other stays in
+/// flight.
 extern "js" fn images(broken : String) -> () -> Unit =
   #| broken => {
   #|   const saved = globalThis.Image
   #|   globalThis.Image = class {
-  #|     set src(url) { if (url === '/image/' + broken) this.onerror() }
+  #|     set src(url) {
+  #|       if (url === '/image/none') throw new Error('no image')
+  #|       if (url === '/image/' + broken) this.onerror()
+  #|     }
   #|   }
   #|   return () => { globalThis.Image = saved }
   #| }
@@ -51,4 +55,38 @@ async test "an original that cannot be read shows as broken, never as its thumbn
   let page = html(step(opened, Arrived("new")).0)
   assert_true(page.contains("<img src=\"/image/new\""), msg=page)
   assert_false(page.contains("srcset"), msg=page)
+}
+
+///|
+async test "an original counts as arrived once it settles, even one that cannot be asked for, and never once given up" {
+  // The digests that arrived of the original `digest`, the version opened.
+  let arrived = async fn(digest : String) -> Array[String] {
+    let restore = browser("")
+    defer restore()
+    let cleanup = images("new")
+    defer cleanup()
+    let digests = []
+    let opened = {
+      ..gallery,
+      versions: [{ ..current, digest, }],
+      focus: Some(current.id),
+    }
+    let (_, fetch) = fetch_originals(
+      opened,
+      @cmd.Emit(m => {
+        if m is Arrived(d) {
+          digests.push(d)
+        }
+        @cmd.none
+      }),
+    )
+    run_effects(fetch)
+    requested_after_microtasks().wait() |> ignore
+    keep_fetching([])
+    requested_after_microtasks().wait() |> ignore
+    digests
+  }
+  assert_eq(arrived("new"), ["new"])
+  assert_eq(arrived("none"), ["none"])
+  assert_eq(arrived("old"), [])
 }

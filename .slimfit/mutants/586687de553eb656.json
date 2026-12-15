@@ -1,0 +1,40 @@
+{
+  "tree": "4004ace44c37c4bde414da28e042263ee5e01588+e89685341f8b1fdf",
+  "picker": "agy:5f8ff7dd-8615-467f-9380-aebd13aabcd7:gemini-4-neon-high",
+  "author": "claude-code:eb26ad33-b476-5dbd-8f9d-ba6106e13269:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "live/registry.mbt:84:42: replace == with != in Sessions::discover [m-1836e58189c975df]",
+        "why": "live_wbtest only runs discover on a Sessions with given providers after removing the registry file, so flipping the dedup check against self.given is never exercised with a live claim.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "live/registry.mbt:81:36: replace && with || in Sessions::discover [m-b19b6b5b09f63177]",
+        "why": "No test places a hidden .json dotfile or a valid non-.json file in the registry directory, so weakening the filename filter from && to || survives.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:324:52: replace true with false in live_update [m-db5844a5927568e4]",
+        "why": "render_wbtest only feeds a non-object Discovered body after connected is already Some(true), leaving the unwrap_or(true) fallback for an initial failed poll untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:395:25: replace || with && in live_update [m-5cf5a1cb26e789fe]",
+        "why": "No test exercises Beat stopping when leaving the Live page or receiving a superseded beat number, so requiring both conditions via && instead of || survives.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/originals.mbt:43:22: replace done with true in fetch_originals [m-188f13d1a06e28b7]",
+        "why": "originals_wbtest discards the Cmd returned by fetch_originals and tests fetch_original directly, so unconditionally emitting Arrived even on an aborted fetch is never caught.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 301
+}

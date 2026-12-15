@@ -789,6 +789,10 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   let answered = (s : Model, body : Json) => {
     update(s, Lived(Discovered(body.stringify())), send).0
   }
+  // A first answer lost on the way offers it: no serve said it has none.
+  assert_true(
+    html(answered(start, Json::null())).contains("用通行密钥开始"),
+  )
   let none = answered(start, { "connected": false, "targets": [] })
   let page = html(none)
   assert_true(page.contains("没有接 App"), msg=page)
