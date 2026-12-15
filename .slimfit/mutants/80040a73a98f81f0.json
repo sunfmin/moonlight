@@ -1,0 +1,7 @@
+{
+  "tree": "b1936c48c3fe80ccd1b2be186ff2a05505bfedcd+d1fba762150c532c",
+  "picker": "grok:01a27b4e-173e-72e2-b80b-f1bdd7d79350:grok-4.7-build",
+  "author": "claude-code:2eb6f450-d3bb-5a7b-b8cd-f3504f3cb0bc:opus",
+  "none": "The change only rewrites help-text literals and the assertions that quote them, and slimfit lists no candidate to run.",
+  "added_lines": 32
+}
