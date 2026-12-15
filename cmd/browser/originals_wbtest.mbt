@@ -32,12 +32,11 @@ test "a comparison needs both its originals before its neighbours" {
 /// fails at once, any other stays in flight.
 extern "js" fn images(broken : String) -> () -> Unit =
   #| broken => {
-  #|   const saved = [globalThis.window, globalThis.Image]
-  #|   globalThis.window = {}
+  #|   const saved = globalThis.Image
   #|   globalThis.Image = class {
   #|     set src(url) { if (url === '/image/' + broken) this.onerror() }
   #|   }
-  #|   return () => { [globalThis.window, globalThis.Image] = saved }
+  #|   return () => { globalThis.Image = saved }
   #| }
 
 ///|

@@ -55,7 +55,7 @@ fn fetch_originals(s : Model, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
 /// cannot be, when the page shows it as broken; false once given up.
 extern "js" fn fetch_original(digest : String) -> @js.Promise[Bool] =
   #| digest => new Promise(resolve => {
-  #|   const held = window.moonOriginals ??= new Map(), img = new Image()
+  #|   const held = globalThis.moonOriginals ??= new Map(), img = new Image()
   #|   const end = done => {
   #|     img.onload = img.onerror = null
   #|     held.delete(digest)
@@ -71,6 +71,6 @@ extern "js" fn fetch_original(digest : String) -> @js.Promise[Bool] =
 /// Gives up every original in flight but `digests`.
 extern "js" fn keep_fetching(digests : FixedArray[String]) -> Unit =
   #| digests => {
-  #|   for (const [digest, stop] of [...window.moonOriginals || []])
+  #|   for (const [digest, stop] of [...globalThis.moonOriginals || []])
   #|     if (!digests.includes(digest)) stop()
   #| }

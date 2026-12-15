@@ -1,0 +1,9 @@
+{
+  "tree": "700a762d9b47ec15260c897ddd4d9e90277a0ec1+20cbb723a3351d9b",
+  "lines": 107,
+  "serves": "moonlight#48",
+  "considered": "Deriving the opened picture from the list's image() (other size, lazy, no swap); link rel=prefetch or hidden images for the neighbours (no abort, no order, no load event in rabbita); the store's cursor and changes --since for the poll (miss delivery progress and flows)",
+  "reviewer": "grok:01a278f2-e477-7192-8eec-f071b156a3d4:grok-4.7-build",
+  "author": "claude-code:aa6ef393-f0bb-5e4a-819c-b94f3e91e721:opus",
+  "as_is": "The opened-image swap, the ordered prefetch with abort, the shared compare-target lookup, and the polled ETag path are the smallest shapes that still show the thumbnail first, fetch neighbours only after it arrives, and answer unchanged polls with 304."
+}
