@@ -105,6 +105,7 @@ fn plate(
   draft : Draft?,
   send : @cmd.Emit[Msg],
   current : Bool,
+  arrived~ : Bool,
   selected~ : Int32 = 0,
   discussion~ : Int32 = 0,
 ) -> @h.Html {
@@ -129,7 +130,11 @@ fn plate(
     |> ignore
   }
   @h.div(class="plate", [
-    @h.div(class="paper" + active(current), attrs~, [original(v), ..pins]),
+    @h.div(
+      class="paper" + active(current),
+      attrs~,
+      [opened_image(v, arrived~), ..pins],
+    ),
     @h.small(
       class=if v.eligibility == "" { "" } else { "ineligible" },
       "v\{v.revision} · \{origin(v)}",

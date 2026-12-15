@@ -88,6 +88,8 @@ let gallery : Model = {
   live: no_live,
   only: [],
   discussion: 0,
+  fetching: [],
+  arrived: [],
 }
 
 ///|
@@ -112,7 +114,11 @@ test "the favourite action describes what pressing it will do" {
 
 ///|
 test "comparison brings the previous revision back beside the current image" {
-  let studio = { ..gallery, focus: Some(current.id), }
+  let studio = {
+    ..gallery,
+    focus: Some(current.id),
+    arrived: ["old", "new", "mac"],
+  }
   assert_false(html(studio).contains("/image/old"))
   let pair = html({ ..studio, compare: true, })
   assert_true(pair.contains("/image/old") && pair.contains("/image/new"))
@@ -212,6 +218,7 @@ test "a version shows its target and actual host, and one of another host or non
     focus: Some(2),
     compare: true,
     against: 4,
+    arrived: ["compat", "new"],
   })
   assert_true(pair.contains("/image/compat") && pair.contains("/image/new"))
   assert_true(pair.contains("v3 · iOS · iPhone · 不可认可"), msg=pair)
@@ -719,6 +726,7 @@ test "the studio draws a discussion's box on its version, opens its timeline, an
     focus: Some(5),
     compare: true,
     against: current.id,
+    arrived: ["new", "after"],
   })
   assert_true(
     shown.contains("/image/new") && shown.contains("/image/after"),
@@ -752,7 +760,7 @@ test "an opened discussion with no entries yet says the agent has written nothin
 }
 
 ///|
-test "lists show each version's thumbnail, read lazily, and only the version opened its original" {
+test "lists show each version's thumbnail, read lazily, and only the version opened its original, once it arrived" {
   let projects = html({ ..gallery, page: Projects, })
   // One cover for the project, its latest submission's first version.
   assert_true(
@@ -762,8 +770,13 @@ test "lists show each version's thumbnail, read lazily, and only the version ope
     projects.contains("2 个版本"),
     msg=projects,
   )
-  let studio = html({ ..gallery, focus: Some(current.id), })
+  let opened = { ..gallery, focus: Some(current.id), }
+  let waiting = html(opened)
+  assert_true(waiting.contains("srcset=\"/thumb/new 0.25x\""), msg=waiting)
+  assert_false(waiting.contains("/image/"), msg=waiting)
+  let studio = html({ ..opened, arrived: ["new"], })
   assert_true(studio.contains("<img src=\"/image/new\""), msg=studio)
+  assert_false(studio.contains("srcset"), msg=studio)
   assert_false(studio.contains("/image/old"), msg=studio)
 }
 

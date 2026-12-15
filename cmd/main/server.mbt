@@ -33,6 +33,28 @@ async fn render(
 }
 
 ///|
+/// Sends `answer` to a read the studio polls, under its content's hash, so
+/// an answer the browser already holds costs a 304 and no body (ADR 0013).
+/// The hash is of the answer, not the store's cursor: flows are read from
+/// their repositories, and a delivery's progress records no change.
+async fn render_polled(
+  req : @moonback.Request,
+  res : @moonback.Responder,
+  answer : @core.Answer,
+) -> Unit {
+  guard !(answer is Refused(..)) else { return render(res, answer) }
+  let json = ToJson::to_json(answer)
+  let hash = @crypto.sha256(@utf8.encode(json.stringify()))
+  let tag = "\"\{hash.iter().map(b => b.to_hex()).join("")}\""
+  let headers = { "Cache-Control": "private, no-cache", "ETag": tag }
+  if req.headers.get("if-none-match") == Some(tag) {
+    res.send_void(status=304, headers~)
+  } else {
+    res.send_json(json, headers~)
+  }
+}
+
+///|
 /// The store's own refusal among `faults`, if any: the store cannot be read,
 /// or has moved past this binary.
 fn store_fault(faults : FixedArray[@core.Fault]) -> @core.Fault? {
@@ -132,7 +154,7 @@ async fn serve(
           _ => return res.send_void(status=400)
         }
         let project = query.get("project").unwrap_or("")
-        render(res, ask(Library(project~, version~)))
+        render_polled(req, res, ask(Library(project~, version~)))
       })
       ctx.post("/review", (req, res) => {
         guard req.headers.get("x-moonlight") == Some("review") else {
@@ -144,8 +166,8 @@ async fn serve(
         render(res, ask(Review(edit=body.stringify())), declined=400)
       })
       ctx.get("/verdicts", (_, res) => render(res, ask(Verdicts)))
-      ctx.get("/flows", (_, res) => render(res, ask(Flows)))
-      ctx.get("/owner", (_, res) => render(res, ask(Owner)))
+      ctx.get("/flows", (req, res) => render_polled(req, res, ask(Flows)))
+      ctx.get("/owner", (req, res) => render_polled(req, res, ask(Owner)))
       // The owner's ceremonies: enroll once, then propose a verdict and post
       // it signed by the passkey. Nothing else here records a verdict.
       let owner = (path : String, request : (String) -> @core.Request) => {

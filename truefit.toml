@@ -303,9 +303,9 @@ check = [
 
 [[promise]]
 name = "thumbnails-in-lists"
-says = 'Lists and strips show `/thumb/<digest>` with `loading="lazy"`; only an opened version reads its original.'
+says = 'Lists and strips show `/thumb/<digest>` with `loading="lazy"`; only the studio reads originals (0013).'
 source = "docs/adr/0011-image-files.md:21"
-check = ["test lists show each version's thumbnail, read lazily, and only the version opened its original"]
+check = ["test lists show each version's thumbnail, read lazily, and only the version opened its original, once it arrived"]
 
 [[promise]]
 name = "feedback-every-version"
@@ -328,3 +328,16 @@ name = "variant-without-id-keeps-label"
 says = "A variant without an `id` keeps the label it had."
 source = "docs/adr/0012-variant-id.md:9"
 check = ["test a variant's label holds its id, so each text size reads apart, and is as before without one"]
+
+# The promises of reads over a slow link (ADR 0013).
+[[promise]]
+name = "opened-original-first"
+says = "The next and the previous are fetched ahead only once it is here."
+source = "docs/adr/0013-slow-link.md:9"
+check = ["test the studio needs the opened original first, then the next and the previous"]
+
+[[promise]]
+name = "idle-poll-empty"
+says = "An answer the browser already holds is a 304 with no body."
+source = "docs/adr/0013-slow-link.md:13"
+check = ["test a read the studio polls costs a 304 and no body until what it answers changes"]
