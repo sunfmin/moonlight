@@ -1,0 +1,164 @@
+<!doctype html>
+<!-- PROTOTYPE, throwaway. Question: how should 现场 let the owner pick among many apps, look, and note?
+     Three variants of the 现场 page on ?variant=: A workbench (tree), B wall (scene x platform), C immersive (palette). -->
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>现场 · 原型</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/moonlight.css">
+<style>
+html,body{height:100%}
+.app{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.mast{flex:none;height:60px;padding:0 24px;position:relative}.brand{font-size:22px}.moon{width:24px}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.fr{position:relative;display:inline-block;cursor:crosshair;touch-action:none;user-select:none;line-height:0;box-shadow:0 8px 30px #0003}
+.fr.operate{cursor:pointer}.fr img{max-width:none;display:block}.fr.busy{opacity:.6}
+.seg{display:inline-flex;background:var(--soft);border-radius:8px;padding:3px;gap:2px}
+.seg button{padding:4px 12px;border-radius:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+.seg button.on{background:var(--bg);color:var(--fg);font-weight:600;box-shadow:0 1px 3px #0002}
+.seg button:disabled{opacity:.35}
+.btn{border:1px solid var(--rule);border-radius:7px;padding:7px 13px;font-size:13px}.btn.main{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.num{flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:#fff;display:grid;place-items:center;font:bold 12px/1 sans-serif}
+.muted{color:var(--muted);font-size:13px}kbd{font:11px ui-monospace,Menlo,monospace;border:1px solid var(--rule);border-radius:4px;padding:1px 5px;color:var(--muted)}
+.ico{flex:none;display:grid;place-items:center;border-radius:24%;color:#fff;font-weight:700;width:26px;height:26px;font-size:12px}
+#switch{position:fixed;z-index:99;bottom:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:#ffd84d;color:#1b1b1b;border-radius:99px;box-shadow:0 6px 24px #0006;font-size:13px;font-weight:600;white-space:nowrap}
+#switch button{padding:9px 15px;font-size:15px}#switch span{padding:0 4px}
+#toast{position:fixed;z-index:98;top:72px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:9px;font-size:13px;max-width:80vw;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
+/* A */
+.A{flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1fr) 300px}
+.A>*{min-height:0;overflow:auto}.A aside{padding:14px 12px 70px}.A .left{border-right:1px solid var(--rule)}.A .right{border-left:1px solid var(--rule);padding:16px 18px 70px}
+.find{width:100%;background:var(--soft);border-radius:8px;padding:7px 11px;font-size:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 8px;border-radius:7px;font-size:14px}.row:hover{background:var(--soft)}.row.on{font-weight:600}
+.row{white-space:nowrap}.row small{margin-left:auto;font-size:10.5px}.kids{margin:2px 0 10px 21px;border-left:1px solid var(--rule);padding-left:8px}
+.kids button{display:block;width:100%;text-align:left;font-size:13px;color:var(--muted);padding:5px 9px;border-radius:6px}.kids button:hover{color:var(--fg)}.kids button.on{background:var(--soft);color:var(--fg);font-weight:600}
+.A .mid{display:flex;flex-direction:column;background:var(--soft);overflow:hidden}.A .bar2{height:auto;flex:none;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--rule)}
+.hold{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;padding:20px 20px 62px}
+.notes2 li{display:flex;gap:9px;margin-bottom:10px;align-items:flex-start}.notes2{list-style:none;margin:14px 0;padding:0}
+.notes2 textarea,.bub textarea,.basket textarea{flex:1;font:14px/1.45 inherit;font-family:inherit;color:inherit;background:var(--soft);border:0;border-radius:7px;padding:7px 9px;resize:none;min-height:56px;width:100%}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+/* B */
+.B{flex:1;min-height:0;overflow:auto;padding:0 24px 90px}
+.tabs2{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+.tabs2 .apps{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}.tabs2 .apps button{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;padding:6px 9px;border-radius:10px;font-size:12px;color:var(--muted)}.tabs2 .apps button.on{background:var(--soft);color:var(--fg);font-weight:600}.tabs2 .ico{width:36px;height:36px;font-size:15px}
+.wall{display:grid;gap:0 22px;align-items:center}.wall .h{position:sticky;top:83px;background:var(--bg);z-index:4;font-size:13px;color:var(--muted);padding:10px 0;border-bottom:1px solid var(--rule)}
+.wall .t{font-size:14px;font-weight:600;padding-right:8px}.cell{position:relative;display:grid;place-items:center;padding:14px 0;border-bottom:1px solid var(--rule);height:100%}
+.wall .t{border-bottom:1px solid var(--rule);height:100%;display:flex;align-items:center}
+.cell img{height:210px;width:auto;max-width:100%;object-fit:contain;box-shadow:0 4px 16px #0003;border-radius:5px;transition:transform .15s;background:var(--soft)}.cell button:hover img{transform:scale(1.03)}.cell .cnt{position:absolute;top:8px;right:14%}
+.over{position:fixed;inset:0;z-index:20;background:#101412e8;display:grid;grid-template-columns:70px 1fr 70px;align-items:center;color:#fff}.over .go{font-size:34px;height:100%;color:#fff9}.over .go:hover{color:#fff}.over .cap{position:absolute;top:16px;left:24px;right:24px;display:flex;align-items:center;gap:14px;font-size:14px}.over .x{margin-left:auto;font-size:24px}.over .hold{height:100dvh;padding:58px 0 84px}
+.basket{position:fixed;z-index:30;right:20px;bottom:20px;width:320px;background:var(--bg);color:var(--fg);border:1px solid var(--rule);border-radius:13px;box-shadow:0 10px 40px #0005;padding:13px 15px;max-height:62vh;overflow:auto}
+.basket .it{display:flex;gap:9px;padding:9px 0;border-top:1px solid var(--rule);font-size:13px}.basket .it img{width:42px;height:50px;object-fit:contain;background:var(--soft);border-radius:4px;cursor:pointer}.basket .it div{flex:1;min-width:0}.basket textarea{min-height:34px;font-size:13px;padding:5px 7px}
+/* C */
+.C{--bg:#151817;--fg:#f2f3ef;--muted:#a3aaa5;--rule:#343a38;--soft:#262b29;flex:1;min-height:0;position:relative;background:#0d0f0e;color:var(--fg);display:flex;flex-direction:column;color-scheme:dark}
+.C .hold{padding:60px 20px 12px}.crumb{position:absolute;z-index:3;top:13px;left:16px;right:16px;display:flex;gap:10px;align-items:center}
+.crumb .jump{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:10px;padding:6px 13px 6px 7px;font-size:14px}.crumb .sp{flex:1}
+.film{flex:none;display:flex;gap:9px;overflow-x:auto;padding:8px 16px 64px}.film button{flex:none;width:92px;font-size:11px;color:var(--muted);text-align:center;border-radius:8px;padding:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.film button.on{background:var(--soft);color:var(--fg);outline:1px solid #ffffff40}.film img{height:74px;margin:0 auto 5px;object-fit:contain;max-width:82px}
+.bub{position:absolute;z-index:6;width:236px;background:var(--bg);color:var(--fg);border-radius:11px;padding:10px;box-shadow:0 8px 30px #000a;line-height:1.4;cursor:default}.bub .acts{margin-top:8px;justify-content:flex-end}.bub .btn{padding:4px 10px}
+.pal{position:fixed;inset:0;z-index:40;background:#0008;display:grid;justify-items:center;align-items:start;padding-top:11vh}.pal>div{width:min(640px,92vw);background:var(--bg);border:1px solid var(--rule);border-radius:15px;overflow:hidden;box-shadow:0 20px 80px #000}.pal input{width:100%;padding:17px 20px;font-size:18px;border-bottom:1px solid var(--rule);outline:0!important}.pal ul{list-style:none;margin:0;padding:7px;max-height:54vh;overflow:auto}.pal li button{display:flex;width:100%;gap:12px;align-items:center;padding:7px 11px;border-radius:9px;text-align:left;font-size:14px}.pal li.on button{background:var(--soft)}.pal li small{margin-left:auto}.pal li img{width:34px;height:38px;object-fit:contain}
+</style></head>
+<body><div id="root" class="app theme0"></div><div id="toast"></div>
+<div id="switch"><button id="pv" title="上一个">‹</button><span></span><button id="nx" title="下一个">›</button></div>
+<script type="module">
+const NAMES={A:'工作台：左边选，中间看，右边写',B:'全景墙：一个 App 全部铺开',C:'沉浸：⌘K 跳转，写在画面上'};
+const PL={ios:'iPhone',ipados:'iPad',macos:'Mac'}, ORDER=['ios','ipados','macos'];
+const cat=await (await fetch('/catalog')).json(), APPS=Object.keys(cat).filter(a=>Object.values(cat[a]).some(s=>s.length)).sort();
+const rank=s=>/^conformance/i.test(s.title)?99:/^(list|list-loaded|loaded)$/.test(s.id)?0:/^list/.test(s.id)?1:/detail/.test(s.id)?2:3;
+for(const a of APPS)for(const p in cat[a])cat[a][p]=cat[a][p].filter(s=>rank(s)<99).sort((x,y)=>rank(x)-rank(y)||x.id.localeCompare(y.id));
+const q=new URLSearchParams(location.search);
+const S={variant:q.get('variant')||'A',app:q.get('app'),plat:q.get('plat'),scene:q.get('scene'),dark:q.get('dark')==='1',find:'',op:false,live:null,hit:'',over:false,pal:false,pi:0,edit:null,open:null};
+const notes=[]; const root=document.getElementById('root'), $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const plats=a=>ORDER.filter(p=>cat[a][p]?.length), scenes=(a=S.app,p=S.plat)=>cat[a][p]||[];
+const color=a=>`hsl(${[...a].reduce((n,c)=>n*31+c.charCodeAt(0)>>>0,7)%360} 42% 45%)`;
+const ico=a=>`<span class="ico" style="background:${color(a)}">${esc(a.replace(/[^A-Z]/g,'').slice(0,2)||a[0].toUpperCase())}</span>`;
+function pick(sc,dark=S.dark){return sc.variants.find(v=>(v.appearance==='dark')===dark)||sc.variants[0]}
+function url(a,p,sc,dark){return `/frame/${a}/${p}/${sc.id}/${encodeURIComponent(pick(sc,dark).id)}.png`}
+const cur=()=>scenes().find(s=>s.id===S.scene)||scenes()[0];
+function fix(){ if(!cat[S.app])S.app=APPS.includes('HabitStreaks')?'HabitStreaks':APPS[0]; if(!cat[S.app][S.plat]?.length)S.plat=plats(S.app)[0]; S.scene=cur().id }
+function go(o){Object.assign(S,{live:null,hit:'',edit:null},o);fix();draw()}
+function step(n){const l=scenes(),i=l.findIndex(s=>s.id===S.scene);go({scene:l[(i+n+l.length)%l.length].id})}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+const here=n=>n.app===S.app&&n.plat===S.plat&&n.scene===S.scene&&n.dark===S.dark;
+const mark=(n,i)=>n.w?`<div class="box" style="left:${n.x*100}%;top:${n.y*100}%;width:${n.w*100}%;height:${n.h*100}%"><span class="pin">${i+1}</span></div>`:`<span class="pin" style="left:${n.x*100}%;top:${n.y*100}%">${i+1}</span>`;
+const marks=()=>notes.map((n,i)=>here(n)?mark(n,i):'').join('');
+const frame=()=>`<div class="fr ${S.op?'operate':''}"><img draggable="false" alt="现场画面" src="${S.live||url(S.app,S.plat,cur(),S.dark)}">${marks()}<i></i></div>`;
+const platSeg=()=>`<div class="seg">${ORDER.map(p=>`<button data-plat="${p}" class="${p===S.plat?'on':''}" ${cat[S.app][p]?.length?'':'disabled title="这个 App 没有这个平台"'}>${PL[p]}</button>`).join('')}</div>`;
+const darkSeg=()=>`<div class="seg"><button data-dark="0" class="${S.dark?'':'on'}">浅色</button><button data-dark="1" class="${S.dark?'on':''}">深色</button></div>`;
+const opSeg=()=>`<div class="seg"><button data-op="0" class="${S.op?'':'on'}">标注</button><button data-op="1" class="${S.op?'on':''}">操作 App</button></div>`;
+const sendBtns=()=>`<div class="acts"><button class="btn" data-do="clear">全部放弃</button><button class="btn" data-do="send">发反馈</button><button class="btn main" data-do="copy">复制上下文</button></div>`;
+const mast=()=>`<header class="mast"><button class="brand"><span class="moon"></span><span>Moonlight</span></button><nav><button>手记</button><button>项目</button><button>收藏</button><button>反馈</button><button class="active">现场</button></nav><span class="muted">原型 · 标注不会真的发出</span></header>`;
+
+function A(){const f=S.find.toLowerCase();
+ const tree=APPS.map(a=>{const hit=a.toLowerCase().includes(f),sc=(f&&!hit?plats(a).flatMap(p=>scenes(a,p)).filter((s,i,l)=>s.title.toLowerCase().includes(f)&&l.findIndex(x=>x.id===s.id)===i):a===S.app?scenes():[]);
+  if(f&&!hit&&!sc.length)return'';
+  return `<button class="row ${a===S.app?'on':''}" data-app="${a}">${ico(a)}${esc(a)}<small>${plats(a).map(p=>PL[p]).join(' ')}</small></button>${sc.length?`<div class="kids">${sc.map(s=>`<button data-app="${a}" data-scene="${s.id}" class="${a===S.app&&s.id===S.scene?'on':''}">${esc(s.title)}</button>`).join('')}</div>`:''}`}).join('');
+ const mine=notes.map((n,i)=>[n,i]);
+ return mast()+`<main><div class="A"><aside class="left"><input class="find" placeholder="找 App 或场景" value="${esc(S.find)}">${tree}</aside>
+ <section class="mid"><div class="bar2">${platSeg()}${darkSeg()}${opSeg()}<span class="muted" style="margin-left:auto"><kbd>↑</kbd> <kbd>↓</kbd> 换场景</span></div><div class="hold">${frame()}</div></section>
+ <aside class="right"><strong>${esc(S.app)} · ${PL[S.plat]}</strong><div class="muted">${esc(cur().title)}${S.hit?`<br>刚点了「${esc(S.hit)}」`:''}</div>
+ ${mine.length?`<ol class="notes2">${mine.map(([n,i])=>`<li><button class="num" data-to="${i}" title="回到这一帧">${i+1}</button><div style="flex:1"><textarea data-note="${i}" placeholder="这里怎么了">${esc(n.text)}</textarea>${here(n)?'':`<small>${esc(n.app)} · ${PL[n.plat]} · ${esc(n.title)}</small>`}</div><button class="muted" data-drop="${i}">×</button></li>`).join('')}</ol>${sendBtns()}`:`<p class="muted" style="line-height:1.7;margin-top:18px">在画面上点一下放一个点，拖一下画一个框。<br>换场景、换 App 标注都留着，最后一起发。</p>`}</aside></div></main>`}
+
+function B(){const ps=plats(S.app),ids=[...new Map(ps.flatMap(p=>scenes(S.app,p)).map(s=>[s.id,s.title]))];
+ const w={ios:1,ipados:1.5,macos:2.4};
+ return mast()+`<main><div class="B"><div class="tabs2"><div class="apps">${APPS.map(a=>`<button data-app="${a}" class="${a===S.app?'on':''}">${ico(a)}${esc(a)}</button>`).join('')}</div>${darkSeg()}</div>
+ <div class="wall" style="grid-template-columns:150px ${ps.map(p=>`minmax(0,${w[p]}fr)`).join(' ')}"><div class="h">${ids.length} 个场景</div>${ps.map(p=>`<div class="h" style="text-align:center">${PL[p]}</div>`).join('')}
+ ${ids.map(([id,t])=>`<div class="t">${esc(t)}</div>${ps.map(p=>{const s=scenes(S.app,p).find(x=>x.id===id);const c=notes.filter(n=>n.app===S.app&&n.plat===p&&n.scene===id).length;return `<div class="cell">${s?`<button data-over="${p}|${id}"><img loading="lazy" src="${url(S.app,p,s,S.dark)}" alt="${esc(t)}"></button>${c?`<span class="num cnt">${c}</span>`:''}`:'<span class="muted">—</span>'}</div>`}).join('')}`).join('')}</div></div>
+ ${S.over?`<div class="over"><button class="go" data-step="-1">‹</button><div class="hold">${frame()}</div><button class="go" data-step="1">›</button><div class="cap"><strong>${esc(cur().title)}</strong>${platSeg()}${opSeg()}<span style="opacity:.7">${S.hit?`刚点了「${esc(S.hit)}」`:'点一下或拖一下写意见'}</span><button class="x" data-do="shut" title="Esc">×</button></div></div>`:''}
+ ${notes.length?`<div class="basket"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><strong>${notes.length} 条意见</strong><span class="muted">跨画面攒着，一起发</span></div>${notes.map((n,i)=>`<div class="it"><img data-to="${i}" src="${n.img}"><div><b>${i+1}</b> <small>${esc(n.app)} · ${PL[n.plat]} · ${esc(n.title)}</small><textarea data-note="${i}" placeholder="这里怎么了">${esc(n.text)}</textarea></div><button class="muted" data-drop="${i}">×</button></div>`).join('')}${sendBtns()}</div>`:''}</main>`}
+
+function palette(){const f=S.find.toLowerCase().split(/\s+/).filter(Boolean),out=[];
+ for(const a of APPS)for(const p of plats(a)){const l=scenes(a,p);if(!f.length){out.push({a,p,s:l[0],app:1});continue}
+  for(const s of l)if(f.every(w=>`${a} ${PL[p]} ${s.title} ${s.id}`.toLowerCase().includes(w)))out.push({a,p,s})}
+ return out.slice(0,60)}
+function C(){const n=S.edit!=null&&notes[S.edit]&&here(notes[S.edit])?notes[S.edit]:null, tot=notes.length;
+ return `<main class="C"><div class="crumb"><button class="jump" data-do="pal">${ico(S.app)}<b>${esc(S.app)}</b><span class="muted">${esc(cur().title)}</span><kbd>⌘K</kbd></button>${platSeg()}${darkSeg()}<span class="sp"></span>${S.hit?`<span class="muted">刚点了「${esc(S.hit)}」</span>`:''}${opSeg()}${tot?`<button class="btn" data-do="clear">放弃</button><button class="btn" data-do="send">发反馈</button><button class="btn main" data-do="copy">复制 ${tot} 条上下文</button>`:''}<button class="btn" data-do="exit" title="回 Moonlight">退出</button></div>
+ <div class="hold">${frame()}</div>
+ <div class="film">${scenes().map(s=>`<button data-scene="${s.id}" class="${s.id===S.scene?'on':''}" title="${esc(s.title)}"><img loading="lazy" src="${url(S.app,S.plat,s,S.dark)}">${esc(s.title)}</button>`).join('')}</div>
+ ${S.pal?`<div class="pal"><div><input placeholder="App、平台或场景，比如 habit ipad empty" value="${esc(S.find)}"><ul>${palette().map((r,i)=>`<li class="${i===S.pi?'on':''}"><button data-go="${r.a}|${r.p}|${r.s.id}"><img loading="lazy" src="${url(r.a,r.p,r.s,S.dark)}"><span>${esc(r.a)}${r.app?'':`　<span class="muted">${esc(r.s.title)}</span>`}</span><small>${PL[r.p]}</small></button></li>`).join('')||'<li class="muted" style="padding:14px">没有匹配的</li>'}</ul></div></div>`:''}</main>`}
+
+function draw(){fix();const keep=$$('.left,.B,.apps,.film,.right').map(e=>[e.className.split(' ')[0],e.scrollTop,e.scrollLeft]);
+ root.innerHTML={A,B,C}[S.variant]();
+ for(const[c,t,l]of keep){const e=$('.'+c);if(e){e.scrollTop=t;e.scrollLeft=l}}
+ const p=new URLSearchParams({variant:S.variant,app:S.app,plat:S.plat,scene:S.scene});if(S.dark)p.set('dark','1');history.replaceState(null,'','?'+p);
+ $('#switch span').textContent=`${S.variant} · ${NAMES[S.variant]}`; const im=$('.hold .fr img'); if(im){im.onload=size;if(im.complete)size()}
+ $('.film .on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(S.pal){const i=$('.pal input');i.focus();i.setSelectionRange(9999,9999);$('.pal li.on')?.scrollIntoView({block:'nearest'})}
+ wire()}
+function size(){const h=$('.hold'),im=$('.hold .fr img');if(!im?.naturalWidth)return;const c=getComputedStyle(h),W=h.clientWidth-parseFloat(c.paddingLeft)*2,H=h.clientHeight-parseFloat(c.paddingTop)-parseFloat(c.paddingBottom);
+ const k=Math.min(W/im.naturalWidth,H/im.naturalHeight,S.plat==='ios'?.6:1);im.style.width=im.naturalWidth*k+'px';im.style.height=im.naturalHeight*k+'px';bubble()}
+function bubble(){$('.bub')?.remove();if(S.variant!=='C'||S.edit==null||!notes[S.edit]||!here(notes[S.edit]))return;const n=notes[S.edit],f=$('.fr'),b=document.createElement('div');b.className='bub';
+ const px=(n.x+(n.w||0))*f.clientWidth+20;b.style.left=px+'px';b.style.top=Math.min(n.y*f.clientHeight-10,f.clientHeight-120)+'px';
+ b.innerHTML=`<textarea placeholder="这里怎么了">${esc(n.text)}</textarea><div class="acts"><button class="btn" data-b="drop">删掉</button><button class="btn main" data-b="ok">好 <kbd>↵</kbd></button></div>`;f.append(b);
+ const r=b.getBoundingClientRect();if(r.right>innerWidth-8)b.style.left=n.x*f.clientWidth-r.width-20+'px';
+ for(const e of['pointerdown','pointerup','pointermove'])b.addEventListener(e,x=>x.stopPropagation());
+ const t=$('textarea',b);t.focus();t.oninput=()=>n.text=t.value;const ok=()=>{if(!n.text.trim())notes.splice(S.edit,1);S.edit=null;draw()};
+ t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ok()}if(e.key==='Escape'){e.stopPropagation();ok()}};$('[data-b=ok]',b).onclick=ok;$('[data-b=drop]',b).onclick=()=>{notes.splice(S.edit,1);S.edit=null;draw()}}
+async function act(x,y){const f=$('.fr');f.classList.add('busy');const b={app:S.app,platform:S.plat,scenario:S.scene,variant:pick(cur()).id,reset:!S.live};if(x!=null)Object.assign(b,{x,y});
+ const r=await fetch('/act',{method:'POST',headers:{'X-Prototype':'live'},body:JSON.stringify(b)}).then(r=>r.json()).catch(e=>({error:String(e)}));f.classList.remove('busy');
+ if(r.error){toast(/locked/.test(r.error)?'Studio 锁着屏：iPhone / iPad 的 App 开不了，现在只能看已存的画面。Mac 的可以操作。':'没成：'+r.error.slice(0,140));return}
+ if(!r.hit)toast('这里没有能点的东西');S.live=r.png;S.hit=r.hit;draw()}
+function wire(){
+ $$('[data-app]').forEach(e=>e.onclick=()=>{const o={app:e.dataset.app,op:S.op};if(e.dataset.scene){o.scene=e.dataset.scene;if(!scenes(o.app,S.plat).some(s=>s.id===o.scene))o.plat=plats(o.app).find(p=>scenes(o.app,p).some(s=>s.id===o.scene))}else if(o.app!==S.app)o.scene=null;go(o)});
+ $$('[data-scene]:not([data-app])').forEach(e=>e.onclick=()=>go({scene:e.dataset.scene}));
+ $$('[data-plat]').forEach(e=>e.onclick=()=>go({plat:e.dataset.plat}));$$('[data-dark]').forEach(e=>e.onclick=()=>go({dark:e.dataset.dark==='1'}));
+ $$('[data-op]').forEach(e=>e.onclick=()=>{S.op=e.dataset.op==='1';draw();if(S.op)toast('现在点画面就是点 App；切回「标注」再写意见')});
+ $$('[data-over]').forEach(e=>e.onclick=()=>{const[p,s]=e.dataset.over.split('|');go({plat:p,scene:s,over:true})});
+ $$('[data-step]').forEach(e=>e.onclick=()=>step(+e.dataset.step));
+ $$('[data-note]').forEach(e=>e.oninput=()=>notes[e.dataset.note].text=e.value);
+ $$('[data-drop]').forEach(e=>e.onclick=()=>{notes.splice(e.dataset.drop,1);draw()});
+ $$('[data-to]').forEach(e=>e.onclick=()=>{const n=notes[e.dataset.to];go({app:n.app,plat:n.plat,scene:n.scene,dark:n.dark,over:true})});
+ $$('[data-go]').forEach(e=>e.onclick=()=>{const[a,p,s]=e.dataset.go.split('|');go({app:a,plat:p,scene:s,pal:false,find:''})});
+ const doit={clear(){notes.length=0;S.edit=null;draw()},send(){toast(`原型：这里会把 ${notes.length} 条意见发给 Factorium`)},copy(){toast(`原型：这里会复制 ${notes.length} 条意见的上下文给你的 agent`)},shut(){S.over=false;draw()},pal(){S.pal=true;S.find='';S.pi=0;draw()},exit(){toast('原型：这里回到 Moonlight 的手记')}};
+ $$('[data-do]').forEach(e=>e.onclick=doit[e.dataset.do]);
+ const f=$('.find');if(f)f.oninput=()=>{S.find=f.value;draw();const g=$('.find');g.focus();g.setSelectionRange(99,99)};
+ const pi=$('.pal input');if(pi){pi.oninput=()=>{S.find=pi.value;S.pi=0;draw()};$('.pal').onclick=e=>{if(e.target===$('.pal')){S.pal=false;S.find='';draw()}}}
+ const fr=$('.fr');if(!fr)return;let d=null;const at=e=>{const r=fr.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
+ const shape=(e)=>{const[x,y]=at(e),w=Math.abs(x-d[0]),h=Math.abs(y-d[1]);return w*fr.clientWidth>6&&h*fr.clientHeight>6?{x:Math.min(x,d[0]),y:Math.min(y,d[1]),w,h}:{x:d[0],y:d[1],w:0,h:0}};
+ fr.onpointerdown=e=>{if(e.target.closest('.bub'))return;e.preventDefault();d=at(e);fr.setPointerCapture(e.pointerId)};
+ fr.onpointermove=e=>{if(d&&!S.op)$('i',fr).innerHTML=(m=>m.w?mark(m,notes.length):'')(shape(e))};
+ fr.onpointerup=e=>{if(!d)return;const m=shape(e);d=null;if(S.op)return act(m.x,m.y);
+  const im=$('img',fr);notes.push({...m,text:'',app:S.app,plat:S.plat,scene:S.scene,dark:S.dark,title:cur().title,img:im.src});S.edit=notes.length-1;draw();const t=$(`[data-note="${notes.length-1}"]`);if(t){t.focus();t.scrollIntoView({block:'nearest'})}}}
+function turn(n){const k=Object.keys(NAMES);S.variant=k[(k.indexOf(S.variant)+n+k.length)%k.length];S.pal=false;S.edit=null;S.find='';draw()}
+$('#pv').onclick=()=>turn(-1);$('#nx').onclick=()=>turn(1);addEventListener('resize',size);
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();if(S.variant==='C'){S.pal=!S.pal;S.find='';S.pi=0;draw()}return}
+ if(S.pal){const l=palette();if(e.key==='Escape'){S.pal=false;S.find='';draw()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();S.pi=(S.pi+(e.key==='ArrowDown'?1:-1)+l.length)%l.length;draw()}else if(e.key==='Enter'&&!e.isComposing)$$('[data-go]')[S.pi]?.click();return}
+ if(e.target.closest('input,textarea')||e.metaKey||e.ctrlKey||e.altKey)return;
+ if(e.key==='ArrowLeft')turn(-1);else if(e.key==='ArrowRight')turn(1);else if(e.key==='ArrowDown'||e.key==='j'){e.preventDefault();step(1)}else if(e.key==='ArrowUp'||e.key==='k'){e.preventDefault();step(-1)}else if('123'.includes(e.key)&&cat[S.app][ORDER[e.key-1]]?.length)go({plat:ORDER[e.key-1]});else if(e.key==='Escape'&&S.over){S.over=false;draw()}});
+draw();
+</script></body></html>
