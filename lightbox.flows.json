@@ -52,7 +52,7 @@
         {"name":"选 App 和平台","description":"左栏列出在运行的 App，点一个，再选它的平台；上次选的 App 会自动打开。","screen":"live","state":"choosing"},
         {"name":"操作 App","description":"切到「操作 App」，点画面就是点那里的控件，右栏说刚点了什么；不产生标注。","screen":"live","state":"operating"},
         {"name":"标注","description":"默认就是标注：点一下放一个编号的点，拖一下画一个编号的框；画面停在标注时的那一帧，每处写一条意见。","screen":"live","state":"annotating"},
-        {"name":"换到没有 iPad 的 App","description":"点别的 App 或搜它的场景，不用再登录；它没有的平台是灰的，未发的标注留着。","screen":"live","state":"without-ipad"},
+        {"name":"换到没有 iPad 的 App","description":"点别的 App 或搜它的场景，不用再登录；它没有的平台是灰的，未发的标注留着。","screen":"live","state":"fewer-platforms"},
         {"name":"两个 App 的标注在一起","description":"标注排在一个列表里，不在当前画面上的写明是哪个 App、平台和场景，点编号回到那一帧。","screen":"live","state":"two-apps"},
         {"name":"复制上下文","description":"按回车或「复制上下文」，每一帧和它的标注合成一份上下文进剪贴板，交给自己的代理；标注还在，面板说已复制和讨论编号。","screen":"live","state":"copied"},
         {"name":"发反馈","description":"按「发反馈」，每一帧成为它自己 App 项目下的历史版本，意见挂在上面；面板说已发送几条，链到反馈。","screen":"live","state":"sent"},

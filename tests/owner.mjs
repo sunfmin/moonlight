@@ -511,7 +511,7 @@ async function apps(t,page,images) {
     assert.equal(nonces.length,1,'the passkey is asked once')
     assert(await page.locator('.segments.platform button:text-is("iPad")').isDisabled())
     await page.fill('.find','')
-    await both('without-ipad')
+    await both('fewer-platforms')
     await tap(0.5,0.5)
     await page.fill('.marked-notes li >> nth=1 >> textarea','按钮太小')
     assert.deepEqual(await page.locator('.marked-notes .place').allInnerTexts(),['TeaShelf · Mac · 茶的详情'])
