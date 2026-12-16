@@ -132,6 +132,22 @@
       "end": 172,
       "hash": "80277f2586e9f843",
       "reason": "run through the built program by tests/delivery.mjs and tests/sources.mjs, against the factorium stand-in and, outside the worker guard, the real tracker: a first note is filed as one issue its notes follow, and one refused maybe_duplicate beside an issue a worker filed is filed again telling it apart (with no --distinct-from, delivery.mjs fails)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/registration.mbt",
+      "start": 42,
+      "end": 126,
+      "hash": "a2efab9b5471affc",
+      "reason": "run through the built program by tests/sources.mjs (a checkout of the same origin is found whatever its name, a name or path of another origin is a conflict; a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/sources.mbt",
+      "start": 174,
+      "end": 217,
+      "hash": "5d97412fcb7ac9db",
+      "reason": "run through the built program by tests/sources.mjs: a legacy project found by its name, a missing factorium, a checkout list that fails and a failed add each with its reason, and every project reconciled at serve's start. Tests in process ran these lines only by asking this host's real tracker, asserting nothing of them"
     }
   ],
   "kept_levels": [

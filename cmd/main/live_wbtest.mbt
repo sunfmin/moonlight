@@ -270,6 +270,9 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
 /// Moonlight serving live sessions on the stub provider, for `body` to call.
 async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
   with_store(db => {
+    // The app's notes stay local: a delivery would ask this host's tracker,
+    // and Git of every checkout it has.
+    ignore(bound(db, "Demo", None))
     let received = stub_of()
     let stub = stub_provider(received)
     defer stub.close()
@@ -576,10 +579,12 @@ async test "a provider older than profile 1.4 cannot be annotated, and says whic
 ///|
 async test "notes on one frozen frame make one version of the scene under the app's project" {
   with_live((url, db, stub) => {
+    let root = db + ".app"
+    ignore(app_repository(root))
     stub.app = {
       "project": "Demo",
       "origin": "https://example.invalid/demo.git",
-      "root": "",
+      "root": root,
     }
     let (a, token) = open_live(url)
     let (_, state) = live_call(url, token, "/live/\{a}/state")
@@ -666,10 +671,12 @@ async fn hold_frame(
 ///|
 async test "a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since" {
   with_live((url, db, stub) => {
+    let root = db + ".app"
+    ignore(app_repository(root))
     stub.app = {
       "project": "Demo",
       "origin": "https://example.invalid/demo.git",
-      "root": "",
+      "root": root,
     }
     let (a, token) = open_live(url)
     // A frame the app has left cannot be held.
@@ -778,8 +785,6 @@ async test "a box selection copies a context an agent finds its way from, and it
       let dir = @fs.realpath(dir)
       let root = dir + "/demo"
       let commit = app_repository(root)
-      // The project's notes stay local: nothing is registered with Factorium.
-      ignore(@service.handle(Bind(project="Demo", checkout=None), db~))
       stub.app = {
         "project": "Demo",
         "origin": "https://example.invalid/demo.git",
