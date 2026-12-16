@@ -280,6 +280,7 @@ html:has(.details[open]) {overflow:hidden}
 .stand .empty {padding:0;margin:0}
 .gate {max-width:360px;text-align:center;font-size:14px;line-height:1.7}
 .gate p {margin:0 0 14px}
+.gate .status {text-align:left;overflow-wrap:anywhere}
 .gate .choose {color:var(--muted)}
 .gate .start {background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .identity .app-name {font-size:15px}

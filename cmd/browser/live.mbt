@@ -209,8 +209,9 @@ priv enum LiveMsg {
   Start
   /// Whether the owner is signed in already, or this tab has a session.
   Known(Bool)
-  /// What opening a session answered, in the round that asked.
-  Entered(Int32, String)
+  /// Whether the owner is signed in, and what opening a session answered, in
+  /// the round that asked.
+  Entered(Int32, Bool, String)
   /// Starts polling, in a new round; the next poll of a round.
   Poll
   Beat(Int32)
@@ -307,26 +308,30 @@ extern "js" fn keep_app(id : String) -> Unit =
 
 ///|
 /// Resumes this tab's session, unless `fresh`, or opens one, the owner signed in with the
-/// passkey first unless this browser still is. Answers the session's JSON, or `{"error": …}`.
-async fn live_open(body : String, fresh~ : Bool) -> String noraise {
+/// passkey first unless this browser still is. Answers whether they are, and the
+/// session's JSON, or `{"error": …}`.
+async fn live_open(body : String, fresh~ : Bool) -> (Bool, String) noraise {
   // Forgotten here, before it could be resumed in place of the one asked for.
   if fresh {
     keep_session("")
   }
   let kept = kept_session()
   if kept != "" {
-    return kept
+    return (true, kept)
   }
   let owner = signed_in().wait() catch { _ => false }
   if !owner {
     let why = ceremony("/owner/nonce", "/owner/session", "{}").wait() catch {
       _ => "通行密钥不可用"
     }
-    guard why == "" else { return ({ "error": why } : Json).stringify() }
+    guard why == "" else {
+      return (false, ({ "error": why } : Json).stringify())
+    }
   }
-  open_session(body).wait() catch {
+  let opened = open_session(body).wait() catch {
     _ => ({ "error": "无法连接提供方" } : Json).stringify()
   }
+  (true, opened)
 }
 
 ///|
@@ -504,9 +509,10 @@ fn Live::enter(
   let body = start_body(l).stringify()
   (
     { ..l, busy: true, status: "", asked: true, round, },
-    @cmd.perform(t => send(Lived(Entered(round, t))), () => {
-      live_open(body, fresh~)
-    }),
+    @cmd.perform(
+      (a : (Bool, String)) => send(Lived(Entered(round, a.0, a.1))),
+      () => live_open(body, fresh~),
+    ),
   )
 }
 
@@ -568,13 +574,13 @@ fn live_update(
       }
       on(l.enter(send))
     }
-    Entered(round, body) => {
+    Entered(round, entered, body) => {
       let opened = @wire.answer_of(body)
       let its = { ..no_live, id: opened.id, token: opened.token, }
       guard opened.id != "" && opened.token != "" else {
         guard round == l.round else { return (s, @cmd.none) }
         return (
-          with_live({ ..l, busy: false, status: opened.error, }),
+          with_live({ ..l, busy: false, entered, status: opened.error, }),
           @cmd.none,
         )
       }
@@ -590,7 +596,7 @@ fn live_update(
         token: opened.token,
         runtime: opened.runtime,
         connected: Some(true),
-        entered: true,
+        entered,
         back,
         wish: if back {
           facets(l.state.variant)

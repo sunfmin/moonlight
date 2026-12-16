@@ -85,7 +85,11 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
     @h.div(class="middle", [bar(l, send), go_on(l, send), stage(l, send)]),
     @h.aside(class="column side", [
       heading(l),
-      status(l),
+      if l.gated() {
+        @h.fragment([])
+      } else {
+        status(l)
+      },
       typing(l, send),
       notes(l, send),
       tools(l, send),
@@ -331,7 +335,7 @@ fn stage(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     Some(f) => (f.picture, f.state)
     None => (l.picture, l.state)
   }
-  if frame is None && l.id == "" && !l.ended() {
+  if l.gated() {
     return @h.div(class="stand", [gate(l, send)])
   }
   guard src != "" else {
@@ -432,6 +436,13 @@ fn go_on(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
+/// Whether there is no frame to show, the app's or a marked one: the page
+/// shows how to open one.
+fn Live::gated(l : Live) -> Bool {
+  l.shows() is None && l.id == "" && !l.ended()
+}
+
+///|
 /// In place of the frame while no session is open: how to open one.
 fn gate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   if l.busy {
@@ -440,6 +451,7 @@ fn gate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   let chosen = picked(l) is Some(_)
   let none = l.connected is Some(_) && l.apps.is_empty()
   @h.div(class="gate", [
+    status(l),
     if l.entered {
       @h.fragment([])
     } else {

@@ -146,7 +146,7 @@ fn arrived(model : Model, id : String) -> Model {
     ],
   }
   after(model, [
-    Entered(l.round, opened(id, l.app_name, l.platform)),
+    Entered(l.round, true, opened(id, l.app_name, l.platform)),
     stated("sign-in", variant("light"), 3),
     Framed(3, "blob:\{id}-3", false),
     Inspected(inspection.stringify()),
@@ -213,6 +213,27 @@ test "an app opens on the platform chosen last where it has it, and on its first
 }
 
 ///|
+test "an app that does not start says why where its picture would be, and the next choice opens with no new sign-in" {
+  let asked = after(two_apps(), [App("Tea (/Tea)", ""), Start])
+  let failed = after(asked, [
+    Entered(asked.live.round, true, "{\"error\":\"the Mac is locked\"}"),
+  ])
+  let page = html(failed)
+  assert_true(
+    page.contains("<div class=\"gate\"><p class=\"status\">the Mac is locked"),
+    msg=page,
+  )
+  assert_true(page.contains("重新打开"), msg=page)
+  assert_true(after(failed, [Platform("macos/mac")]).live.busy)
+  // A passkey refused is no sign-in: the next choice only chooses.
+  let refused = after(asked, [
+    Entered(asked.live.round, false, "{\"error\":\"主人验证失败\"}"),
+  ])
+  assert_false(after(refused, [Platform("macos/mac")]).live.busy)
+  assert_true(html(refused).contains("用通行密钥开始"))
+}
+
+///|
 test "a session opens on the row's target, opt-in and all" {
   let compatible : Json = {
     "platform": "ios",
@@ -261,7 +282,7 @@ test "a scene of any app is found by its words, and choosing it goes there" {
   let going = after(found, [App("Bean (/Bean)", "empty")])
   assert_eq((going.live.app_name, going.live.want), ("Bean", "empty"))
   let there = after(going, [
-    Entered(going.live.round, opened("live-2", "Bean", "ios/iphone")),
+    Entered(going.live.round, true, opened("live-2", "Bean", "ios/iphone")),
     stated("list", variant("light"), 1),
     listed([
       ("list", "Three beans", both_looks),
@@ -643,7 +664,7 @@ test "what another session answers late never shows in the one open" {
   let bean = after(first, [App("Tea (/Tea)", "")])
   // The opening overtaken by a newer choice is not shown either.
   let overtaken = after(bean, [
-    Entered(first.live.round, opened("live-2", "Bean", "ios/iphone")),
+    Entered(first.live.round, true, opened("live-2", "Bean", "ios/iphone")),
   ])
   assert_eq((overtaken.live.id, overtaken.live.app_name), ("", "Tea"))
   let open = arrived(overtaken, "live-3")

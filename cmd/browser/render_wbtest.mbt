@@ -589,7 +589,7 @@ test "a session shows its target and the actual host, and one bound to none says
       },
     }
     let start = { ..gallery, page: Live, live: no_live, }
-    html(after(start, [Entered(0, opened.stringify())]))
+    html(after(start, [Entered(0, true, opened.stringify())]))
   }
   let bound = shown({ "platform": "ios", "deviceFamily": "iphone" })
   assert_true(
@@ -775,7 +775,11 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   }
   // The last provider gone ends the session: why stays beside how to start one.
   let opened : Json = { "id": "live-1", "token": "t" }
-  let (session, _) = update(some, Lived(Entered(0, opened.stringify())), send)
+  let (session, _) = update(
+    some,
+    Lived(Entered(0, true, opened.stringify())),
+    send,
+  )
   let gone : Json = {
     "error": "会话已结束，场景状态已丢失",
     "ended": true,
