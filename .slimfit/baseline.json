@@ -116,6 +116,14 @@
       "end": 337,
       "hash": "6b77af7ffcce7546",
       "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/registration.mbt",
+      "start": 93,
+      "end": 126,
+      "hash": "9c807fb40aa6fb7e",
+      "reason": "run through the built program by tests/sources.mjs (a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it; an interrupted add is found registered) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (a checkout on another base is refused)"
     }
   ],
   "kept_levels": [
