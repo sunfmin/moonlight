@@ -1077,7 +1077,7 @@ fn go_on(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   } else {
     "，没发出的 \{l.notes.length()} 条标注还在"
   }
-  @h.div(class="resume line", [
+  @h.div(class="resume", [
     @h.p(
       "Moonlight 换了新版本，或提供方重新启动了。继续会回到 \{l.state.scenario} · \{@review.variant_label(l.state.variant)}\{kept}。",
     ),
