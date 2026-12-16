@@ -9,6 +9,64 @@ priv struct Stub {
   /// The app each new session answers it shows, `null` for none: the stub
   /// serves profile 1.3 until a test gives it one, and then 1.4.
   mut app : Json
+  /// The runtimes its status lists, and the frame every session shows.
+  runtimes : Array[Json]
+  shot : Bytes
+  /// Whether the next state is of a session the provider no longer has.
+  mut lost : Bool
+}
+
+///|
+/// A stub that has received nothing, showing `app` on `runtimes`.
+fn stub_of(
+  app~ : Json = Json::null(),
+  runtimes~ : Array[Json] = [on_mac, on_compatible, on_ipad],
+  shot~ : Bytes = png,
+) -> Stub {
+  {
+    clicks: Map([]),
+    scrolls: Map([]),
+    stale: Map([]),
+    app,
+    runtimes,
+    shot,
+    lost: false,
+  }
+}
+
+///|
+/// A Mac, on which an iOS app runs only in compatibility mode.
+let on_mac : Json = {
+  "platform": "macos",
+  "deviceFamily": "mac",
+  "environment": "device",
+  "osVersion": "26.2",
+}
+
+///|
+let on_compatible : Json = {
+  "platform": "ios",
+  "deviceFamily": "mac",
+  "environment": "compatibility",
+  "osVersion": "26.2",
+}
+
+///|
+let on_compatible_pad : Json = {
+  "platform": "ipados",
+  "deviceFamily": "mac",
+  "environment": "compatibility",
+  "osVersion": "26.2",
+}
+
+///|
+/// An iPad a stub reports but never opens a session on: each answers as the
+/// Mac.
+let on_ipad : Json = {
+  "platform": "ios",
+  "deviceFamily": "ipad",
+  "environment": "device",
+  "osVersion": "26.2",
 }
 
 ///|
@@ -38,27 +96,6 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
     wrapped
   }
   @moonback.App(ctx => {
-    // A Mac, on which an iOS app runs only in compatibility mode.
-    let mac : Json = {
-      "platform": "macos",
-      "deviceFamily": "mac",
-      "environment": "device",
-      "osVersion": "26.2",
-    }
-    let compatible : Json = {
-      "platform": "ios",
-      "deviceFamily": "mac",
-      "environment": "compatibility",
-      "osVersion": "26.2",
-    }
-    // An iPad it reports but never opens a session on: each answers as the
-    // Mac.
-    let ipad : Json = {
-      "platform": "ios",
-      "deviceFamily": "ipad",
-      "environment": "device",
-      "osVersion": "26.2",
-    }
     ctx.get("/status", (_, res) => {
       res.send_json(
         value({
@@ -66,7 +103,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
           "message": "ready",
           "moonlight:provider": "stub",
           "moonlight:profiles": ["1.2", "1.3"],
-          "moonlight:runtimes": [mac, compatible, ipad],
+          "moonlight:runtimes": Json::array(stub.runtimes),
         }),
       )
     })
@@ -80,9 +117,9 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       let opted = body.contains("\"moonlight:profile\":\"1.3\"") &&
         body.contains("\"accept\":[\"device\",\"compatibility\"]")
       let capabilities : Map[String, Json] = if opted {
-        { "moonlight:runtime": compatible }
+        { "moonlight:runtime": on_compatible }
       } else if asked {
-        { "moonlight:runtime": mac }
+        { "moonlight:runtime": on_mac }
       } else {
         {}
       }
@@ -121,6 +158,16 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       json
     }
     ctx.get("/session/:id/moonlight/state", (req, res) => {
+      if stub.lost {
+        stub.lost = false
+        return res.send_json(
+          value({ "error": "invalid session id", "message": "gone" }),
+          status=404,
+        )
+      }
+      res.send_json(value(state(req.params["id"].to_owned())))
+    })
+    ctx.post("/session/:id/moonlight/select", (req, res) => {
       res.send_json(value(state(req.params["id"].to_owned())))
     })
     ctx.get("/session/:id/moonlight/scenarios", (_, res) => {
@@ -183,7 +230,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
         advanced[id] = advanced.get(id).unwrap_or(0) + 1
         stale_png
       } else {
-        png
+        stub.shot
       }
       res.send_json(value(Json::string(@base64.encode(shown))))
     })
@@ -211,12 +258,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
 /// Moonlight serving live sessions on the stub provider, for `body` to call.
 async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
   with_store(db => {
-    let received = {
-      clicks: Map([]),
-      scrolls: Map([]),
-      stale: Map([]),
-      app: Json::null(),
-    }
+    let received = stub_of()
     let stub = stub_provider(received)
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
@@ -394,18 +436,12 @@ async test "a session for a target opens only on a device of that target, and ke
     })
     guard answer is Object(a) else { fail(answer.stringify()) }
     assert_eq((switched, a.get("reason")), (409, Some("target-switch")))
-    let (_, listed) = live_call(url, "", "/live/targets")
-    guard listed is Object(l) && l.get("targets") is Some(Array(targets)) else {
-      fail(listed.stringify())
-    }
-    let available = targets.filter_map(t => {
-      match t {
-        Object(t) if t.get("available") is Some(True) =>
-          t.get("key").map(k => k.stringify())
-        _ => None
-      }
-    })
-    assert_eq(available, ["\"macos/mac\"", "\"ios/ipad\""])
+    let rows = listed_targets(url, "/live/targets")
+    let available = [
+      for key, row in rows if row is Object(r) &&
+      r.get("available") is Some(True) => key
+    ]
+    assert_eq(available, ["macos/mac", "ios/ipad"])
   })
 }
 
@@ -433,7 +469,9 @@ async test "a target that accepts compatibility passes its opt-in through and op
 /// The rows of `/live/targets` at `path`, by key.
 async fn listed_targets(url : String, path : String) -> Map[String, Json] {
   let (_, listed) = live_call(url, "", path)
-  guard listed is Object(l) && l.get("targets") is Some(Array(targets)) else {
+  guard listed is Object(l) &&
+    l.get("apps") is Some([Object(app)]) &&
+    app.get("targets") is Some(Array(targets)) else {
     fail(listed.stringify())
   }
   let rows : Map[String, Json] = Map([])
@@ -732,36 +770,46 @@ async test "a box selection copies a context an agent finds its way from, and it
 }
 
 ///|
+/// The pid a shell script prints.
+async fn pid_of(script : String) -> Double {
+  let ran = @process.run("/bin/sh", ["-c", script], stdout=Collect)
+  @json.from_json(@json.parse(ran.stdout_text()))
+}
+
+///|
+/// Writes the registry file at `path` of a stub at `url`, the process `pid`,
+/// with `fields` beside or in place of what every one says.
+async fn register_stub(
+  path : String,
+  url : String,
+  pid : Double,
+  fields : Map[String, Json],
+) -> Unit {
+  let file : Map[String, Json] = {
+    "url": Json::string(url),
+    "pid": Json::number(pid),
+    "profile": "1.3",
+    "provider": "stub",
+    "runtimes": [],
+    "started": "2026-12-15T00:00:00Z",
+  }
+  for key, value in fields {
+    file[key] = value
+  }
+  @fs.write_text(path, Json::object(file).stringify())
+}
+
+///|
 async test "the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions" {
   @scratch.with_dir("registry", dir => {
-    let stub = stub_provider({
-      clicks: Map([]),
-      scrolls: Map([]),
-      stale: Map([]),
-      app: Json::null(),
-    })
+    let stub = stub_provider(stub_of())
     defer stub.close()
     let upstream = @moonback.listen(host="127.0.0.1", port=0)
     let url = "http://\{upstream.local_addr()}"
     // This process's pid, and one whose process has ended.
-    let pid = async fn(script : String) -> Double {
-      let ran = @process.run("/bin/sh", ["-c", script], stdout=Collect)
-      @json.from_json(@json.parse(ran.stdout_text()))
-    }
-    let (runs, gone) = (pid("echo $PPID"), pid("echo $$"))
+    let (runs, gone) = (pid_of("echo $PPID"), pid_of("echo $$"))
     let register = async fn(fields : Map[String, Json], name : String) -> Unit {
-      let file : Map[String, Json] = {
-        "url": Json::string(url),
-        "pid": Json::number(runs),
-        "profile": "1.3",
-        "provider": "stub",
-        "runtimes": [],
-        "started": "2026-12-15T00:00:00Z",
-      }
-      for key, value in fields {
-        file[key] = value
-      }
-      @fs.write_text("\{dir}/\{name}", Json::object(file).stringify())
+      register_stub("\{dir}/\{name}", url, runs, fields)
     }
     let connected = async fn(sessions : @live.Sessions) -> Bool {
       sessions.discover(dir)
@@ -801,6 +849,16 @@ async test "the registry leads only to a loopback provider whose process runs an
       // One that takes its file away leaves at once, its sessions ended.
       register({}, "one.json")
       assert_true(connected(sessions))
+      // Another process registered at its port is another provider: the
+      // sessions of the one before end.
+      let other = pid_of("sleep 60 >/dev/null 2>&1 & echo $!")
+      let old = sessions.open(Agent)
+      register({ "pid": Json::number(other) }, "one.json")
+      assert_true(connected(sessions))
+      assert_true(sessions.find(old.id, old.token) is None)
+      ignore(pid_of("kill \{other.to_int()}; echo 0"))
+      register({}, "one.json")
+      assert_true(connected(sessions))
       let again = sessions.open(Agent)
       // One given at the start is the same provider when it registers too.
       let given = @live.Sessions::new([@live.Provider::new(url)])
@@ -816,5 +874,257 @@ async test "the registry leads only to a loopback provider whose process runs an
       assert_true(connected(given))
       assert_true(given.find(kept.id, kept.token) is Some(_))
     })
+  })
+}
+
+///|
+/// The app `project` as a provider names it, its source under /apps.
+fn app_named(project : String, root~ : String = "/apps/\{project}") -> Json {
+  { "project": project, "origin": "file://\{root}", "root": root }
+}
+
+///|
+/// Moonlight serving the stubs the registry leads to, each registered with
+/// what its file says beside its url, in that order, for `body` to call; the
+/// registry's directory and a new look at it are given too.
+async fn with_registered(
+  stubs : Array[(Stub, Map[String, Json])],
+  body : async (String, String, async () -> Unit) -> Unit,
+) -> Unit {
+  @scratch.with_dir("apps", dir => {
+    with_store(db => {
+      @async.with_task_group(group => {
+        let runs = pid_of("echo $PPID")
+        for i, stub in stubs {
+          let provider = stub_provider(stub.0)
+          let upstream = @moonback.listen(host="127.0.0.1", port=0)
+          register_stub(
+            "\{dir}/\{i}.json",
+            "http://\{upstream.local_addr()}",
+            runs,
+            stub.1,
+          )
+          group.spawn_bg(no_wait=true, () => provider.serve(upstream))
+        }
+        let sessions = @live.Sessions::new([])
+        sessions.discover(dir)
+        serve(db, { "/index.html": b"Moonlight" }, sessions~, app => {
+          let listener = @moonback.listen(host="127.0.0.1", port=0)
+          @async.with_task_group(inner => {
+            inner.spawn_bg(no_wait=true, () => app.serve(listener))
+            body("http://\{listener.local_addr()}", dir, () => {
+              sessions.discover(dir)
+            })
+          })
+        })
+      })
+    })
+  })
+}
+
+///|
+/// The iPhone, where its owner accepts an iOS app on a Mac.
+let accepting_iphone : Json = {
+  "platform": "ios",
+  "deviceFamily": "iphone",
+  "accept": ["device", "compatibility"],
+}
+
+///|
+let the_mac : Json = { "platform": "macos", "deviceFamily": "mac" }
+
+///|
+/// The text `json` holds at `path`, "" when it holds none.
+fn said(json : Json, path : Array[String]) -> String {
+  let mut at = json
+  for key in path {
+    at = match at {
+      Object(o) => o.get(key).unwrap_or(Json::null())
+      _ => Json::null()
+    }
+  }
+  match at {
+    String(s) => s
+    _ => ""
+  }
+}
+
+///|
+/// Each app `/live/targets` lists with compatibility accepted: its name and
+/// the targets it can be opened for.
+async fn listed_apps(url : String) -> Array[(String, Array[String])] {
+  let (_, listed) = live_call(url, "", "/live/targets?accept=compatibility")
+  guard listed is Object(l) && l.get("apps") is Some(Array(apps)) else {
+    fail(listed.stringify())
+  }
+  apps.map(app => {
+    let targets = match app {
+      Object(a) if a.get("targets") is Some(Array(rows)) =>
+        rows
+        .filter(t => t is Object(r) && r.get("available") is Some(True))
+        .map(t => said(t, ["key"]))
+      _ => []
+    }
+    (said(app, ["name"]), targets)
+  })
+}
+
+///|
+async test "each of two apps that serve the iPhone opens by its name, whichever registered first, and none opens unnamed" {
+  for order in [["Tea", "Bean"], ["Bean", "Tea"]] {
+    let shots = { "Tea": png, "Bean": stale_png }
+    let stubs = order.map(name => {
+      let app = app_named(name)
+      let stub = stub_of(app~, runtimes=[on_compatible], shot=shots[name])
+      (stub, { "app": app })
+    })
+    with_registered(stubs, (url, _, _) => {
+      assert_eq(listed_apps(url), [
+        ("Bean", ["ios/iphone"]),
+        ("Tea", ["ios/iphone"]),
+      ])
+      for name in order {
+        let (code, opened) = live_call(url, "", "/live", body={
+          "app": name,
+          "target": accepting_iphone,
+        })
+        assert_eq(code, 200, msg=opened.stringify())
+        let (id, token) = (said(opened, ["id"]), said(opened, ["token"]))
+        let (_, state) = live_call(url, token, "/live/\{id}/state")
+        for answer in [opened, state] {
+          assert_eq(said(answer, ["app", "name"]), name)
+        }
+        let (_, frame) = @http.get(url + "/live/\{id}/frame", headers={
+          "X-Moonlight-Live": token,
+        })
+        assert_eq(frame.binary(), shots[name])
+      }
+      // Named by none, or by one that does not run, nothing opens, and the
+      // answer lists the choices.
+      let unnamed : Array[(Json, String)] = [
+        ({ "target": accepting_iphone }, "app-ambiguous"),
+        ({}, "app-ambiguous"),
+        ({ "app": "Pantry", "target": accepting_iphone }, "app-unavailable"),
+      ]
+      for asked in unnamed {
+        let (code, answer) = live_call(url, "", "/live", body=asked.0)
+        let message = said(answer, ["error"])
+        assert_eq((code, said(answer, ["reason"])), (409, asked.1))
+        assert_true(
+          message.contains("Bean") && message.contains("Tea"),
+          msg=message,
+        )
+      }
+      let (code, answer) = live_call(url, "", "/live", body={ "app": 3 })
+      assert_eq((code, said(answer, ["code"])), (409, "invalid argument"))
+    })
+  }
+}
+
+///|
+async test "an app's iOS and macOS endpoints are one app with three targets, and a target it lacks is refused with those it has" {
+  let tea = app_named("Tea")
+  let bean = app_named("Bean")
+  with_registered(
+    [
+      // The iOS endpoint of a package that is no project names no app: its
+      // package's other endpoint does.
+      (
+        stub_of(runtimes=[on_compatible, on_compatible_pad]),
+        { "package": "/apps/Tea" },
+      ),
+      (
+        stub_of(app=tea, runtimes=[on_mac]),
+        { "app": tea, "package": "/apps/Tea" },
+      ),
+      (stub_of(app=bean, runtimes=[on_compatible]), { "app": bean }),
+      (stub_of(runtimes=[on_compatible]), { "package": "/apps/loose" }),
+    ],
+    (url, dir, look) => {
+      assert_eq(listed_apps(url), [
+        ("/apps/loose", ["ios/iphone"]),
+        ("Bean", ["ios/iphone"]),
+        ("Tea", ["ios/iphone", "ipados/ipad", "macos/mac"]),
+      ])
+      // Only Tea serves the Mac, so it needs no name; Bean never does, and
+      // Tea never stands in.
+      let (code, mac) = live_call(url, "", "/live", body={ "target": the_mac })
+      assert_eq((code, said(mac, ["app", "name"])), (200, "Tea"))
+      let (refused, why) = live_call(url, "", "/live", body={
+        "app": "Bean",
+        "target": the_mac,
+      })
+      assert_eq((refused, said(why, ["reason"])), (409, "target-unavailable"))
+      let message = said(why, ["error"])
+      assert_true(message.has_prefix("Bean "), msg=message)
+      assert_true(
+        message.contains("兼容模式（不是真机）"),
+        msg=message,
+      )
+      assert_false(message.contains("Mac 真机"), msg=message)
+      let (opened, loose) = live_call(url, "", "/live", body={
+        "app": "/apps/loose",
+        "target": accepting_iphone,
+      })
+      assert_eq((opened, said(loose, ["app", "name"])), (200, "/apps/loose"))
+      // The list follows an app that leaves, and the iOS endpoint keeps the
+      // name its package's other endpoint gave it.
+      @fs.remove("\{dir}/1.json")
+      @fs.remove("\{dir}/2.json")
+      look()
+      assert_eq(listed_apps(url), [
+        ("/apps/loose", ["ios/iphone"]),
+        ("Tea", ["ios/iphone", "ipados/ipad"]),
+      ])
+    },
+  )
+}
+
+///|
+async test "two sources of one project are two apps, each told by its source" {
+  let here = app_named("Tea", root="/here/tea")
+  let there = app_named("Tea", root="/there/tea")
+  with_registered(
+    [here, there].map(app => (stub_of(app~, runtimes=[on_mac]), { "app": app })),
+    (url, _, _) => {
+      assert_eq(listed_apps(url), [
+        ("Tea (/here/tea)", ["macos/mac"]),
+        ("Tea (/there/tea)", ["macos/mac"]),
+      ])
+      let (code, answer) = live_call(url, "", "/live", body={
+        "app": "Tea",
+        "target": the_mac,
+      })
+      assert_eq((code, said(answer, ["reason"])), (409, "app-ambiguous"))
+      assert_true(said(answer, ["error"]).contains("Tea (/there/tea)"))
+      let (_, opened) = live_call(url, "", "/live", body={
+        "app": "Tea (/there/tea)",
+        "target": the_mac,
+      })
+      assert_eq(said(opened, ["app", "name"]), "Tea (/there/tea)")
+    },
+  )
+}
+
+///|
+async test "a session whose provider comes to show another app is refused, not followed, when it reconnects" {
+  with_live((url, _, stub) => {
+    stub.app = app_named("Tea")
+    let (id, token) = open_live(url)
+    let state = () => live_call(url, token, "/live/\{id}/state")
+    assert_eq(said(state().1, ["app", "name"]), "Tea")
+    // The provider started again on its port, its sessions gone.
+    stub.lost = true
+    let (_, again) = state()
+    assert_eq(said(again, ["app", "name"]), "Tea", msg=again.stringify())
+    stub.lost = true
+    stub.app = app_named("Bean")
+    let (code, answer) = state()
+    assert_eq((code, said(answer, ["reason"])), (409, "app-changed"))
+    let message = said(answer, ["error"])
+    assert_true(
+      message.contains("Tea") && message.contains("Bean"),
+      msg=message,
+    )
   })
 }

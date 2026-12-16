@@ -1,0 +1,10 @@
+{
+  "tree": "2c41e55eb6838f5bbecc8e391ef7967198369e30+164457a64aa49098",
+  "lines": 367,
+  "serves": "moonlight#57",
+  "considered": "The per-target rows of Sessions::targets, kept and given one app's runtimes; the provider search in Sessions::open, moved into choose; Session::shown_app's own App parser, replaced by App::of; the platform select, beside which the app select stands",
+  "reviewer": "codex:01a27f30-962b-7150-a855-cd7a0a777d9a:default",
+  "author": "claude-code:8edeb117-7eba-53be-af2e-7a46c0d4cc1e:opus",
+  "cut": "In live/apps.mbt and live/live.mbt, reuse one per-app runtime filter for discovery and session selection, use filter_map to collect serving apps directly, and store the parsed App? on Session so reconnect and annotation can reuse it. In cmd/main/live_wbtest.mbt, reuse listed_targets in the target-binding test and share the registry fixture setup between the registry and app-choice tests. In cmd/browser/render_wbtest.mbt, reuse the identical single-app discovery payload for both polls.",
+  "answer": "Made every cut named: Running::runtimes serves both, filter_map collects the serving apps, Session holds App?, the tests share listed_targets, register_stub and one payload"
+}

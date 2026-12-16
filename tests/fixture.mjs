@@ -6,8 +6,10 @@
 // here, so a migration that moves a column breaks this file alone.
 import {chromium} from 'playwright-core'
 import {startReferenceProvider} from 'moonlight-protocol/conformance/provider.mjs'
+import {register,registryDirectory} from 'moonlight-protocol/conformance/registry.mjs'
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
+import http from 'node:http'
 import {createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
@@ -18,6 +20,35 @@ import assert from 'node:assert/strict'
 // The reference provider on `hosts`: by default an iPhone's, an iPad's and a Mac's.
 export async function provider(port=0,options={}) {
   return startReferenceProvider({port,...options})
+}
+
+// The reference provider as the app `project`, on `hosts`, registered under
+// `state`: the reference names one app alone, so a server before it answers
+// New Session with this one.
+export async function registeredApp(project,hosts,state) {
+  const behind=await provider(0,{hosts})
+  const app={project,origin:`https://example.invalid/${project}.git`,root:''}
+  const server=http.createServer(async (req,res)=>{
+    const chunks=[]
+    for await(const chunk of req)chunks.push(chunk)
+    const r=await fetch(behind.url+req.url,{method:req.method,headers:{'content-type':'application/json'},
+      body:chunks.length?Buffer.concat(chunks):undefined})
+    const json=await r.json()
+    if(json.value?.capabilities)json.value.capabilities['moonlight:app']=app
+    res.writeHead(r.status,{'content-type':'application/json'}).end(JSON.stringify(json))
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const url=`http://127.0.0.1:${server.address().port}`
+  const {value:status}=await (await fetch(url+'/status')).json()
+  const unregister=register({url,pid:process.pid,profile:status['moonlight:profiles'][0],provider:status['moonlight:provider'],
+    runtimes:status['moonlight:runtimes'],app,started:new Date().toISOString()},registryDirectory({XDG_STATE_HOME:state}))
+  return {url,close:async()=>{
+    unregister()
+    server.closeAllConnections()
+    server.close()
+    await behind.close()
+  }}
 }
 
 // Runs `scenario` on a stage of its own when its file is the one node was

@@ -49,7 +49,8 @@ fn live_routes(
       "Cache-Control": "no-store",
     })
   })
-  // The targets a session can be opened for, and the runtimes behind them.
+  // The apps a session can be opened on, each with its targets, and the
+  // runtimes behind them.
   // `?accept=compatibility` opts in to a target served in compatibility
   // mode where no device serves it; without it, device only.
   ctx.get("/live/targets", (req, res) => {
@@ -71,13 +72,28 @@ fn live_routes(
     }
     let role = sign_ins.role(owner_cookie(req))
     // The target the session is bound to, `{"platform", "deviceFamily"}`,
-    // or none (ADR 0007).
+    // or none (ADR 0007), and the app it is opened on, its name or id
+    // (ADR 0016).
     let body = req.body.json() catch { _ => Json::null() }
     let target = match body {
       Object(o) => o.get("target").unwrap_or(Json::null())
       _ => Json::null()
     }
-    let session = sessions.open(role, target~) catch {
+    let app = match body {
+      Object({ "app"? : Some(String(app)), .. }) => app
+      Object({ "app"? : None | Some(Null), .. }) => ""
+      Object(_) =>
+        return failed(
+          res,
+          Failed(
+            code="invalid argument",
+            reason="",
+            message="app 是 /live/targets 里一个 App 的 name 或 id",
+          ),
+        )
+      _ => ""
+    }
+    let session = sessions.open(role, app~, target~) catch {
       error => return failed(res, error)
     }
     res.send_json(
@@ -86,6 +102,7 @@ fn live_routes(
         "token": session.token,
         "target": session.target,
         "runtime": session.runtime,
+        "app": sessions.app(session),
         "role": if role == Owner {
           "owner"
         } else {

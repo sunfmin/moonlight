@@ -142,6 +142,31 @@ pub fn variants_of(scenarios : Json) -> Array[Variant] {
 }
 
 ///|
+/// An app a session can be opened on, as `/live/targets` lists it: its id,
+/// the same whatever else runs, its name, and its targets.
+#derive(Eq)
+pub(all) struct App {
+  id : String
+  name : String
+  targets : Array[Target]
+}
+
+///|
+/// The apps of `/live/targets`, in its order.
+pub fn apps_of(answer : Json) -> Array[App] {
+  array(field(answer, "apps")).map(app_of)
+}
+
+///|
+fn app_of(app : Json) -> App {
+  {
+    id: words(field(app, "id")),
+    name: words(field(app, "name")),
+    targets: targets_of(app),
+  }
+}
+
+///|
 /// A target a session can be opened for, as `/live/targets` lists it: its
 /// key and label, the target to open it with (the opt-in included where a
 /// compatibility runtime serves it), and the runtime that serves it or why
@@ -157,9 +182,9 @@ pub(all) struct Target {
 }
 
 ///|
-/// The targets of `/live/targets`, in its order.
-pub fn targets_of(answer : Json) -> Array[Target] {
-  array(field(answer, "targets")).map(t => {
+/// The targets of an app of `/live/targets`, in its order.
+fn targets_of(app : Json) -> Array[Target] {
+  array(field(app, "targets")).map(t => {
     key: words(field(t, "key")),
     label: words(field(t, "label")),
     target: field(t, "target"),
@@ -172,7 +197,7 @@ pub fn targets_of(answer : Json) -> Array[Target] {
 ///|
 /// What a route of a live session answered the browser, each field empty
 /// when it gave none: the session opened (id, token), its SceneState, why
-/// its state was lost, the target it is bound to, the runtime it renders
+/// its state was lost, the app it is of, the target it is bound to, the runtime it renders
 /// on and why it cannot be annotated; or the error, and whether the session
 /// has ended.
 pub(all) struct Answer {
@@ -180,6 +205,7 @@ pub(all) struct Answer {
   token : String
   state : State?
   lost : String
+  app : App
   target : Json
   runtime : Json
   annotation : String
@@ -201,6 +227,7 @@ pub fn answer_of(body : String) -> Answer {
       None
     },
     lost: words(field(json, "lost")),
+    app: app_of(field(json, "app")),
     target: field(json, "target"),
     runtime: field(json, "runtime"),
     annotation: words(field(json, "annotation")),
