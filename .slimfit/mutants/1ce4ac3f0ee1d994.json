@@ -1,0 +1,40 @@
+{
+  "tree": "7c823b411ab95324175ba0c7fc02068b398b9610+2b999ee5258d03eb",
+  "picker": "codex:01a27f55-65b1-7d83-9358-bd686c35aaf9:default",
+  "author": "claude-code:3e406e59-4dfc-5ed7-ae36-0c66be5be049:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:926:47: replace && with || in live_page [m-a3be8c230ab2aeb2]",
+        "why": "The disconnect test has no retained scene, and the resume test keeps notes. An ended scene with zero notes and no provider could still render the resume controls.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "live/apps.mbt:217:6: replace self.found.get(base) is Some(f) with false in Sessions::learn [m-c9b02b07f586d216]",
+        "why": "The registered fixtures already supply app names or return no app in the session response. A registry entry that learns its first name from a session could stay under its fallback identity.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "cmd/main/server.mbt:283:10: replace until_upgraded with true in serve_command [m-0f9960224b9bad39]",
+        "why": "The swap test passes the flag explicitly. A foreground server started without it could also exit when its executable is replaced.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "launchd/launchd.mbt:309:8: replace code == 0 with true in install [m-f9e783c2c04fdc97]",
+        "why": "The install test exercises a successful bootstrap. A failed bootstrap could receive a success receipt before launchd gets another attempt.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "scratch/scratch.mbt:28:6: replace @env.get_env_var(\"OS\") is Some(\"Windows_NT\") with false in dir [m-7d3eeefb1a05a368]",
+        "why": "The scratch tests exercise the Unix path. Windows could fall through to an invocation of /bin/sh.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 1009
+}

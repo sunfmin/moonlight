@@ -1,0 +1,34 @@
+{
+  "tip": "7c823b411ab95324175ba0c7fc02068b398b9610",
+  "from": "f30d3eecd960f1cd4ce1d2d899667859468269aa",
+  "pool": 210,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "live/registry.mbt:153:8: replace c.provider.served == self.provider.served && c.provider.app is Some(app) && !named.contains(app) with true in Claim::app [m-bce950d8530ca06a]",
+        "outcome": "unviable",
+        "at": "153:8"
+      },
+      {
+        "name": "live/apps.mbt:131:21: replace target is Null with true in Sessions::choose [m-d593c4683be28b54]",
+        "outcome": "killed",
+        "at": "131:21"
+      },
+      {
+        "name": "live/apps.mbt:181:22: replace asked == \"\" with true in Sessions::choose [m-daf973a15d9d2d92]",
+        "outcome": "survived",
+        "at": "181:22"
+      },
+      {
+        "name": "cmd/browser/live.mbt:1109:25: replace && with || in sign_in [m-10562cd23c72bd6a]",
+        "outcome": "killed",
+        "at": "1109:25"
+      },
+      {
+        "name": "cmd/main/live.mbt:102:19: replace asked(\"scenario\") is String(id) with true in live_routes [m-87cb5f2e7d688aa5]",
+        "outcome": "unviable",
+        "at": "102:19"
+      }
+    ]
+  }
+}

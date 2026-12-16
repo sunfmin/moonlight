@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 11093,
-      "test_lines": 5822,
-      "tests": 116,
+      "prod_lines": 12988,
+      "test_lines": 6615,
+      "tests": 136,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 2537,
+      "covered_lines": 2825,
       "uncovered_lines": 195
     }
   },
@@ -24,6 +24,13 @@
       "from": 0.0,
       "to": 1.0,
       "reason": "cmd/browser/live.mbt:107 replace false with true is equivalent: unconnected is a private sentinel, handed to discover() for a 404 and compared with in Discovered, both by the one constant; no server answer carries a connected field, so its literal value is never observable"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 2.0,
+      "reason": "Two picks no test of the suite can reach: serve_command needs the web assets only the bundled binary holds, so tests/swap.mjs, run by gate.sh on that binary, fails on a server that ends for an upgrade without --until-upgraded; and scratch.dir takes its Windows_NT branch only on a Windows host, where no gate or release runs."
     }
   ],
   "kept": [],
@@ -103,8 +110,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 628,
-      "test_seconds": 9.543
+      "uncovered_lines": 702,
+      "test_seconds": 13.862
     }
   }
 }
