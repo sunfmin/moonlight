@@ -62,10 +62,10 @@
     {
       "suite": "moonbit",
       "file": "cmd/browser/live.mbt",
-      "prod_lines": 628,
-      "commits_90d": 10,
-      "commits_total": 10,
-      "reason": "one screen of the browser's model-update-view app: the Live model, its LiveMsg messages, live_update and live_page, with the JS calls only it makes. Every change to the live screen lands here because the screen is one concept; splitting update from view or the platform picker out would spread one screen's state over files without hiding anything"
+      "prod_lines": 1065,
+      "commits_90d": 34,
+      "commits_total": 34,
+      "reason": "deep at its interface: the page and the tests reach a session by LiveMsg through live_update alone, and every rule of it (one action at a time, a switch queued behind it, a late answer of another session dropped, an ended one gone on from) is decided there once. It grew from 628 lines by going on after an end, choosing apps and the workbench, whose separable parts already have files of their own: live_page (the view), live_notes (marked frames), live_link (places). What is left shares the one Live state; moving its calls or variant choice to another file of the package would hide nothing"
     }
   ],
   "kept_spans": [
