@@ -1385,6 +1385,18 @@ async test "a variant that has an id is found by its label too, and its place na
 }
 
 ///|
+async test "a place with no app registered is refused as having no provider, which the link's fix is to start" {
+  let refused = try
+    @live.Sessions::new([]).place(app="Tea", target="", scenario="", variant="")
+  catch {
+    Failed(reason~, ..) => reason
+  } noraise {
+    _ => "found"
+  }
+  assert_eq(refused, "no-provider")
+}
+
+///|
 async test "a link is refused for a port no address can have" {
   for port in ["0", "65536", "http"] {
     let answer = link_command(
