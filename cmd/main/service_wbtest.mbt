@@ -1,7 +1,8 @@
 ///|
 /// A home of its own and a PATH that holds only stand-ins for launchctl and
 /// lsof, so no test reaches this host's agent or port: launchctl keeps what
-/// it was asked in `calls` and knows no service, lsof finds `listing`.
+/// it was asked in `calls`, knows no service and refuses to load one once
+/// where there is a file `refuse`; lsof finds `listing`.
 async fn with_host(
   listing : String,
   body : async (String, async (Array[String]) -> (Int32, String)) -> Unit,
@@ -14,7 +15,7 @@ async fn with_host(
       stand in [
         (
           "launchctl",
-          "echo \"$1 $2 $3\" >> '\{home}/calls'\n[ \"$1\" != print ] && [ ! -e '\{home}/refuse' ]",
+          "echo \"$1 $2 $3\" >> '\{home}/calls'\n[ \"$1\" != print ] && { [ \"$1\" != bootstrap ] || ! /bin/rm '\{home}/refuse' 2>/dev/null; }",
         ),
         ("lsof", "printf '\{listing}'"),
       ] {
@@ -63,6 +64,18 @@ async test "service install writes the agent and loads it, show says how it is, 
     assert_true(out.contains("\"removed\":true"), msg=out)
     assert_false(@fs.exists(file))
     assert_eq(run(["doctor"]).1, "{\"findings\":[]}\n")
+  })
+}
+
+///|
+async test "service install asks launchd again when it refuses to load the agent" {
+  with_host("", (home, run) => {
+    @fs.write_text(home + "/refuse", "", create_mode=CreateOrTruncate)
+    let (code, out) = run(["service", "install"])
+    assert_eq(code, 0, msg=out)
+    let calls = @fs.read_text(home + "/calls")
+    let loads = calls.split("\n").filter(call => call.has_prefix("bootstrap "))
+    assert_eq(loads.count(), 2, msg=calls)
   })
 }
 

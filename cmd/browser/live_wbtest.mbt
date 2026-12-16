@@ -522,6 +522,16 @@ test "a session ended under the page keeps its frame and unsent notes, and one s
     ] {
     assert_true(page.contains(said), msg=page)
   }
+  // With no provider left there are only unsent notes to go on with.
+  let without = (m : Model) => {
+    let none = "{\"connected\":false,\"apps\":[]}"
+    html(step(m, Discovered(none)))
+  }
+  assert_true(without(lost).contains("用通行密钥继续"))
+  let bare = annotating()
+  let bare = without(step(bare, Of(bare.live.id, Stated(gone))))
+  assert_true(bare.contains("没有接 App"), msg=bare)
+  assert_false(bare.contains("用通行密钥继续"), msg=bare)
   // Nothing reaches a session that is not there; the words go on.
   assert_false(ready(lost.live))
   assert_false(step(lost, Scene("reload")).live.busy)

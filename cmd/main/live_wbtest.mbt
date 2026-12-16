@@ -1139,7 +1139,9 @@ async test "two sources of one project are two apps, each told by its source" {
         "target": the_mac,
       })
       assert_eq((code, said(answer, ["reason"])), (409, "app-ambiguous"))
-      assert_true(said(answer, ["error"]).contains("Tea (/there/tea)"))
+      let message = said(answer, ["error"])
+      assert_true(message.contains("不止一个 App 叫 Tea"), msg=message)
+      assert_true(message.contains("Tea (/there/tea)"), msg=message)
       let (_, opened) = live_call(url, "", "/live", body={
         "app": "Tea (/there/tea)",
         "target": the_mac,

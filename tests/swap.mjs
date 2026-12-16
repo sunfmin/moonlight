@@ -77,7 +77,11 @@ async function swap(t) {
       if(await fetch(t.url+'/owner').then(r=>r.ok,()=>false))return
     assert.fail('the server does not answer')
   }
+  // One started by hand, without the flag, on a store of its own.
+  const plain=spawn(installed,['serve','--port','0','--no-discover'],
+    {cwd:t.cwd,env:{...t.env,MOONLIGHT_DB:join(t.cwd,'plain.db')},stdio:['ignore','pipe','inherit']})
   try {
+    const [line]=await once(plain.stdout,'data',{signal:AbortSignal.timeout(20000)})
     await answers()
     const page=await t.browser.newPage({viewport:{width:1280,height:844},locale:'zh-CN',reducedMotion:'reduce',deviceScaleFactor:1})
     page.setDefaultTimeout(10000)
@@ -142,6 +146,8 @@ async function swap(t) {
     await page.waitForSelector('.annotate .sent').catch(async e=>{throw new Error(e.message+await page.innerText('.live'))})
     const [version]=t.cli('feedback').versions
     assert.deepEqual(version.annotations.map(a=>a.text),['Lift the title','Half a word'])
+    const {url}=JSON.parse(line)
+    assert.ok(await fetch(url+'/owner').then(r=>r.ok,()=>false),'a server without --until-upgraded ended at the upgrade')
     publish(images)
     const s=ms=>(ms/1000).toFixed(1)+' s'
     console.log(`Swapped with a session open passed: old version ended ${s(started[0].ended-since)} after the install, `+
@@ -155,9 +161,9 @@ async function swap(t) {
     await page.close()
   } finally {
     kept=false
-    if(server.exitCode===null&&!server.signalCode){
-      const ended=once(server,'exit')
-      server.kill('SIGTERM')
+    for(const each of [server,plain])if(each.exitCode===null&&!each.signalCode){
+      const ended=once(each,'exit')
+      each.kill('SIGTERM')
       await ended
     }
     for(const app of apps)await app.close()
