@@ -583,23 +583,29 @@ test "the live page opens a session only for a target a device serves, says what
   let send = @cmd.Emit(_ => @cmd.none)
   let start = { ..gallery, page: Live, live: no_live, }
   let targets : Json = {
-    "targets": [
+    "apps": [
       {
-        "key": "ios/iphone",
-        "label": "iOS · iPhone",
-        "available": false,
-        "remedy": "没有提供方在iPhone真机上运行iOS · iPhone。请在iPhone真机上启动提供方",
-      },
-      {
-        "key": "macos/mac",
-        "label": "macOS · Mac",
-        "available": true,
-        "runtime": {
-          "platform": "macos",
-          "deviceFamily": "mac",
-          "environment": "device",
-          "osVersion": "26.2",
-        },
+        "id": "Tea (/tea)",
+        "name": "Tea",
+        "targets": [
+          {
+            "key": "ios/iphone",
+            "label": "iOS · iPhone",
+            "available": false,
+            "remedy": "没有提供方在iPhone真机上运行iOS · iPhone。请在iPhone真机上启动提供方",
+          },
+          {
+            "key": "macos/mac",
+            "label": "macOS · Mac",
+            "available": true,
+            "runtime": {
+              "platform": "macos",
+              "deviceFamily": "mac",
+              "environment": "device",
+              "osVersion": "26.2",
+            },
+          },
+        ],
       },
     ],
   }
@@ -641,7 +647,7 @@ test "the live page opens a session only for a target a device serves, says what
     ),
     msg=shown,
   )
-  assert_true(shown.contains("换平台"))
+  assert_true(shown.contains("换 App 或平台"))
   assert_false(shown.contains("未绑定平台"))
   let (left, _) = update(bound, Lived(Leave), send)
   assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
@@ -793,7 +799,7 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   assert_true(
     html(answered(start, Json::null())).contains("用通行密钥开始"),
   )
-  let none = answered(start, { "connected": false, "targets": [] })
+  let none = answered(start, { "connected": false, "apps": [] })
   let page = html(none)
   assert_true(page.contains("没有接 App"), msg=page)
   assert_true(page.contains("--provider http://127.0.0.1:"), msg=page)
@@ -804,7 +810,13 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   // reload of the page; an answer lost on the way changes nothing.
   let some = answered(none, {
     "connected": true,
-    "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+    "apps": [
+      {
+        "id": "Tea",
+        "name": "Tea",
+        "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+      },
+    ],
   })
   for s in [some, answered(some, Json::null())] {
     assert_eq(s.live.platform, "ios/iphone")
@@ -815,7 +827,13 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   let (unbound, _) = update(some, Lived(Platform("")), send)
   let again = answered(unbound, {
     "connected": true,
-    "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+    "apps": [
+      {
+        "id": "Tea",
+        "name": "Tea",
+        "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
+      },
+    ],
   })
   assert_eq(again.live.platform, "")
   // The last provider gone ends the session: why stays beside how to start one.
@@ -826,7 +844,7 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
     "ended": true,
   }
   let (ended, _) = update(session, Lived(Stated(gone.stringify())), send)
-  let left = html(answered(ended, { "connected": false, "targets": [] }))
+  let left = html(answered(ended, { "connected": false, "apps": [] }))
   assert_true(
     left.contains("会话已结束，场景状态已丢失"),
     msg=left,

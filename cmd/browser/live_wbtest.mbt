@@ -13,14 +13,16 @@ test "a session opens on the chosen row's target, opt-in and all" {
     runtime: Json::null(),
     remedy: "",
   }
-  let l = { ..no_live, platform: "ios/ipad", targets: [row], }
-  assert_eq(start_body(l), { "target": compatible })
+  let tea : @wire.App = { id: "Tea (/tea)", name: "Tea", targets: [row], }
+  let l = { ..no_live, platform: "ios/ipad", apps: [tea], }
+  assert_eq(start_body(l), { "app": "Tea (/tea)", "target": compatible })
   // A key no row lists opens on the key's own target.
   assert_eq(start_body({ ..l, platform: "ios/iphone", }), {
+    "app": "Tea (/tea)",
     "target": { "platform": "ios", "deviceFamily": "iphone" },
   })
-  // None chosen opens on whatever the provider picks.
-  assert_eq(start_body({ ..l, platform: "", }), {})
+  // No platform chosen opens the app for none.
+  assert_eq(start_body({ ..l, platform: "", }), { "app": "Tea (/tea)" })
 }
 
 ///|
@@ -491,4 +493,91 @@ async test "a poll reads the open session's state, or the targets without one, a
   assert_eq(requested({ ..open, page: Projects, }, beat), "")
   let targets = requested({ ..open, live: no_live, }, no_live.beat)
   assert_true(targets.has_prefix("/live/targets"), msg=targets)
+}
+
+///|
+/// What `/live/targets` answers of these apps, each with the targets it has.
+fn listing(apps : Array[(String, Array[String])]) -> String {
+  let rows = apps.map(app => {
+    let targets = ["ios/iphone", "macos/mac"].map(key => {
+      let row : Json = {
+        "key": key,
+        "label": @review.target_label(key),
+        "available": app.1.contains(key),
+      }
+      row
+    })
+    let row : Json = {
+      "id": "\{app.0} (/\{app.0})",
+      "name": app.0,
+      "targets": Json::array(targets),
+    }
+    row
+  })
+  let json : Json = { "connected": true, "apps": Json::array(rows) }
+  json.stringify()
+}
+
+///|
+test "with several apps the owner chooses one, then its platform, and the one chosen last is chosen again" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let both = listing([("Bean", ["ios/iphone"]), ("Tea", ["macos/mac"])])
+  let start = { ..gallery, page: Live, live: no_live, }
+  let (found, _) = update(start, Lived(Discovered(both)), send)
+  let page = html(found)
+  assert_true(page.contains("选一个 App…"), msg=page)
+  assert_true(page.contains("class=\"start\" disabled"), msg=page)
+  assert_false(page.contains("class=\"platform\""), msg=page)
+  // The platform follows the app: each opens on one it has.
+  let (bean, _) = update(found, Lived(App("Bean (/Bean)")), send)
+  assert_eq(bean.live.platform, "ios/iphone")
+  let (tea, _) = update(bean, Lived(App("Tea (/Tea)")), send)
+  assert_eq(tea.live.platform, "macos/mac")
+  assert_false(html(tea).contains("class=\"start\" disabled"))
+  assert_false(html(tea).contains("选一个 App…"))
+  // Opened again, the page knows the last app, once it runs.
+  let again = { ..start, live: { ..no_live, app: "Tea (/Tea)", }, }
+  let (listed, _) = update(again, Lived(Discovered(both)), send)
+  assert_eq(listed.live.platform, "macos/mac")
+  assert_true(picked(listed.live) is Some({ name: "Tea", .. }))
+  let others = listing([("Bean", ["ios/iphone"]), ("Oak", ["macos/mac"])])
+  let (gone, _) = update(listed, Lived(Discovered(others)), send)
+  assert_true(picked(gone.live) is None)
+  // With one app there is nothing to choose.
+  let one = listing([("Bean", ["ios/iphone"])])
+  let (only, _) = update(start, Lived(Discovered(one)), send)
+  let page = html(only)
+  assert_true(page.contains("Bean"), msg=page)
+  assert_false(page.contains("class=\"app-choice\""), msg=page)
+  assert_false(page.contains("class=\"start\" disabled"), msg=page)
+}
+
+///|
+test "a session names its app, and what another session answers late never shows in it" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let opened = (id : String, app : String) => {
+    let json : Json = {
+      "id": id,
+      "token": "t",
+      "app": { "id": "\{app} (/\{app})", "name": app },
+      "target": { "platform": "macos", "deviceFamily": "mac" },
+    }
+    Lived(Opened(json.stringify()))
+  }
+  let start = { ..gallery, page: Live, live: no_live, }
+  let (tea, _) = update(start, opened("live-1", "Tea"), send)
+  assert_true(html(tea).contains("<strong class=\"app-name\">Tea</strong>"))
+  let (left, _) = update(tea, Lived(Leave), send)
+  let (bean, _) = update(left, opened("live-2", "Bean"), send)
+  for
+    late in [
+      Framed("blob:tea"),
+      Stated("{\"error\":\"会话已结束\",\"ended\":true}"),
+    ] {
+    let (still, _) = update(bean, Lived(Of("live-1", late)), send)
+    assert_eq((still.live.id, still.live.frame), ("live-2", ""))
+  }
+  let (shown, _) = update(bean, Lived(Of("live-2", Framed("blob:bean"))), send)
+  assert_eq(shown.live.frame, "blob:bean")
+  assert_true(html(shown).contains("<strong class=\"app-name\">Bean</strong>"))
 }

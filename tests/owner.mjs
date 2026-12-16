@@ -5,7 +5,8 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {profile} from 'moonlight-protocol/conformance/profile.mjs'
 import assert from 'node:assert/strict'
-import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
+import {REFERENCE_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
+import {main,rendered,ingest,captured,pinTimes,registeredApp,sourceRoot,shooter,publish} from './fixture.mjs'
 
 // A verdict's standing reaches the page by its poll of /library and /flows,
 // whose every read checks each signature of its kind with openssl: on a loaded host (load 45 to 200,
@@ -205,6 +206,9 @@ async function owner(t) {
   console.log('Owner public key shown and copied passed')
   await live(page,{url:local,cli,capture,images:manifest})
   console.log('Owner live session on the reference provider, capture and isolation passed')
+  await page.setViewportSize({width:1280,height:844})
+  await apps(t,page,manifest)
+  console.log('Owner choosing between live apps passed')
   await page.close()
   return manifest
 }
@@ -438,4 +442,61 @@ async function live(page,{url,cli,capture,images}) {
   await page.setViewportSize({width:390,height:844})
   await narrow('live','sizes')
   assert(await page.$eval('.live .rail',r=>r.scrollWidth<=r.clientWidth),'a long row is cut off at the rail')
+}
+
+// Two apps, both on the iPhone, one on the Mac too: the owner chooses one,
+// its name stays with the scene, another opens with no second passkey, and
+// the last one chosen is chosen when the page is opened again.
+async function apps(t,page,images) {
+  await t.stop()
+  const state=t.env.XDG_STATE_HOME
+  const running=[await registeredApp('TeaShelf',REFERENCE_HOSTS,state),
+    await registeredApp('BeanLog',REFERENCE_HOSTS.filter(h=>h.runtime.platform!=='macos'),state)]
+  try {
+    await t.start({provider:false})
+    await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()})
+    const nonces=[]
+    page.on('request',r=>{if(r.url().endsWith('/owner/nonce'))nonces.push(r.url())})
+    const enter=async()=>{
+      await page.goto('about:blank')
+      await page.goto(t.url.replace('127.0.0.1','localhost'))
+      await page.getByRole('button',{name:'现场',exact:true}).click()
+      await page.waitForSelector('.live select.app-choice')
+    }
+    const shown=css=>page.$eval(css,s=>s.selectedOptions[0].textContent)
+    await enter()
+    // None is chosen for the owner: they choose, the app before its platform.
+    assert.deepEqual(await page.locator('select.app-choice option').allInnerTexts(),['选一个 App…','BeanLog','TeaShelf'])
+    assert(await page.locator('.live .start').isDisabled())
+    assert.equal(await page.locator('select.platform').count(),0)
+    await page.selectOption('select.app-choice',{label:'TeaShelf'})
+    await page.selectOption('select.platform','macos/mac')
+    await shooter(page,{images,touch:false,width:1280,appearance:'light'})('live','choosing')
+    await page.setViewportSize({width:390,height:844})
+    await shooter(page,{images,touch:true,width:390,appearance:'light'})('live','choosing')
+    await page.setViewportSize({width:1280,height:844})
+    await page.click('.live .start')
+    await page.waitForSelector('.screen img')
+    assert.equal(await page.innerText('.identity .app-name'),'TeaShelf')
+    assert.equal(nonces.length,1)
+    // Another app: BeanLog has no Mac, so its first platform is chosen.
+    await page.click('.live .leave')
+    await page.selectOption('select.app-choice',{label:'BeanLog'})
+    await page.waitForFunction(()=>document.querySelector('select.platform').value==='ios/iphone')
+    assert.equal(await shown('select.app-choice'),'BeanLog')
+    await page.click('.live .start')
+    await page.waitForSelector('.screen img')
+    assert.equal(await page.innerText('.identity .app-name'),'BeanLog')
+    assert.match(await page.innerText('.live .host'),/目标 iOS · iPhone/)
+    assert.equal(nonces.length,1,'still signed in, the passkey is not asked again')
+    await page.click('.live .leave')
+    await enter()
+    assert.equal(await shown('select.app-choice'),'BeanLog')
+    // One that stops leaves the list; alone, the other needs no choice.
+    await running.pop().close()
+    await page.waitForSelector('.live p.app-name')
+    assert.equal(await page.innerText('.live p.app-name'),'TeaShelf')
+  } finally {
+    await Promise.all(running.map(r=>r.close()))
+  }
 }

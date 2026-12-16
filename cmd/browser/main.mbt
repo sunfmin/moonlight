@@ -569,7 +569,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           copied: false,
           flows: [],
           signing: false,
-          live: no_live,
+          live: { ..no_live, app: last_app(), },
           only: [],
           discussion: 0,
           fetching: [],

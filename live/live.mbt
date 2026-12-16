@@ -34,6 +34,10 @@ let known_targets : Array[String] = ["ios/iphone", "ipados/ipad", "macos/mac"]
 /// a URL a browser names.
 pub struct Provider {
   base : String
+  /// The app its sessions show, none until it names one.
+  app : App?
+  /// The root of the project it serves, as its registration says, or "".
+  served : String
 }
 
 ///|
@@ -57,7 +61,7 @@ pub fn Provider::new(url : String) -> Provider raise Failed {
       message="the provider must listen on http://127.0.0.1:<port>",
     )
   }
-  { base: "http://127.0.0.1:\{rest}", }
+  { base: "http://127.0.0.1:\{rest}", app: None, served: "", }
 }
 
 ///|
@@ -203,41 +207,21 @@ pub async fn token() -> String noraise {
 }
 
 ///|
-/// A new session for `role`, on the profile's version. With a `target`, on
-/// the provider one of whose runtimes satisfies it, bound to it; without
-/// one, on the first provider, and its captures stand for no target. No
-/// other host stands in: without such a runtime it fails with the
-/// profile's `target-unavailable` and what to connect (ADR 0007).
+/// A new session for `role`, on the profile's version, on the app `app`
+/// names, "" where only one can serve. With a `target`, it opens on that
+/// app's provider one of whose runtimes satisfies it, bound to it; without
+/// one, on the app's first provider, and its captures stand for no target.
+/// No other app and no other host stands in: it fails with the choices, or
+/// with the profile's `target-unavailable` and what to connect (ADR 0007,
+/// 0016).
 pub async fn Sessions::open(
   self : Sessions,
   role : Role,
+  app~ : String = "",
   target? : Json,
 ) -> Session raise Failed {
   let target = target.unwrap_or(Json::null())
-  let provider = if target is Null {
-    guard self.providers() is [first, ..] else {
-      raise Failed(
-        code="session not created",
-        reason="no-provider",
-        message="没有连接提供方：启动一个会登记自己的提供方（例如 tide-xcode live <dir>），或用 moonlight serve --provider 指定",
-      )
-    }
-    first
-  } else {
-    let key = @review.target_key(target)
-    guard key != "" else {
-      raise Failed(
-        code="invalid argument",
-        reason="",
-        message="a target needs platform and deviceFamily",
-      )
-    }
-    let runtimes = self.runtimes()
-    match runtimes.search_by(r => @review.satisfies(r.1, target)) {
-      Some(i) => runtimes[i].0
-      None => raise unavailable(key, runtimes.map(r => r.1))
-    }
-  }
+  let provider = self.choose(app, target)
   let id = "live-\{self.next}"
   self.next += 1
   let session = {
@@ -300,7 +284,30 @@ async fn Sessions::connect(
     Some(String(v)) => v
     _ => ""
   }
-  session.app = answered.get("moonlight:app").unwrap_or(Json::null())
+  // The app it was opened for, or showed before a reconnection: another at
+  // the same port is not followed.
+  let was = if App::of(Some(session.app)) is Some(app) {
+    Some(app)
+  } else {
+    session.provider.app
+  }
+  let shown = answered.get("moonlight:app")
+  if App::of(shown) is Some(now) {
+    self.learn(session.provider.base, now)
+    if was is Some(was) && was.id() != now.id() {
+      ignore(
+        session.provider.call(Delete, "/session/\{wire}") catch {
+          _ => Json::null()
+        },
+      )
+      raise Failed(
+        code="session not created",
+        reason="app-changed",
+        message="提供方现在显示的是 \{now.id()}，不是 \{was.id()}：这个会话不换 App，请重新选择 App 开一个会话",
+      )
+    }
+  }
+  session.app = shown.unwrap_or(Json::null())
   session.binding = answered.get("moonlight:features") is Some(Array(fs)) &&
     fs.contains(Json::string("binding"))
   session.wire = wire
@@ -389,6 +396,7 @@ pub async fn Sessions::state(
     "lost": lost,
     "target": session.target,
     "runtime": session.runtime,
+    "app": self.app(session),
     "annotation": session.annotation(),
   }
 }
@@ -506,17 +514,6 @@ pub async fn Sessions::capture(
 }
 
 ///|
-/// The app a session shows, as its provider answers it from profile 1.4
-/// (`moonlight:app`): the project its screens are filed under, and its
-/// source repository's Git `origin` and local `root`, "" when the provider
-/// knows none.
-pub(all) struct App {
-  project : String
-  origin : String
-  root : String
-}
-
-///|
 /// The profile a provider must serve for its session to be annotated.
 pub let annotating_profile : String = "1.4"
 
@@ -524,20 +521,9 @@ pub let annotating_profile : String = "1.4"
 /// The app the session shows, or why it cannot be annotated: a provider
 /// older than profile 1.4 does not name it (ADR 0009).
 pub fn Session::shown_app(self : Session) -> App raise Failed {
-  let text = (o : Map[String, Json], key : String) => {
-    match o.get(key) {
-      Some(String(s)) => s
-      _ => ""
-    }
-  }
-  match self.app {
-    Object(o) if text(o, "project") != "" && text(o, "origin") != "" =>
-      {
-        project: text(o, "project"),
-        origin: text(o, "origin"),
-        root: text(o, "root"),
-      }
-    _ => {
+  match App::of(Some(self.app)) {
+    Some(app) => app
+    None => {
       let served = if self.served == "" { "未知" } else { self.served }
       raise Failed(
         code="unsupported operation",
@@ -610,19 +596,60 @@ async fn Sessions::runtimes(self : Sessions) -> Array[(Provider, Json)] noraise 
 }
 
 ///|
-/// The targets a session can be opened for: those the owner's apps ship on
-/// and each a provider's device runtime serves, each with the runtime that
-/// would serve it or why none does; and every runtime the providers have,
-/// with the target it serves, "" for one that serves none (a simulator, a
-/// compatibility mode). A target no device serves is served in an
-/// environment `accept` names (`compatibility`) where a runtime of it does:
-/// its row's `target` then carries the opt-in, which opens that session.
-/// `connected` says whether there is any provider at all.
+/// The apps a session can be opened on, each with its targets; and every
+/// runtime the providers have, with its app and the target it serves, "" for
+/// one that serves none (a simulator, a compatibility mode). `connected`
+/// says whether there is any provider at all.
 pub async fn Sessions::targets(
   self : Sessions,
   accept~ : Array[String] = [],
 ) -> Json {
   let runtimes = self.runtimes()
+  let apps = self
+    .apps()
+    .map(app => {
+      let its = runtimes.filter(r => r.0.app_id() == app.id)
+      let row : Json = {
+        "id": app.id,
+        "name": app.name,
+        "targets": Json::array(targets_of(app.name, its, accept)),
+      }
+      row
+    })
+  let all = runtimes.map(r => {
+    let serves = @review.target_key(r.1)
+    let row : Json = {
+      "app": r.0.app_id(),
+      "provider": r.0.base,
+      "runtime": r.1,
+      "label": @review.host_label({ "runtime": r.1 }),
+      "serves": if @review.satisfies(r.1, @review.target_of_key(serves)) {
+        serves
+      } else {
+        ""
+      },
+    }
+    row
+  })
+  {
+    "connected": !self.providers().is_empty(),
+    "apps": Json::array(apps),
+    "runtimes": Json::array(all),
+  }
+}
+
+///|
+/// The targets of the app `name`, whose runtimes are `runtimes`: those the
+/// owner's apps ship on and each a device runtime of it serves, each with
+/// the runtime that would serve it or why none does. A target no device
+/// serves is served in an environment `accept` names (`compatibility`) where
+/// a runtime of it does: its row's `target` then carries the opt-in, which
+/// opens that session.
+fn targets_of(
+  name : String,
+  runtimes : Array[(Provider, Json)],
+  accept : Array[String],
+) -> Array[Json] {
   let keys = known_targets.copy()
   for r in runtimes {
     if r.1 is Object(o) && o.get("environment") == Some(Json::string("device")) {
@@ -632,7 +659,7 @@ pub async fn Sessions::targets(
       }
     }
   }
-  let targets = keys.map(key => {
+  keys.map(key => {
     let device = @review.target_of_key(key)
     let served = match runtimes.search_by(r => @review.satisfies(r.1, device)) {
       Some(i) => Some((device, i))
@@ -660,37 +687,28 @@ pub async fn Sessions::targets(
         row["runtime"] = runtimes[i].1
       }
       None => {
-        let Failed(message~, ..) = unavailable(key, runtimes.map(r => r.1))
+        let Failed(message~, ..) = unavailable(
+          key,
+          runtimes.map(r => r.1),
+          app=name,
+        )
         row["available"] = Json::boolean(false)
         row["remedy"] = Json::string(message)
       }
     }
     Json::object(row)
   })
-  let all = runtimes.map(r => {
-    let serves = @review.target_key(r.1)
-    let row : Json = {
-      "provider": r.0.base,
-      "runtime": r.1,
-      "label": @review.host_label({ "runtime": r.1 }),
-      "serves": if @review.satisfies(r.1, @review.target_of_key(serves)) {
-        serves
-      } else {
-        ""
-      },
-    }
-    row
-  })
-  {
-    "connected": !self.providers().is_empty(),
-    "targets": Json::array(targets),
-    "runtimes": Json::array(all),
-  }
 }
 
 ///|
-/// Why no session can be opened for the target `key`, and what to connect.
-fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
+/// Why no session can be opened for the target `key`, on the app `app` or
+/// any, with the runtimes it has and what to connect.
+fn unavailable(
+  key : String,
+  runtimes : Array[Json],
+  app~ : String = "",
+) -> Failed {
+  let whose = if app == "" { "" } else { "\{app} " }
   let family = @review.target_label(key)
     .split(" · ")
     .last()
@@ -702,7 +720,7 @@ fn unavailable(key : String, runtimes : Array[Json]) -> Failed {
   Failed(
     code="session not created",
     reason="target-unavailable",
-    message="没有提供方在\{family}真机上运行\{@review.target_label(key)}" +
+    message="\{whose}没有提供方在\{family}真机上运行\{@review.target_label(key)}" +
       (if seen.is_empty() {
         "，已连接的提供方没有报告支持目标绑定的运行环境（需要协议 1.2）"
       } else {
@@ -1024,6 +1042,7 @@ pub fn Sessions::list(self : Sessions) -> Json {
         },
         "target": s.target,
         "runtime": s.runtime,
+        "app": self.app(s),
         "provider": s.provider.base,
         "scenario": s.scenario,
         "variant": s.variant,
