@@ -181,20 +181,9 @@ fn retire(
   }
   writing(store, tx => {
     for version in versions {
-      guard tx.query(
-          "SELECT project,screen,scenario,variant,target FROM history WHERE id=?",
-          [Int(version)],
-        )
-        is [row] else {
+      guard version_subject(tx, version) is Some((subject, _)) else {
         raise Declined("没有这个版本：\{version}")
       }
-      let subject = Visual(
-        project=row.text(0),
-        screen=row.text(1),
-        scenario=row.text(2),
-        variant=row.text(3),
-        target=row.text(4),
-      )
       // It holds until a version made after it, of any subject.
       let id = tx.query(
         "INSERT INTO retirements(subject,through,reason) SELECT ?,max(id),? FROM versions RETURNING id",

@@ -189,7 +189,7 @@ async fn library(
         observation: @review.observation_of(Json::string(row.text(3))),
         current: row.int(17) == 1 &&
         row.text(4) != @review.live_capture &&
-        !(record.retirements.get(subject.key()) is Some({ holds: true, .. })),
+        gone(record.retirements, subject.key()) == "",
         standing: record.standing(tx, subject, row.int(0), now),
         annotations: notes.get(row.int(0)).unwrap_or([]),
         discussions: discussions.get(row.int(0)).unwrap_or([]),

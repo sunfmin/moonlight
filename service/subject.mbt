@@ -117,27 +117,42 @@ fn uncaptured(target : String) -> Declined {
 /// version that cannot stand for its target, or names none, is history only:
 /// nothing is asked or decided by it (ADR 0007).
 fn of_version(tx : @db.Tx, version : Int32) -> Subject raise {
+  guard version_subject(tx, version)
+    is Some((Visual(target~, ..) as subject, eligibility)) else {
+    raise Declined("没有这个版本")
+  }
+  subject.targeted()
+  guard eligibility == "" else {
+    raise Declined(
+      "这张图不能用于认可：\{@review.eligibility_label(eligibility)}。只作历史；请在\{@review.target_label(target)}的真机宿主上重新截取",
+    )
+  }
+  subject
+}
+
+///|
+/// The subject of version `version`, whatever it can stand for, with its
+/// eligibility; none for a version the store does not keep.
+fn version_subject(tx : @db.Tx, version : Int32) -> (Subject, String)? raise {
   guard tx.query(
       "SELECT project,screen,scenario,variant,target,eligibility FROM history WHERE id=?",
       [Int(version)],
     )
     is [row] else {
-    raise Declined("没有这个版本")
+    return None
   }
-  let subject = Visual(
-    project=row.text(0),
-    screen=row.text(1),
-    scenario=row.text(2),
-    variant=row.text(3),
-    target=row.text(4),
+  Some(
+    (
+      Visual(
+        project=row.text(0),
+        screen=row.text(1),
+        scenario=row.text(2),
+        variant=row.text(3),
+        target=row.text(4),
+      ),
+      row.text(5),
+    ),
   )
-  subject.targeted()
-  guard row.text(5) == "" else {
-    raise Declined(
-      "这张图不能用于认可：\{@review.eligibility_label(row.text(5))}。只作历史；请在\{@review.target_label(row.text(4))}的真机宿主上重新截取",
-    )
-  }
-  subject
 }
 
 ///|
@@ -161,7 +176,7 @@ fn retirements(
       [Text(@review.live_capture), Text(subject)],
     ) {
     kept[r.text(0)] = {
-      reason: r.text(1),
+      why: "已退役：\{r.text(1)}",
       at: r.text(2),
       holds: r.int(3) == 1,
     }
@@ -172,8 +187,14 @@ fn retirements(
 ///|
 /// Why `subject` is retired now, or "" while it is not.
 fn retirement(tx : @db.Tx, subject : Subject) -> String raise {
-  match retirements(tx, subject=subject.key()).get(subject.key()) {
-    Some({ holds: true, reason, .. }) => retired(reason)
+  gone(retirements(tx, subject=subject.key()), subject.key())
+}
+
+///|
+/// Why the subject `key` is retired now, among `retirements`, or "".
+fn gone(retirements : Map[String, Retirement], key : String) -> String {
+  match retirements.get(key) {
+    Some({ holds: true, why, .. }) => why
     _ => ""
   }
 }
@@ -405,15 +426,10 @@ priv struct Asked {
 /// versions so far leave the wall while it `holds`, and what was asked of
 /// it before stands superseded, with why. A newer version brings it back.
 priv struct Retirement {
-  reason : String
+  /// `已退役：` and the agent's reason.
+  why : String
   at : String
   holds : Bool
-}
-
-///|
-/// What a retired subject answers, `reason` being why.
-fn retired(reason : String) -> String {
-  "已退役：\{reason}"
 }
 
 ///|
@@ -514,8 +530,7 @@ fn Record::ended(self : Record, request : Asked) -> String {
     return "已撤回：\{request.withdrawn}"
   }
   match self.retirements.get(request.key) {
-    Some(retirement) if request.at <= retirement.at =>
-      retired(retirement.reason)
+    Some(retirement) if request.at <= retirement.at => retirement.why
     _ => ""
   }
 }
@@ -539,10 +554,7 @@ fn Record::standing(
     return Superseded(why)
   }
   let key = subject.key()
-  let gone = match self.retirements.get(key) {
-    Some({ holds: true, reason, .. }) => retired(reason)
-    _ => ""
-  }
+  let gone = gone(self.retirements, key)
   let latest = self.verdicts
     .iter()
     .filter(v => v.verified && v.key == key)

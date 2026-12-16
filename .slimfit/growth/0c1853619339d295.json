@@ -1,0 +1,10 @@
+{
+  "tree": "d54f2f8ee4523fdff367148769ac0b6fec2b5b85+3a3b88cc1d22b909",
+  "lines": 210,
+  "serves": "moonlight#66",
+  "considered": "Reusing the requests table (a withdrawn column) instead of a withdrawals table, and a pinned note instead of retirement (what agents did, which the issue rejects); reusing of_version for retire, which refuses ineligible versions retire must take; a per-subject newest-version map in the library, deleted for one SQL query that says whether a retirement holds",
+  "reviewer": "codex:01a28144-1580-7e41-9ceb-6fa8b4a6621a:default",
+  "author": "claude-code:0864beb0-3f11-5107-be73-050a37eb4f2f:opus",
+  "cut": "In service/verdict.mbt and service/subject.mbt, share the raw version-to-Visual lookup with of_version, keeping of_version's checks and retire's unknown-ID error at their call sites. In service/subject.mbt and service/library.mbt, format the retirement reason once when loading the row and share the active-reason lookup across standing, the wall, ingest, and request validation, retaining the stored reason for requests that stay superseded after a new capture.",
+  "answer": "Did both: version_subject is the one version-to-subject lookup, of_version and retire each keep their own checks and errors; Retirement keeps its formatted why, loaded once, and gone() is the one active-reason lookup used by standing, the wall, ingest (through retirement) and request validation, while Record::ended keeps the why for requests that stay superseded after a new capture. The rest is two new commands with their help, migration, tests and ADR."
+}
