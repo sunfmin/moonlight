@@ -702,3 +702,206 @@ async test "a poll reads the open session's state, or the targets without one, a
   let targets = requested({ ..open, live: no_live, }, no_live.beat)
   assert_true(targets.has_prefix("/live/targets"), msg=targets)
 }
+
+///|
+/// The page as it runs: after `message`, its address kept at what it shows.
+fn addressed(model : Model, message : LiveMsg) -> Model {
+  let next = after(model, [message])
+  keep_address(model, next, Lived(message))
+  next
+}
+
+///|
+/// The page gone to the address it has, as by a link or the history.
+fn followed(model : Model) -> Model {
+  let (next, _) = step(model, Follow)
+  keep_address(model, next, Follow)
+  next
+}
+
+///|
+/// The page opened by a link, and then what `/live/targets` lists.
+fn linked(apps : Array[(String, Array[String])]) -> Model {
+  let blank = { ..gallery, page: Today, live: no_live, }
+  after(followed(blank), [listing(apps)])
+}
+
+///|
+/// The fragment that leads to this scene of Tea on its iPhone.
+fn tea(scenario : String, look : String) -> String {
+  let place : @wire.Place = {
+    app: "Tea (/Tea)",
+    target: "ios/iphone",
+    scenario,
+    variant: if look == "" {
+      ""
+    } else {
+      @review.variant_key(variant(look))
+    },
+  }
+  place.fragment()
+}
+
+///|
+test "the address names the scene shown, each one chosen an entry of its own, and Back shows the one before" {
+  let cleanup = browser("#page=live")
+  defer cleanup()
+  let open = looking()
+  keep_address(open, open, Lived(Poll))
+  assert_eq(fragment(), tea("sign-in", "light"))
+  // Where the page settles is no entry; what is chosen is.
+  assert_eq(entries(), 0)
+  let inbox = addressed(open, Scene("inbox"))
+  assert_eq(fragment(), tea("inbox", "light"))
+  let shown = after(inbox, [
+    stated("inbox", variant("light"), 4),
+    Done("select", "{}"),
+  ])
+  let dark = addressed(shown, Facet(0, "dark"))
+  assert_eq((fragment(), entries()), (tea("inbox", "dark"), 2))
+  let settled = after(dark, [
+    stated("inbox", variant("dark"), 5),
+    Done("select", "{}"),
+  ])
+  go_back(tea("sign-in", "light"))
+  let back = followed(settled)
+  assert_eq((back.live.id, back.live.scene()), ("live-1", "sign-in"))
+  assert_true(back.live.busy)
+  assert_eq((fragment(), entries()), (tea("sign-in", "light"), 2))
+  // Another app is another entry, which its first scene completes.
+  let bean = addressed(back, App("Bean (/Bean)", ""))
+  assert_eq(entries(), 3)
+  let there = arrived(bean, "live-2")
+  keep_address(bean, there, Lived(Poll))
+  assert_true(fragment().contains("Bean") && fragment().contains("sign-in"))
+  assert_eq(entries(), 3)
+  // Back from it ends its session and opens the other app's again.
+  go_back(tea("inbox", "dark"))
+  let again = followed(there)
+  assert_eq(
+    (again.live.id, again.live.busy, again.live.app_name),
+    ("", true, "Tea"),
+  )
+  let l = arrived(again, "live-3").live
+  assert_eq((l.scene(), l.at), ("inbox", 3))
+}
+
+///|
+test "a link opens its app, target, scenario and variant once the owner is signed in, and starts no scene already shown again" {
+  let cleanup = browser(tea("inbox", "dark"))
+  defer cleanup()
+  let apps = [("Bean", ["ios/iphone"]), ("Tea", ["macos/mac", "ios/iphone"])]
+  let page = linked(apps)
+  // It chooses, and the passkey is still the owner's press.
+  assert_eq(
+    (page.live.app_name, page.live.platform, page.live.busy),
+    ("Tea", "ios/iphone", false),
+  )
+  let open = arrived(after(page, [Start]), "live-1")
+  assert_eq((open.live.scene(), open.live.at), ("inbox", 3))
+  assert_true(open.live.busy && open.live.link is None)
+  // A reload finds the session at that scene: what was typed there stays.
+  let again = after(page, [Start])
+  let resumed = after(again, [
+    Entered(again.live.round, true, opened("live-1", "Tea", "ios/iphone")),
+    listed([("sign-in", "Sign in", both_looks), ("inbox", "Inbox", both_looks)]),
+    stated("inbox", variant("dark"), 9),
+  ])
+  assert_eq((resumed.live.at, resumed.live.busy), (3, false))
+  assert_true(resumed.live.link is None)
+  // The session this tab kept is resumed only where the link leads.
+  let to = Some(read_place())
+  assert_true(fits(opened("live-1", "Tea", "ios/iphone"), to))
+  assert_false(fits(opened("live-1", "Tea", "macos/mac"), to))
+  assert_false(fits(opened("live-1", "Bean", "ios/iphone"), to))
+}
+
+///|
+test "a link waits for an app or a target that does not run, names it, and goes on by itself once it comes" {
+  let cleanup = browser(tea("inbox", "dark"))
+  defer cleanup()
+  for before in [[], [("Bean", ["ios/iphone"])], [("Tea", ["macos/mac"])]] {
+    let page = linked(before)
+    let said = html(page)
+    assert_true(said.contains("正在等 Tea"), msg=said)
+    assert_true(said.contains("的 iPhone"), msg=said)
+    // No app stands in, though the owner is signed in.
+    let signed = after(page, [Known(true)])
+    assert_false(signed.live.busy)
+    let come = after(signed, [listing([("Tea", ["ios/iphone"])])])
+    assert_true(come.live.busy)
+    assert_eq(arrived(come, "live-1").live.at, 3)
+    // Signed in while it waits, the owner presses nothing more either.
+    let early = after(page, [Known(false), Start])
+    let early = after(early, [
+      Entered(early.live.round, true, ""),
+      listing([("Tea", ["ios/iphone"])]),
+    ])
+    assert_true(early.live.busy)
+    // One that does not open says so, and is not tried again by itself.
+    let failed = after(early, [
+      Entered(early.live.round, true, "{\"error\":\"the Mac is locked\"}"),
+      listing([("Tea", ["ios/iphone"])]),
+    ])
+    assert_false(failed.live.busy)
+    assert_true(html(failed).contains("the Mac is locked"))
+  }
+  // Another app chosen meanwhile is where the owner goes.
+  let bean = after(linked([("Bean", ["ios/iphone"])]), [App("Bean (/Bean)", "")])
+  assert_true(bean.live.link is None)
+  assert_eq(bean.live.app_name, "Bean")
+}
+
+///|
+test "a scenario or variant that is gone is said, and the first there is shown" {
+  for
+    case in [
+      (tea("gone", "light"), 0, "已经没有链接里的场景 gone"),
+      (
+        tea("inbox", "sepia"),
+        2,
+        "已经没有链接里的变体 en sepia 390×844",
+      ),
+    ] {
+    let (link, at, why) = case
+    let cleanup = browser(link)
+    defer cleanup()
+    let page = after(linked([("Tea", ["ios/iphone"])]), [Start])
+    let open = arrived(page, "live-1")
+    assert_eq(open.live.at, at)
+    // Said until the owner chooses, whatever the switch there answers.
+    let shown = after(open, [Done("select", "{}")])
+    assert_true(html(shown).contains(why), msg=html(shown))
+    // The address is of what is shown, and Back does not lead to it again.
+    keep_address(page, open, Lived(Poll))
+    assert_eq(entries(), 0)
+    assert_false(fragment().contains("gone") || fragment().contains("sepia"))
+    let next = after(shown, [Scene(if at == 0 { "inbox" } else { "sign-in" })])
+    assert_false(html(next).contains(why))
+  }
+}
+
+///|
+test "an app whose id is its provider's port has no link" {
+  let l = { ..looking().live, app: "http://127.0.0.1:4723", }
+  assert_eq(l.place(), Some(@wire.no_place))
+  let page = html({ ..looking(), live: l, })
+  assert_true(page.contains("class=\"link\" disabled"), msg=page)
+  assert_false(html(looking()).contains("class=\"link\" disabled"))
+}
+
+///|
+test "a library that loads after the link was followed starts nothing again" {
+  let cleanup = browser(tea("inbox", "sepia"))
+  defer cleanup()
+  let blank = { ..gallery, page: Today, loading: true, live: no_live, }
+  let asked = after(followed(blank), [listing([("Tea", ["ios/iphone"])]), Start])
+  let open = arrived(asked, "live-1")
+  keep_address(asked, open, Lived(Poll))
+  let shown = after(open, [Done("select", "{}")])
+  let loaded = Loaded("{\"projects\":[],\"versions\":[]}")
+  let (next, _) = step(shown, loaded)
+  keep_address(shown, next, loaded)
+  assert_false(next.live.busy)
+  assert_eq(fragment(), tea("inbox", "light"))
+}

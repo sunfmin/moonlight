@@ -158,6 +158,8 @@ pub(all) enum Refusal {
   ImagesInStore
   /// launchd does not load the service's agent.
   ServiceNotLoaded
+  /// No registered provider has the scene `link` names.
+  NoScene
 }
 
 ///|
@@ -172,6 +174,7 @@ pub fn Refusal::all() -> Array[Refusal] {
     BadImage,
     ImagesInStore,
     ServiceNotLoaded,
+    NoScene,
   ]
 }
 
@@ -186,6 +189,7 @@ pub impl @help.Table for Refusal with fn code(self) {
     BadImage => "bad_image"
     ImagesInStore => "store_has_images"
     ServiceNotLoaded => "service_not_loaded"
+    NoScene => "no_scene"
   }
 }
 
@@ -207,6 +211,8 @@ pub impl @help.Table for Refusal with fn help(self) {
       "The store keeps its images in SQLite, as releases before 0.1.15 did, and they are not converted: empty its images and versions, or point `--db` at a new store."
     ServiceNotLoaded =>
       "launchd did not load the service's agent (`service install`): the message gives its reason."
+    NoScene =>
+      "`link` names an app, a target, a scenario or a variant that no registered provider has, or leaves out one of several: the message lists those there are. Or the app's provider opened no session to list its scenes, and the message says why."
   }
 }
 
@@ -280,6 +286,7 @@ pub fn Refusal::exit_code(
     BadImage => ExitCode::new(7)
     ImagesInStore => ExitCode::new(8)
     ServiceNotLoaded => ExitCode::new(9)
+    NoScene => ExitCode::new(10)
   }
 }
 

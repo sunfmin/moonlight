@@ -30,7 +30,11 @@ export async function registeredApp(project,hosts,state,scenes=[['moonlight.conf
   const behind=await provider(0,{hosts})
   const only='"scenario":"moonlight.conformance"',shown=new Map()
   const app={project,origin:`https://example.invalid/${project}.git`,root:''}
-  const server=http.createServer(async (req,res)=>{
+  // One command at a time, as a provider answers: a state read during a
+  // select would name the new scene at the old one's generation.
+  let turn=Promise.resolve()
+  const server=http.createServer((req,res)=>{turn=turn.then(()=>answer(req,res)).catch(()=>res.destroy())})
+  const answer=async (req,res)=>{
     const chunks=[]
     for await(const chunk of req)chunks.push(chunk)
     const id=req.url.split('/')[2]
@@ -45,7 +49,7 @@ export async function registeredApp(project,hosts,state,scenes=[['moonlight.conf
     if(json.value?.scenarios)json.value.scenarios=scenes.map(([id,title])=>({...json.value.scenarios[0],id,title}))
     if(json.value?.capabilities)json.value.capabilities['moonlight:app']=app
     res.writeHead(r.status,{'content-type':'application/json'}).end(JSON.stringify(json))
-  })
+  }
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const url=`http://127.0.0.1:${server.address().port}`

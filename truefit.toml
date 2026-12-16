@@ -508,3 +508,39 @@ name = "held-bounded"
 says = "At most 64 are held, the oldest let go first, for browsers closed on their notes."
 source = "docs/adr/0018-live-workbench.md:23"
 check = ["test at most 64 frames are held, the oldest let go first"]
+
+[[promise]]
+name = "link-outlives-provider"
+says = "The app is named by its id ([0016](0016-app-choice.md)), its project and source, so the link holds when its provider restarts at another port."
+source = "docs/adr/0019-scene-link.md:7"
+check = ["test a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are", "test an app whose id is its provider's port has no link"]
+
+[[promise]]
+name = "address-follows-scene"
+says = "Each place the owner chooses is an entry of the history, so Back shows the one before."
+source = "docs/adr/0019-scene-link.md:9"
+check = ["test the address names the scene shown, each one chosen an entry of its own, and Back shows the one before"]
+
+[[promise]]
+name = "link-starts-nothing-again"
+says = "A scene the session already shows is not started again, so a reload keeps what was typed."
+source = "docs/adr/0019-scene-link.md:13"
+check = ["test a link opens its app, target, scenario and variant once the owner is signed in, and starts no scene already shown again", "test a library that loads after the link was followed starts nothing again"]
+
+[[promise]]
+name = "link-waits"
+says = "While no provider serves that app on that target, the page names what it waits for and opens it once it registers; no other app or platform stands in."
+source = "docs/adr/0019-scene-link.md:15"
+check = ["test a link waits for an app or a target that does not run, names it, and goes on by itself once it comes"]
+
+[[promise]]
+name = "link-gone-said"
+says = "A scenario that is gone is said, and the app opens at its first."
+source = "docs/adr/0019-scene-link.md:15"
+check = ["test a scenario or variant that is gone is said, and the first there is shown"]
+
+[[promise]]
+name = "link-names-refused"
+says = "A name no registered provider has is refused with the ones it has."
+source = "docs/adr/0019-scene-link.md:19"
+check = ["test a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are"]

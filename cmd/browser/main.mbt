@@ -600,6 +600,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
     },
     update=(s, m, send) => {
       let (next, cmd) = update(s, m, send)
+      keep_address(s, next, m)
       let (next, fetch) = fetch_originals(next, send)
       (next, @cmd.batch([cmd, fetch]))
     },

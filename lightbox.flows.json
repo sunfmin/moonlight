@@ -61,6 +61,14 @@
       ]
     },
     {
+      "name": "打开代理给的链接",
+      "description": "点开 moonlight link 打印的链接，登录后直接看到那个 App、平台、场景和变体。",
+      "steps": [
+        {"name":"等 App 运行","description":"链接里的 App 还没运行时，页面说在等哪个 App 的哪个平台；它一登记就自己打开。","screen":"live","state":"waiting"},
+        {"name":"场景已经没有了","description":"链接里的场景或变体没有了，右栏说明，先显示第一个；右栏底下的「复制链接」复制眼前画面的链接。","screen":"live","state":"gone"}
+      ]
+    },
+    {
       "name": "回看和代理的讨论",
       "description": "代理把方案、决定和改动记回选区的讨论里，所有者在反馈和工作室里回看。",
       "steps": [

@@ -169,3 +169,22 @@ test "each app's scenes are named by their titles, and what an action did by its
   )
   assert_eq((refused.error, refused.reason), ("no control", "missing-target"))
 }
+
+///|
+test "a place's fragment escapes what it names, leaves out what it does not, and holds every finer one" {
+  let app : @wire.Place = {
+    ..@wire.no_place,
+    app: "Tea & Co (/apps/茶)",
+    target: "ios/iphone",
+  }
+  assert_eq(
+    app.fragment(),
+    "#page=live&app=Tea%20%26%20Co%20%28%2Fapps%2F%E8%8C%B6%29&target=ios%2Fiphone",
+  )
+  assert_eq(@wire.no_place.fragment(), "#page=live")
+  let scene = { ..app, scenario: "list", variant: "en light 390×844", }
+  assert_true(@wire.no_place.holds(app) && app.holds(scene))
+  assert_false(scene.holds(app) || app.holds({ ..scene, target: "macos/mac", }))
+  assert_true(@wire.lasting(app.app))
+  assert_false(@wire.lasting("http://127.0.0.1:4723"))
+}

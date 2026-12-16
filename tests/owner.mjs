@@ -1,6 +1,8 @@
 // The owner's verdicts in the packaged browser: a passkey held by Chromium's
 // virtual authenticator stands in for the owner's device, and an agent's
 // browser holds a key of its own. No credential is stored anywhere.
+import {execFile} from 'node:child_process'
+import {promisify} from 'node:util'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {profile} from 'moonlight-protocol/conformance/profile.mjs'
@@ -542,10 +544,91 @@ async function apps(t,page,images) {
     await enter()
     await page.waitForSelector('.screen img')
     assert.equal(await page.innerText('.identity .app-name'),'TeaShelf')
+    await links(t,page,{running,shown,both,nonces})
     // One that stops leaves the list.
     await running.pop().close()
     await page.waitForFunction(()=>document.querySelectorAll('.app-row').length===1)
   } finally {
     await Promise.all(running.map(r=>r.close()))
   }
+}
+
+// The link an agent gives: printed by the command, it opens 现场 at its app,
+// target, scenario and variant, after its provider restarted on another port
+// too, waits where that does not run, and Back returns to the scene before.
+async function links(t,page,{running,shown,both,nonces}) {
+  // By its id, as two text sizes of one look are told apart (ADR 0012).
+  const variant='iphone-6.3-light-es-accessibility3'
+  // Never `t.cli`, which would keep the providers, in this process, from answering it.
+  const print=async(app,target,scenario)=>JSON.parse((await promisify(execFile)(t.exe,['link',app,'--target',target,
+    '--scenario',scenario,'--variant',variant,'--port',new URL(t.url).port],{env:t.env,timeout:15000})).stdout)
+  const varied=on=>on.waitForFunction(id=>document.querySelector('.identity small')?.textContent.endsWith(id)&&
+    document.querySelector('.screen:not(.busy) img'),variant)
+  const at=async(on,name,platform,title)=>{
+    await on.waitForFunction(([name,title])=>document.querySelector('.identity .app-name')?.textContent===name&&
+      document.querySelector('.identity .title')?.textContent===title,[name,title]).catch(async e=>{throw new Error(e.message+await on.innerText('body'))})
+    await on.waitForSelector(`.segments.platform button.active:text-is("${platform}")`)
+    await varied(on)
+  }
+  const mac=await print('TeaShelf','macos/mac','detail'),iphone=await print('TeaShelf','ios/iphone','empty')
+  assert.deepEqual({...iphone,url:''},{url:'',app:'TeaShelf (https://example.invalid/TeaShelf.git)',
+    target:'ios/iphone',scenario:'empty',variant})
+  assert(mac.url.startsWith(t.url+'/#page=live&app=TeaShelf'),mac.url)
+  // Opened in a new tab by the owner signed in, it is there with no press.
+  for(const [link,platform,title] of [[mac,'Mac','茶的详情'],[iphone,'iPhone','没有茶']]) {
+    const [tab]=await Promise.all([page.waitForEvent('popup'),
+      page.evaluate(url=>{window.open(url,'_blank','noopener')},link.url)])
+    await tab.setViewportSize({width:1280,height:844})
+    await at(tab,'TeaShelf',platform,title)
+    assert.equal(tab.url(),link.url,'the address stays the link')
+    // A reload stays there, and the control copies the same link.
+    await tab.reload()
+    await at(tab,'TeaShelf',platform,title)
+    await tab.click('.side .link')
+    await tab.waitForFunction(()=>/链接已复制/.test(document.querySelector('.live .status')?.textContent))
+    assert.equal(await tab.evaluate(()=>navigator.clipboard.readText()),link.url)
+    await tab.close()
+  }
+  // Signed out, it goes there after the one sign-in.
+  await page.context().clearCookies()
+  await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()})
+  await page.goto('about:blank')
+  await page.goto(mac.url)
+  const before=nonces.length
+  await page.click('.live .start:not([disabled])')
+  await at(page,'TeaShelf','Mac','茶的详情')
+  assert.equal(nonces.length,before+1)
+  // Back returns to the scene shown before, within the app and across two.
+  await page.locator('.scene').filter({hasText:'没有茶'}).click()
+  await at(page,'TeaShelf','Mac','没有茶')
+  await page.locator('.app-row').filter({hasText:'BeanLog'}).click()
+  await shown('BeanLog','豆子列表')
+  await page.goBack()
+  await at(page,'TeaShelf','Mac','没有茶')
+  await page.goBack()
+  await at(page,'TeaShelf','Mac','茶的详情')
+  await page.goForward()
+  await at(page,'TeaShelf','Mac','没有茶')
+
+  // Its provider gone, the link waits, naming the app, and opens by itself
+  // once it registers, at another port.
+  const was=new URL(running[0].url).port
+  await running.shift().close()
+  await page.goto('about:blank')
+  await page.goto(iphone.url)
+  await page.waitForFunction(()=>/正在等 TeaShelf.*的 iPhone/.test(document.querySelector('.gate .awaited')?.textContent))
+  await page.waitForFunction(()=>document.querySelectorAll('.app-row').length===1&&!document.querySelector('.gate .start'))
+  await both('waiting')
+  running.unshift(await registeredApp('TeaShelf',REFERENCE_HOSTS,t.env.XDG_STATE_HOME,[['shelf','茶架'],['detail','茶的详情'],['empty','没有茶']]))
+  assert.notEqual(new URL(running[0].url).port,was)
+  await at(page,'TeaShelf','iPhone','没有茶')
+  assert.equal(nonces.length,before+1,'the passkey is asked once')
+  assert.deepEqual(await print('TeaShelf','ios/iphone','empty'),iphone,'the link is the same at the new port')
+  // A scene that is gone says so, and the app opens at its first.
+  await page.goto('about:blank')
+  await page.goto(iphone.url.replace('scenario=empty','scenario=harvest'))
+  await shown('TeaShelf','茶架')
+  assert.match(await page.innerText('.live .status'),/已经没有链接里的场景 harvest/)
+  await both('gone')
+  console.log('Links to one scene: opened, reloaded, gone back from, waited for and gone, passed')
 }

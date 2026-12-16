@@ -57,6 +57,8 @@ priv struct Live {
   scenes : Array[@wire.Scenes]?
   /// The scene to show once the session lists its own, "" for its first.
   want : String
+  /// Where the link opened leads, until the page is there.
+  link : @wire.Place?
   /// The session goes on from one that ended, at the scene that one showed.
   back : Bool
   /// The platform the owner chose last, and the facets (`facets`) of the
@@ -140,6 +142,7 @@ let no_live : Live = {
   find: "",
   scenes: None,
   want: "",
+  link: None,
   back: false,
   device: "",
   wish: ["", "", "", "", ""],
@@ -269,6 +272,9 @@ priv enum LiveMsg {
   Handed(Int32, String)
   Pasted(Bool)
   Export
+  /// Copies the link to what is shown, and whether the clipboard took it.
+  Link
+  Linked(Bool)
   /// What the session of this id answered, dropped once another is open.
   Of(String, LiveMsg)
 }
@@ -307,17 +313,29 @@ extern "js" fn keep_app(id : String) -> Unit =
   #| id => { try { localStorage.setItem('moonlight-live-app', id) } catch {} }
 
 ///|
-/// Resumes this tab's session, unless `fresh`, or opens one, the owner signed in with the
-/// passkey first unless this browser still is. Answers whether they are, and the
-/// session's JSON, or `{"error": …}`.
-async fn live_open(body : String, fresh~ : Bool) -> (Bool, String) noraise {
+/// Resumes this tab's session, unless `fresh` or it is not of where `link`
+/// leads, or opens one, the owner signed in with the passkey first unless
+/// this browser still is. Answers whether they are, and the session's JSON,
+/// or `{"error": …}`; with no `body`, it only signs in and answers "".
+async fn live_open(
+  body : String,
+  link : @wire.Place?,
+  fresh~ : Bool,
+) -> (Bool, String) noraise {
   // Forgotten here, before it could be resumed in place of the one asked for.
   if fresh {
     keep_session("")
   }
   let kept = kept_session()
-  if kept != "" {
-    return (true, kept)
+  if kept != "" && body != "" {
+    if fits(kept, link) {
+      return (true, kept)
+    }
+    keep_session("")
+    let its = @wire.answer_of(kept)
+    ignore(live_call(its.id, its.token, "close", "{}").wait()) catch {
+      _ => ()
+    }
   }
   let owner = signed_in().wait() catch { _ => false }
   if !owner {
@@ -328,6 +346,7 @@ async fn live_open(body : String, fresh~ : Bool) -> (Bool, String) noraise {
       return (false, ({ "error": why } : Json).stringify())
     }
   }
+  guard body != "" else { return (true, "") }
   let opened = open_session(body).wait() catch {
     _ => ({ "error": "无法连接提供方" } : Json).stringify()
   }
@@ -475,43 +494,58 @@ fn Live::go(
   if l.id != "" && l.app == app.id && l.platform == platform {
     let row = nearest(l.variants, want, l.wish)
     guard row is Some(at) && at != l.at else {
-      return ({ ..l, viewing: 0, }, keep)
+      return ({ ..l, link: None, viewing: 0, }, keep)
     }
     let (next, cmd) = { ..l, viewing: 0, }.pick(at, send)
     return (next, @cmd.batch([keep, cmd]))
   }
-  let next = { ..l.outside(Some(app), platform), want, viewing: 0, }
-  guard l.entered else { return (next, keep) }
+  let next = { ..l.outside(Some(app), platform), want, link: None, viewing: 0, }
+  let (next, cmd) = l.leave(next, send)
+  (next, @cmd.batch([keep, cmd]))
+}
+
+///|
+/// Ends the session of `l`, if any, and opens the one of `next`, where the
+/// owner is signed in and its app runs.
+fn Live::leave(
+  l : Live,
+  next : Live,
+  send : @cmd.Emit[Msg],
+) -> (Live, @cmd.Cmd) {
   let close = if l.id == "" {
     @cmd.none
   } else {
     call(l, "close", "{}", t => Stated(t), send)
   }
-  let (next, cmd) = next.enter(send, fresh=true)
+  let (next, cmd) = if next.entered && !next.waiting() {
+    next.enter(send, fresh=true)
+  } else {
+    (next, @cmd.none)
+  }
   // Its picture goes with it, but for one a marked frame shows.
   let gone = if l.marked.iter().any(f => f.picture == l.picture) {
     @cmd.none
   } else {
     then(() => revoke(l.picture))
   }
-  (next, @cmd.batch([keep, close, gone, cmd]))
+  (next, @cmd.batch([close, gone, cmd]))
 }
 
 ///|
 /// Opens a session on the app and the platform chosen, or goes on with this
-/// tab's unless `fresh`.
+/// tab's unless `fresh`; while the app is waited for, only signs in.
 fn Live::enter(
   l : Live,
   send : @cmd.Emit[Msg],
   fresh~ : Bool = false,
 ) -> (Live, @cmd.Cmd) {
   let round = l.round + 1
-  let body = start_body(l).stringify()
+  let body = if l.waiting() { "" } else { start_body(l).stringify() }
   (
     { ..l, busy: true, status: "", asked: true, round, },
     @cmd.perform(
       (a : (Bool, String)) => send(Lived(Entered(round, a.0, a.1))),
-      () => live_open(body, fresh~),
+      () => live_open(body, l.link, fresh~),
     ),
   )
 }
@@ -519,7 +553,7 @@ fn Live::enter(
 ///|
 /// Shows the variant at row `at`: now, or once the action running ends.
 fn Live::pick(l : Live, at : Int32, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
-  let l = { ..l, at, }
+  let l = { ..l, at, link: None, status: "", }
   let seen = then(() => reveal(".tree .scene.active"))
   if l.busy {
     return ({ ..l, queued: true, }, seen)
@@ -569,7 +603,11 @@ fn live_update(
     // Signed in, the app chosen last opens by itself.
     Known(known) => {
       let l = { ..l, entered: l.entered || known, }
-      guard known && l.id == "" && !l.busy && picked(l) is Some(_) else {
+      guard known &&
+        l.id == "" &&
+        !l.busy &&
+        picked(l) is Some(_) &&
+        !l.waiting() else {
         return (with_live(l), @cmd.none)
       }
       on(l.enter(send))
@@ -635,17 +673,34 @@ fn live_update(
             ..next,
             app: app.id,
             app_name: app.name,
-            platform: settled(app, l.device),
+            platform: if next.waiting() {
+              l.device
+            } else {
+              settled(app, l.device)
+            },
           }
         None => next
       }
-      guard !l.asked && !next.apps.is_empty() else {
+      let waiting = next.waiting()
+      // Why it did not open before is past once its app has gone.
+      let next = if waiting && next.entered {
+        { ..next, status: "", }
+      } else {
+        next
+      }
+      // The app waited for has come.
+      if next.link is Some(_) && !waiting && next.entered && next.status == "" {
+        return on(next.enter(send))
+      }
+      guard !l.asked && (!next.apps.is_empty() || waiting) else {
         return (with_live(next), @cmd.none)
       }
       (
         with_live({ ..next, asked: true, }),
         @cmd.perform(known => send(Lived(Known(known))), () => {
-          kept_session() != "" || (signed_in().wait() catch { _ => false })
+          let kept = kept_session()
+          (!waiting && kept != "" && fits(kept, next.link)) ||
+          (signed_in().wait() catch { _ => false })
         }),
       )
     }
@@ -801,7 +856,8 @@ fn live_update(
       if lost != "" || state.generation != l.state.generation {
         fetches.push(call(l, "inspect", "", t => Inspected(t), send))
       }
-      (with_live({ ..next, shown: state.frame, }), @cmd.batch(fetches))
+      let (next, went) = { ..next, shown: state.frame, }.settle(send)
+      (with_live(next), @cmd.batch([..fetches, went]))
     }
     // A picture a marked frame still shows outlives the app's next one.
     Framed(pictured, url, same) => {
@@ -819,21 +875,28 @@ fn live_update(
       )
     Listed(body) => {
       let l = { ..l, variants: @wire.variants_of(@wire.parsed(body)), }
+      if l.link is Some(_) {
+        return on({ ..l, at: scene_at(l, l.state), }.settle(send))
+      }
       // Gone on from an ended one, it starts where the server was asked to.
       guard l.want != "" || (!l.back && l.wish.iter().any(w => w != "")) else {
         return (with_live({ ..l, at: scene_at(l, l.state), }), @cmd.none)
       }
       let has = l.variants.iter().any(v => v.scenario == l.want)
       let first = l.variants.get(0).map(v => v.scenario).unwrap_or("")
-      let status = if l.want != "" && !has {
-        "\{l.app_name} 在这个平台上没有这个场景，先显示它的第一个"
-      } else {
-        l.status
-      }
+      let lacking = l.want != "" && !has
       let scene = if has { l.want } else { first }
-      let l = { ..l, want: "", status, }
+      let l = { ..l, want: "", }
       match nearest(l.variants, scene, l.wish) {
-        Some(at) => on(l.pick(at, send))
+        Some(at) => {
+          let (next, cmd) = l.pick(at, send)
+          let status = if lacking {
+            "\{l.app_name} 在这个平台上没有这个场景，先显示它的第一个"
+          } else {
+            l.status
+          }
+          (with_live({ ..next, status, }), cmd)
+        }
         None => (with_live(l), @cmd.none)
       }
     }
@@ -849,11 +912,12 @@ fn live_update(
         (_, why) if why != "" => "未执行：" + why
         ("reload", _) => "已按新代码重载，保留了输入"
         ("reset", _) => "已重置，场景回到起点"
-        _ => ""
+        // What was said of the scene chosen stays.
+        _ => l.status
       }
       // A switch chosen meanwhile starts the scene again.
       if l.queued {
-        return on({ ..l, status, }.unqueued(refresh(l), send))
+        return on(l.unqueued(refresh(l), send))
       }
       let idle = { ..l, busy: false, status, }
       // A switch refused leaves the scene where it was: so does the list.
@@ -1030,6 +1094,26 @@ fn live_update(
           }
         }),
       )
+    Link => {
+      guard l.place() is Some(place) else { return (s, @cmd.none) }
+      let link = address_at(place.fragment())
+      (
+        s,
+        @cmd.perform(ok => send(Lived(Linked(ok))), () => {
+          copy(link).wait() catch {
+            _ => false
+          }
+        }),
+      )
+    }
+    Linked(ok) => {
+      let status = if ok {
+        "链接已复制，打开就是这个画面"
+      } else {
+        "剪贴板不可用：地址栏里就是这个画面的链接"
+      }
+      (with_live({ ..l, status, }), @cmd.none)
+    }
     Holding(id, body) => (with_live(l.holding(id, body)), @cmd.none)
     Write(i, text) => {
       let notes = l.notes.mapi((j, n) => {
@@ -1120,10 +1204,10 @@ extern "js" fn reveal(css : String) -> Unit =
 
 ///|
 /// The app a session opens on: the only one there is, else the one chosen
-/// last, here or before, none while it does not run.
+/// last, here or before, or by a link, none while it does not run.
 fn picked(l : Live) -> @wire.App? {
   match l.apps {
-    [one] if !l.ended() => Some(one)
+    [one] if !l.ended() && l.link is None => Some(one)
     apps => apps.iter().find_first(a => a.id == l.app)
   }
 }
