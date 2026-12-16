@@ -101,28 +101,25 @@ fn Live::settle(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
   }
   let l = { ..l, link: None, }
   guard to.scenario != "" else { return (l, @cmd.none) }
+  let of_scene = (v : @wire.Variant) => v.scenario == to.scenario
   let named = (v : @wire.Variant) => {
-    v.scenario == to.scenario && @review.variant_key(v.variant) == to.variant
+    of_scene(v) && @review.variant_key(v.variant) == to.variant
   }
-  let (at, gone) = if l.variants.get(l.at) is Some(v) && named(v) {
-    (l.at, "")
-  } else if l.variants.search_by(named) is Some(at) {
-    (at, "")
-  } else if l.variants.search_by(v => v.scenario == to.scenario) is Some(at) {
-    let title = l.variants[at].title
-    (
-      at,
-      if to.variant == "" {
-        ""
-      } else {
-        "「\{title}」已经没有链接里的变体 \{to.variant}，先显示它的第一个"
-      },
-    )
+  let exact = match l.variants.get(l.at) {
+    Some(v) if named(v) => Some(l.at)
+    _ => l.variants.search_by(named)
+  }
+  let first = l.variants.search_by(of_scene)
+  let at = exact.unwrap_or(first.unwrap_or(0))
+  let lacking = match (exact, first) {
+    (None, None) => "场景 " + to.scenario
+    (None, Some(_)) if to.variant != "" => "变体 " + to.variant
+    _ => ""
+  }
+  let status = if lacking == "" {
+    ""
   } else {
-    (
-      0,
-      "\{l.app_name} 已经没有链接里的场景 \{to.scenario}，先显示它的第一个",
-    )
+    "\{l.app_name} 已经没有链接里的\{lacking}，先显示第一个"
   }
   let v = l.variants[at]
   let shown = !l.busy &&
@@ -130,12 +127,12 @@ fn Live::settle(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
     v.variant == l.state.variant
   // Going on from here keeps this one's look, as if it was chosen.
   let l = { ..l, wish: facets(v.variant), }
-  let (next, cmd) = if shown {
-    ({ ..l, at, }, @cmd.none)
+  if shown {
+    let status = if status == "" { l.status } else { status }
+    ({ ..l, at, status, }, @cmd.none)
   } else {
-    l.pick(at, send)
+    l.pick(at, send, status~)
   }
-  ({ ..next, status: if gone == "" { next.status } else { gone }, }, cmd)
 }
 
 ///|

@@ -124,7 +124,7 @@ fn tree(l : Live, send : @cmd.Emit[Msg]) -> Array[@h.Html] {
       None => []
     }
     let scenes = if shown && !l.variants.is_empty() {
-      scenes_in(l.variants)
+      @wire.scenes_in(l.variants)
     } else {
       known
     }

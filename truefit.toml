@@ -544,3 +544,21 @@ name = "link-names-refused"
 says = "A name no registered provider has is refused with the ones it has."
 source = "docs/adr/0019-scene-link.md:19"
 check = ["test a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are"]
+
+[[promise]]
+name = "port-named-app-unlinked"
+says = "An app known only by its provider's url has no link."
+source = "docs/adr/0019-scene-link.md:7"
+check = ["test an app whose id is its provider's port has no link"]
+
+[[promise]]
+name = "link-only-shows"
+says = "It never acts on the app, sends a note or gives a verdict, and it carries no token."
+source = "docs/adr/0019-scene-link.md:13"
+check = ["test a place's fragment escapes what it names, leaves out what it does not, and holds every finer one", "test a link opens its app, target, scenario and variant once the owner is signed in, and starts no scene already shown again"]
+
+[[promise]]
+name = "link-session-ended"
+says = "A provider lists its scenes only to a session, so the command opens one of its own and ends it."
+source = "docs/adr/0019-scene-link.md:19"
+check = ["test a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are"]

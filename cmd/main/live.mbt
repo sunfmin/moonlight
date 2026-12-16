@@ -360,6 +360,7 @@ async fn link_command(
     Failed(reason~, message~, ..) => {
       let fix = match reason {
         "no-provider" => "start the app's provider, then run it again"
+        "unnamed" => "have the provider register the `app` it shows"
         _ if reason.has_prefix("no-") =>
           "run it again with one of those the message lists"
         _ => "get the app's provider to open a session, then run it again"

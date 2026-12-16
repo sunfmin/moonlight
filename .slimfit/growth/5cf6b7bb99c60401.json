@@ -1,0 +1,10 @@
+{
+  "tree": "e30eeda1e849b67c62e2eaa34ee90dcc399c4960+d8aaeb992924472c",
+  "lines": 441,
+  "serves": "moonlight#59",
+  "considered": "scenes_in (moved to wire and used by both the page and the command), targets_of and Sessions::open for the command, want/nearest/pick and keep-session code for the page",
+  "reviewer": "codex:01a27f8f-7b96-75b3-ad18-3f7f8f42e029:default",
+  "author": "claude-code:055b81e6-2b09-5980-a5eb-e553deef58b4:opus",
+  "cut": "In live/place.mbt, have chosen return the selected row payload and delete the second lookup. In cmd/browser/live_link.mbt, compute the exact row and the first scenario row once, then one fallback path. In cmd/browser/live.mbt, let Live::pick accept the status to show and drop the second model update.",
+  "answer": "made all three; the command also reuses the page's scenes_in, now in wire, in place of a map of its own"
+}

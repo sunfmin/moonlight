@@ -551,9 +551,15 @@ fn Live::enter(
 }
 
 ///|
-/// Shows the variant at row `at`: now, or once the action running ends.
-fn Live::pick(l : Live, at : Int32, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
-  let l = { ..l, at, link: None, status: "", }
+/// Shows the variant at row `at`: now, or once the action running ends, and
+/// says `status` of it.
+fn Live::pick(
+  l : Live,
+  at : Int32,
+  send : @cmd.Emit[Msg],
+  status~ : String = "",
+) -> (Live, @cmd.Cmd) {
+  let l = { ..l, at, link: None, status, }
   let seen = then(() => reveal(".tree .scene.active"))
   if l.busy {
     return ({ ..l, queued: true, }, seen)
@@ -884,19 +890,15 @@ fn live_update(
       }
       let has = l.variants.iter().any(v => v.scenario == l.want)
       let first = l.variants.get(0).map(v => v.scenario).unwrap_or("")
-      let lacking = l.want != "" && !has
+      let status = if l.want != "" && !has {
+        "\{l.app_name} 在这个平台上没有这个场景，先显示它的第一个"
+      } else {
+        l.status
+      }
       let scene = if has { l.want } else { first }
       let l = { ..l, want: "", }
       match nearest(l.variants, scene, l.wish) {
-        Some(at) => {
-          let (next, cmd) = l.pick(at, send)
-          let status = if lacking {
-            "\{l.app_name} 在这个平台上没有这个场景，先显示它的第一个"
-          } else {
-            l.status
-          }
-          (with_live({ ..next, status, }), cmd)
-        }
+        Some(at) => on(l.pick(at, send, status~))
         None => (with_live(l), @cmd.none)
       }
     }
@@ -1320,16 +1322,4 @@ fn switch_to(l : Live, send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   }
   let body : Json = { "scenario": v.scenario, "variant": v.variant }
   call(l, "select", body.stringify(), t => Done("select", t), send)
-}
-
-///|
-/// The scenes of `variants`, each once, in their order.
-fn scenes_in(variants : Array[@wire.Variant]) -> Array[@wire.Scene] {
-  let scenes : Map[String, @wire.Scene] = Map([])
-  for v in variants {
-    if !scenes.contains(v.scenario) {
-      scenes[v.scenario] = @wire.Scene::named(v.scenario, v.title)
-    }
-  }
-  scenes.values().collect()
 }

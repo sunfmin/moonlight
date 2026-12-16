@@ -1,15 +1,16 @@
 ///|
-/// `named` among the `choices`, each a name and how a refusal lists it; the
-/// only one there is for "". Fails naming them all.
-fn chosen(
+/// The one of `choices` called `named`, or the only one there is for "": each
+/// its name, how a refusal lists it, and what it is. Fails naming them all.
+fn[T] chosen(
   kind : String,
   named : String,
-  choices : Array[(String, String)],
+  choices : Array[(String, String, T)],
   whose : String,
-) -> String raise Failed {
+) -> (String, T) raise Failed {
   match choices {
-    [(only, _)] if named == "" => only
-    _ if choices.iter().any(c => c.0 == named) => named
+    [(only, _, it)] if named == "" => (only, it)
+    _ if choices.iter().find_first(c => c.0 == named) is Some((name, _, it)) =>
+      (name, it)
     _ => {
       let wrong = if named == "" {
         "\{whose} has no single \{kind} to take: name one"
@@ -70,55 +71,40 @@ pub async fn Sessions::place(
     guard row is Object({ "available": True, "key": String(key), .. } as r) else {
       None
     }
-    Some((key, r.get("target").unwrap_or(Json::null())))
+    Some((key, key, r.get("target").unwrap_or(Json::null())))
   })
-  let target = chosen("target", target, rows.map(r => (r.0, r.0)), running.name)
-  let session = self.open(
-    Agent,
-    app=running.id,
-    target=rows
-      .iter()
-      .find_first(r => r.0 == target)
-      .map(r => r.1)
-      .unwrap_or(Json::null()),
-  )
+  let (key, target) = chosen("target", target, rows, running.name)
+  let session = self.open(Agent, app=running.id, target~)
   defer (@async.protect_from_cancel(() => self.close(session)) catch {
     _ => ()
   })
   // A provider may say which app it shows only to a session.
   let id = session.app.map(a => a.id()).unwrap_or(running.id)
   guard @wire.lasting(id) else {
-    raise refused(
-      "the provider of `\{app}` names neither its app nor its package: its link would end with it",
+    raise Failed(
+      code="unsupported operation",
+      reason="unnamed",
+      message="the provider of `\{app}` names neither its app nor its package: its link would end with it",
     )
   }
   let variants = @wire.variants_of(self.scenarios(session))
-  let scenarios : Map[String, String] = Map([])
-  for v in variants {
-    scenarios[v.scenario] = if v.title == "" {
-      v.scenario
-    } else {
-      "\{v.scenario} (\{v.title})"
-    }
-  }
-  let scenario = chosen(
-    "scenario",
-    scenario,
-    scenarios.to_array(),
-    running.name,
-  )
-  let labels = variants
+  let scenes = @wire.scenes_in(variants).map(s => {
+    (s.id, if s.title == s.id { s.id } else { "\{s.id} (\{s.title})" }, ())
+  })
+  let (scenario, _) = chosen("scenario", scenario, scenes, running.name)
+  let looks = variants
     .filter(v => v.scenario == scenario)
-    .map(v => (@review.variant_key(v.variant), @review.variant_label(v.variant)))
-  let variant = match labels.iter().find_first(l => l.1 == variant) {
-    Some(l) => l.0
-    None =>
-      chosen(
-        "variant",
-        variant,
-        labels.map(l => (l.0, l.0)),
-        "\{running.name}'s `\{scenario}`",
-      )
-  }
-  { app: id, target, scenario, variant, }
+    .map(v => {
+      let key = @review.variant_key(v.variant)
+      // Its label names it too.
+      let name = if @review.variant_label(v.variant) == variant {
+        variant
+      } else {
+        key
+      }
+      (name, key, key)
+    })
+  let whose = "\{running.name}'s `\{scenario}`"
+  let (_, variant) = chosen("variant", variant, looks, whose)
+  { app: id, target: key, scenario, variant, }
 }

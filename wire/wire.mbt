@@ -189,6 +189,18 @@ pub fn Scene::named(id : String, title : String) -> Scene {
 }
 
 ///|
+/// The scenes of `variants`, each once, in their order.
+pub fn scenes_in(variants : Array[Variant]) -> Array[Scene] {
+  let scenes : Map[String, Scene] = Map([])
+  for v in variants {
+    if !scenes.contains(v.scenario) {
+      scenes[v.scenario] = Scene::named(v.scenario, v.title)
+    }
+  }
+  scenes.values().collect()
+}
+
+///|
 /// The scenes of every app of `/live/scenes`.
 pub fn scenes_of(answer : Json) -> Array[Scenes] {
   array(field(answer, "apps")).map(app => {

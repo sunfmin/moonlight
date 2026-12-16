@@ -314,7 +314,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
           return update(s, Open(rows[beside(i, rows.length(), d)].id), send)
         }
         (None, Live) => {
-          let scenes = scenes_in(s.live.variants).map(v => v.id)
+          let scenes = @wire.scenes_in(s.live.variants).map(v => v.id)
           guard scenes.search(s.live.scene()) is Some(i) else {
             return (s, @cmd.none)
           }
