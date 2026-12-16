@@ -1,0 +1,10 @@
+{
+  "tree": "31cea69dcb44a27b168ff5fa814bc33c93903609+e891f9985867922d",
+  "lines": 582,
+  "serves": "moonlight#64, task 12: the files tide-cli's skeleton 32 writes, in place of 22's",
+  "considered": "leaving help/request.mbt and store/ out: help/help.mbt and db/db.mbt, as the skeleton writes them, call both, and an upgrade writes a missing one again; keeping db's own tests beside the copied contract, which would leave the contract run by nothing",
+  "reviewer": "codex:01a27fe9-b5f4-76c2-b766-0b89823759f3:default",
+  "author": "claude-code:8b65c816-db8a-5407-a851-1905f3d84978:opus",
+  "cut": "In help/request.mbt, track unread keys in a copy of the input map and remove them in Fields::take, replacing the separate read array and the scan of all input keys in Fields::end. In store/store.mbt, reuse the old db/db.mbt digit accumulator to validate and parse the cursor in one pass, then drop the string import from store/moon.pkg. In cmd/main/live_wbtest.mbt, share the identical Demo repository and stub.app setup between the frozen-frame and held-frame tests.",
+  "answer": "The Demo setup is shared, by the context test too (show_demo). Not the other two: help/ and store/ are tide-cli's skeleton, copied as it writes them; edited here they are the drift this task clears, and would no longer be upgraded. They are cuts for tide-cli's own repository"
+}

@@ -148,6 +148,14 @@
       "end": 217,
       "hash": "5d97412fcb7ac9db",
       "reason": "run through the built program by tests/sources.mjs: a legacy project found by its name, a missing factorium, a checkout list that fails and a failed add each with its reason, and every project reconciled at serve's start. Tests in process ran these lines only by asking this host's real tracker, asserting nothing of them"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/request.mbt",
+      "start": 71,
+      "end": 496,
+      "hash": "6da3d11a0344aeb7",
+      "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: the generator of a tool's Request from its manual. Moonlight writes its Request by hand, so only field_faults of it runs here; deleting it fails, as help/help.mbt calls it and tide-cli upgrade writes it again"
     }
   ],
   "kept_levels": [

@@ -579,13 +579,7 @@ async test "a provider older than profile 1.4 cannot be annotated, and says whic
 ///|
 async test "notes on one frozen frame make one version of the scene under the app's project" {
   with_live((url, db, stub) => {
-    let root = db + ".app"
-    ignore(app_repository(root))
-    stub.app = {
-      "project": "Demo",
-      "origin": "https://example.invalid/demo.git",
-      "root": root,
-    }
+    ignore(show_demo(stub, db + ".app"))
     let (a, token) = open_live(url)
     let (_, state) = live_call(url, token, "/live/\{a}/state")
     guard state is Object(s) && s.get("annotation") is Some(String("")) else {
@@ -671,13 +665,7 @@ async fn hold_frame(
 ///|
 async test "a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since" {
   with_live((url, db, stub) => {
-    let root = db + ".app"
-    ignore(app_repository(root))
-    stub.app = {
-      "project": "Demo",
-      "origin": "https://example.invalid/demo.git",
-      "root": root,
-    }
+    ignore(show_demo(stub, db + ".app"))
     let (a, token) = open_live(url)
     // A frame the app has left cannot be held.
     let (moved, why) = live_call(url, token, "/live/\{a}/hold", body={
@@ -779,17 +767,24 @@ async fn app_repository(root : String) -> String {
 }
 
 ///|
+/// Has the provider show the app Demo, its repository made at `root`: the
+/// commit there.
+async fn show_demo(stub : Stub, root : String) -> String {
+  stub.app = {
+    "project": "Demo",
+    "origin": "https://example.invalid/demo.git",
+    "root": root,
+  }
+  app_repository(root)
+}
+
+///|
 async test "a box selection copies a context an agent finds its way from, and its image command draws the box" {
   with_live((url, db, stub) => {
     @scratch.with_dir("context", dir => {
       let dir = @fs.realpath(dir)
       let root = dir + "/demo"
-      let commit = app_repository(root)
-      stub.app = {
-        "project": "Demo",
-        "origin": "https://example.invalid/demo.git",
-        "root": root,
-      }
+      let commit = show_demo(stub, root)
       let (_, opened) = live_call(url, "", "/live", body={
         "target": { "platform": "macos", "deviceFamily": "mac" },
       })
