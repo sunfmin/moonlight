@@ -1,5 +1,3 @@
-// tide-cli skeleton 25, e26db10fca1358c0: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 async test "a scratch directory is new and empty, named by the prefix, and gone after" {
   let mut seen = ""
@@ -48,4 +46,31 @@ async test "a directory made apart is the prefix's, and remove takes it with wha
   @fs.write_text("\{dir}/a/file", "x", permission=0o444)
   @scratch.remove(dir)
   assert_false(@fs.exists(dir))
+}
+
+///|
+/// Another test of the package, run at once in the same process, may point
+/// `PATH` at a directory of stubs: a scratch directory still goes when its
+/// block ends, as `remove` finds no program through `PATH`.
+async test "a scratch directory goes when its block ends with PATH pointing at an empty directory" {
+  let path = @env.get_env_var("PATH")
+  defer restore_path(path)
+  let mut seen = ""
+  @scratch.with_dir("scratch-path", async fn(empty) {
+    @scratch.with_dir("scratch-path-held", async fn(dir) {
+      seen = dir
+      @fs.write_text("\{dir}/file", "x")
+      @env.set_env_var("PATH", empty)
+    })
+  })
+  assert_true(seen != "")
+  assert_false(@fs.exists(seen))
+}
+
+///|
+fn restore_path(path : String?) -> Unit {
+  match path {
+    Some(value) => @env.set_env_var("PATH", value)
+    None => @env.unset_env_var("PATH")
+  }
 }

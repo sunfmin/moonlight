@@ -47,7 +47,7 @@ async function delivery(t) {
     Object.assign(tickets[index],{status,worker:status==='working'?'worker-7':null})
     write(tickets)
   }
-  const unrelated={unrelated:true,number:1,checkout:'atlas',status:'working',title:'处理画面反馈',worker:null,comments:[]}
+  const unrelated={unrelated:true,workerFiled:true,number:1,checkout:'atlas',status:'working',title:'处理画面反馈',worker:null,comments:[]}
   write([unrelated])
   writeFileSync(join(cwd,'lake.png'),images[0])
   cli('ingest','Field Notes','--shot','Lake=lake.png')

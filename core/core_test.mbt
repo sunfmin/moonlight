@@ -34,6 +34,16 @@ test "a refusal exits with its code, an answer 0" {
 }
 
 ///|
+test "each refusal exits with a code of its own, never an answer's 0" {
+  let by_code : Map[Int32, @core.Refusal] = Map([(0, Usage)])
+  for refusal in @core.Refusal::all() {
+    let code = refusal.exit_code().get()
+    assert_false(by_code.contains(code), msg="\{code} is another's too")
+    by_code[code] = refusal
+  }
+}
+
+///|
 /// A variant with an optional field, its JSON written as `Request` and
 /// `Answer` write theirs: by `@core.optional_json` and
 /// `@core.optional_from`.

@@ -52,6 +52,9 @@ case 'show':
   break
 case 'add': {
   assert.equal(options[0],'--body-file')
+  // As the real one does of issues a worker filed lately, until each is told apart.
+  const apart=options.flatMap((v,i)=>options[i-1]==='--distinct-from'?[parseInt(v)]:[])
+  if(list.some(t=>t.workerFiled&&t.status!=='closed'&&!apart.includes(t.number)))refuse('maybe_duplicate')
   const body=fs.readFileSync(options[1],'utf8')
   const created={number:list.length+1,checkout,title:arg,status:'ready',body,comments:[],worker:null}
   tickets.push(created)

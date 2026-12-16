@@ -608,6 +608,8 @@ async test "an equal image with a changed route or outcome reopens only the flow
     ignore(enrolled(db, owner.enrollment(db)))
     ignore(shot(db, dir, png(b'\x00')))
     let root = ledger(dir, db)
+    // No ingest asks this host's tracker for the project's checkout.
+    ignore(handle(Bind(project="Sky", checkout=None), db~))
     guard flows_of(db) is Object(listing) &&
       listing.get("flows") is Some(Array([Object(save)])) &&
       save.get("steps") is Some(Array(steps)) else {

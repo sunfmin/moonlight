@@ -1,32 +1,44 @@
+// tide-cli skeleton 32, 2a5b391e5bbb4dce: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+
 ///|
-/// The migrations of the tests' store: a table of notes, by id.
-let notes : Array[String] = [
-  "CREATE TABLE notes (id TEXT PRIMARY KEY, text TEXT NOT NULL)",
-]
+/// The tests' store of notes (`@store.notes`) on SQLite, held to the store
+/// contract (`@store.Contract`): its path, and every store a test opened
+/// on it, closed when the test ends.
+priv struct Notes {
+  path : String
+  store : @db.Store
+  opened : Array[@db.Store]
+}
+
+///|
+/// The store at `path` opened with `migrations` and `tables`, recorded in
+/// `opened`.
+async fn Notes::open(
+  path : String,
+  migrations : Array[String],
+  tables : String,
+  opened : Array[@db.Store],
+) -> Notes {
+  let store = @db.open(path, migrations~, tables~)
+  opened.push(store)
+  { path, store, opened, }
+}
 
 ///|
 /// A store of notes in a directory of its own, which `body` uses and the
-/// test then removes, with the store's path.
-async fn with_store(body : async (@db.Store, String) -> Unit) -> Unit {
-  @scratch.with_dir("store", root => {
-    // Its directory is made: the path is one level below the scratch one.
-    let path = "\{root}/data/notes.db"
-    let store = @db.open(path, migrations=notes)
-    defer store.close()
-    body(store, path)
+/// test then removes. Its directory is made: the path is one level below
+/// the temp directory.
+async fn with_store(body : async (Notes) -> Unit) -> Unit {
+  @scratch.with_dir("db", async fn(root) {
+    let opened : Array[@db.Store] = []
+    defer opened.each(store => store.close())
+    body(Notes::open("\{root}/data/notes.db", @store.notes, "", opened))
   })
 }
 
 ///|
-/// A write of the tests' tool: the note `id` set to `text`, idempotent,
-/// recording its change. Answers whether it changed the store.
-fn set(
-  store : @db.Store,
-  id : String,
-  text : String,
-  dry_run~ : Bool = false,
-) -> Bool raise {
-  let (_, changed) = store.write(dry_run~, tx => {
+impl @store.Contract for Notes with fn set(self, id, text, dry_run) {
+  let (_, changed) = self.store.write(dry_run~, tx => {
     let before = tx.query("SELECT text FROM notes WHERE id = ?", [Text(id)])
     let from = before.get(0).map(row => Json::string(row.text(0)))
     tx.execute("INSERT OR REPLACE INTO notes VALUES (?, ?)", [
@@ -39,119 +51,92 @@ fn set(
 }
 
 ///|
-/// The ids of `changes`, in order.
-fn ids(changes : Array[Json]) -> Array[String] {
-  changes.map(change => {
-    guard change is Object(change) && change.get("id") is Some(String(id)) else {
-      return "?"
-    }
-    id
+impl @store.Contract for Notes with fn changes(self, since) {
+  self.store.changes(since)
+}
+
+///|
+impl @store.Contract for Notes with fn cursor(self) {
+  self.store.read(tx => tx.cursor())
+}
+
+///|
+impl @store.Contract for Notes with fn dump(self) {
+  self.store.dump()
+}
+
+///|
+impl @store.Contract for Notes with fn keep_none(self) {
+  let (_, changed) = self.store.write(dry_run=false, tx => {
+    tx.execute(
+      "UPDATE store_config SET value = 0 WHERE key = 'retention_seconds'",
+      [],
+    )
   })
+  changed
+}
+
+///|
+impl @store.Contract for Notes with fn reopen(self, migrations, tables) {
+  Notes::open(self.path, migrations, tables, self.opened)
+}
+
+///|
+/// The store's file and its write-ahead log, as they are.
+impl @store.Contract for Notes with fn image(self) {
+  let image = Buffer()
+  for path in [self.path, "\{self.path}-wal"] {
+    if @fs.exists(path) {
+      image.write_bytesview(@fs.read_binary(path))
+    }
+  }
+  image.to_bytes()
+}
+
+///|
+impl @store.Contract for Notes with fn refusal(_, error) {
+  match error {
+    @db.Newer(version~, known~) => "store_newer \{version} \{known}"
+    @db.Expired(since~) => "cursor_expired \{since}"
+    @db.NotACursor(since) => "usage \{since}"
+    @db.Failed(why) => "bad_store \{why}"
+    error => "not refused: \{error}"
+  }
 }
 
 ///|
 async test "a dry run answers as the write would and writes nothing" {
-  with_store((store, _) => {
-    assert_true(set(store, "a", "x", dry_run=true))
-    let (changes, cursor) = store.changes(None)
-    assert_eq((changes, cursor), ([], "0"))
-    assert_eq(store.read(tx => tx.query("SELECT * FROM notes", [])), [])
-  })
+  with_store(@store.dry_run_writes_nothing)
 }
 
 ///|
 async test "a write run twice appends one change" {
-  with_store((store, _) => {
-    assert_true(set(store, "a", "x"))
-    assert_true(!set(store, "a", "x"))
-    let (changes, cursor) = store.changes(None)
-    assert_eq(cursor, "1")
-    assert_eq(
-      Json::array(changes)
-      .stringify(escape_slash=false)
-      .contains("\"cursor\":\"1\","),
-      true,
-    )
-    guard changes is [Object(change)] else { fail("not one change") }
-    assert_eq(change.get("kind"), Some(Json::string("note")))
-    assert_eq(change.get("from"), Some(Json::null()))
-    assert_eq(change.get("to"), Some(Json::string("x")))
-  })
+  with_store(@store.write_twice_changes_once)
 }
 
 ///|
 async test "changes --since a read's cursor misses none and repeats none" {
-  with_store((store, _) => {
-    ignore(set(store, "a", "1"))
-    let cursor = store.read(tx => tx.cursor())
-    ignore(set(store, "b", "1"))
-    ignore(set(store, "a", "2"))
-    let (changes, next) = store.changes(Some(cursor))
-    assert_eq(ids(changes), ["b", "a"])
-    assert_eq(store.changes(Some(next)), ([], next))
-  })
+  with_store(@store.since_misses_none)
 }
 
 ///|
-async test "a store at a newer user_version is refused store_newer and not written" {
-  with_store((store, path) => {
-    ignore(set(store, "a", "x"))
-    store.close()
-    let before = @fs.read_binary(path)
-    let refused = try {
-      @db.open(path, migrations=[]) |> ignore
-      None
-    } catch {
-      error => Some(error)
-    }
-    assert_eq(refused, Some(Newer(version=1, known=0)))
-    assert_eq(@fs.read_binary(path), before)
-  })
+async test "a store at a newer version is refused store_newer and not written" {
+  with_store(@store.newer_refused_unwritten)
 }
 
 ///|
 async test "a --since older than the retention is refused cursor_expired" {
-  with_store((store, _) => {
-    ignore(set(store, "a", "1"))
-    let kept = store.read(tx => tx.cursor())
-    let (_, changed) = store.write(dry_run=false, tx => {
-      tx.execute(
-        "UPDATE store_config SET value = 0 WHERE key = 'retention_seconds'",
-        [],
-      )
-    })
-    assert_true(!changed)
-    // The next write prunes every change before it.
-    ignore(set(store, "b", "1"))
-    assert_eq(refusal(() => store.changes(Some("0"))), Some(Expired(since="0")))
-    // The last cursor pruned still follows on, missing nothing.
-    assert_eq(ids(store.changes(Some(kept)).0), ["b"])
-    assert_eq(refusal(() => store.changes(Some("x1"))), Some(NotACursor("x1")))
-  })
+  with_store(@store.expired_refused)
 }
 
 ///|
-async test "opening migrates once, on user_version, and export answers the store whole" {
-  with_store((store, path) => {
-    ignore(set(store, "a", "x"))
-    store.close()
-    // Opened again with one more step: only that step runs.
-    let more = [..notes, "ALTER TABLE notes ADD COLUMN n INTEGER"]
-    let store = @db.open(path, migrations=more)
-    defer store.close()
-    let dumped = store.dump()
-    guard dumped is Object(dumped) &&
-      dumped.get("tables") is Some(Object(tables)) else {
-      fail("not an export")
-    }
-    assert_eq(dumped.get("version"), Some(Json::number(2)))
-    assert_eq(
-      tables.get("notes"),
-      Some(Json::array([{ "id": "a", "text": "x", "n": Json::null() }])),
-    )
-    assert_true(tables.contains("changes"))
-    assert_true(tables.contains("store_config"))
-  })
+async test "opening migrates once, on the store's version, and export answers the store whole" {
+  with_store(@store.migrates_once_and_exports)
+}
+
+///|
+async test "opening makes another runtime's tables when missing, whatever the version" {
+  with_store(@store.makes_other_tables)
 }
 
 ///|
@@ -165,15 +150,4 @@ test "the store is --db's path, else in the XDG data directory" {
     @db.path("", name="t", env=Map([("HOME", "/h")])),
     "/h/.local/share/t/t.db",
   )
-}
-
-///|
-/// What `body` was refused for; `None` when it answered.
-fn[T] refusal(body : () -> T raise @db.StoreError) -> @db.StoreError? {
-  try {
-    body() |> ignore
-    None
-  } catch {
-    error => Some(error)
-  }
 }

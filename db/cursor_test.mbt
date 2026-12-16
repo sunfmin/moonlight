@@ -1,11 +1,14 @@
 ///|
 async test "changes resume after a multi-digit cursor without replaying earlier writes" {
-  with_store((store, _) => {
+  with_store(notes => {
     for i in 0..<10 {
-      ignore(set(store, i.to_string(), "x"))
+      ignore(@store.Contract::set(notes, i.to_string(), "x", false))
     }
-    let cursor = store.read(tx => tx.cursor())
-    ignore(set(store, "next", "x"))
-    assert_eq(ids(store.changes(Some(cursor)).0), ["next"])
+    let cursor = @store.Contract::cursor(notes)
+    ignore(@store.Contract::set(notes, "next", "x", false))
+    guard @store.Contract::changes(notes, Some(cursor)).0 is [Object(change)] else {
+      fail("not one change")
+    }
+    assert_eq(change.get("id"), Some("next"))
   })
 }

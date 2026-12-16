@@ -37,22 +37,6 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "cmd/browser/main.mbt",
-      "prod_lines": 265,
-      "commits_90d": 7,
-      "commits_total": 7,
-      "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
-    },
-    {
-      "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "prod_lines": 404,
-      "commits_90d": 21,
-      "commits_total": 21,
-      "reason": "the binary's entry point, already thin: each command's help text on the Command enum, the manual assembled from them, and one dispatch that maps parsed arguments to a @core.Request for @service.handle (the deep module). Its churn is commands and help being added, not logic leaking in; splitting it would spread one command's help and its argument mapping over two files"
-    },
-    {
-      "suite": "moonbit",
       "file": "live/live.mbt",
       "prod_lines": 732,
       "commits_90d": 9,
@@ -62,10 +46,26 @@
     {
       "suite": "moonbit",
       "file": "cmd/browser/live.mbt",
-      "prod_lines": 628,
-      "commits_90d": 10,
-      "commits_total": 10,
-      "reason": "one screen of the browser's model-update-view app: the Live model, its LiveMsg messages, live_update and live_page, with the JS calls only it makes. Every change to the live screen lands here because the screen is one concept; splitting update from view or the platform picker out would spread one screen's state over files without hiding anything"
+      "prod_lines": 1065,
+      "commits_90d": 34,
+      "commits_total": 34,
+      "reason": "deep at its interface: the page and the tests reach a session by LiveMsg through live_update alone, and every rule of it (one action at a time, a switch queued behind it, a late answer of another session dropped, an ended one gone on from) is decided there once. It grew from 628 lines by going on after an end, choosing apps and the workbench, whose separable parts already have files of their own: live_page (the view), live_notes (marked frames), live_link (places). What is left shares the one Live state; moving its calls or variant choice to another file of the package would hide nothing"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "prod_lines": 624,
+      "commits_90d": 33,
+      "commits_total": 33,
+      "reason": "the binary's entry point: two thirds is each command's help, the tool's only manual, on the Command enum, and the rest one dispatch from parsed arguments to a @core.Request for @service.handle, the deep module, or to serve, link and service in files of their own. Its churn is commands and help being added; the tests read both through the manual and the built binary. Splitting it would put a command's help and its arguments' mapping in two files"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/main.mbt",
+      "prod_lines": 533,
+      "commits_90d": 32,
+      "commits_total": 32,
+      "reason": "the app's one Model, Msg and update: views, navigation, originals, verdicts and 现场 already have files of their own and meet here. Looked at for a module to take out: the library as the page holds it (versions, projects, listed, opened, project, asking). Its rule, versions merged from the overview's and the opened project's, is written by two handlers, Loaded and Opened, held by navigation_wbtest; its readers want only the versions, so a module of it would pass them through"
     }
   ],
   "kept_spans": [
@@ -92,20 +92,84 @@
       "end": 70,
       "hash": "b8d257ab534bb6d4",
       "reason": "run through the built program by tests/sources.mjs (a second pin on a bound project is delivered as 'appended' to the issue the first created, its comment carrying 'moonlight handle 2 OUTCOME'), against the factorium stand-in and, outside the worker guard, the real tracker"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 537,
+      "end": 649,
+      "hash": "81a7e9e1714967aa",
+      "reason": "run through the built program: main's dispatch of each parsed command to its request, asserted by cmd/main's tests that start the binary (main_wbtest: --version, --help, an unknown command, doctor, changes --since, db export; delivery_wbtest: bind, unbind, annotation, handle, feedback; request_wbtest: request, verdicts; service_wbtest: service and doctor) and by tests/*.mjs on the packaged one (serve, ingest)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 212,
+      "end": 336,
+      "hash": "d7df5ef819af0c64",
+      "reason": "run through the built program: serve's start, its address line, a provider it refuses and a port another process holds by tests/live.mjs; its end at an upgrade, and no end without --until-upgraded, by tests/swap.mjs; a store it cannot serve by server_wbtest::serve on a store that still keeps images in SQLite says so and does not start; doctor and service of the default store alone by service_wbtest"
+    },
+    {
+      "suite": "moonbit",
+      "file": "launchd/launchd.mbt",
+      "start": 255,
+      "end": 337,
+      "hash": "6b77af7ffcce7546",
+      "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/registration.mbt",
+      "start": 93,
+      "end": 126,
+      "hash": "9c807fb40aa6fb7e",
+      "reason": "run through the built program by tests/sources.mjs (a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it; an interrupted add is found registered) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (a checkout on another base is refused)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 138,
+      "end": 172,
+      "hash": "80277f2586e9f843",
+      "reason": "run through the built program by tests/delivery.mjs and tests/sources.mjs, against the factorium stand-in and, outside the worker guard, the real tracker: a first note is filed as one issue its notes follow, and one refused maybe_duplicate beside an issue a worker filed is filed again telling it apart (with no --distinct-from, delivery.mjs fails)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/registration.mbt",
+      "start": 42,
+      "end": 126,
+      "hash": "a2efab9b5471affc",
+      "reason": "run through the built program by tests/sources.mjs (a checkout of the same origin is found whatever its name, a name or path of another origin is a conflict; a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/sources.mbt",
+      "start": 174,
+      "end": 217,
+      "hash": "5d97412fcb7ac9db",
+      "reason": "run through the built program by tests/sources.mjs: a legacy project found by its name, a missing factorium, a checkout list that fails and a failed add each with its reason, and every project reconciled at serve's start. Tests in process ran these lines only by asking this host's real tracker, asserting nothing of them"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/request.mbt",
+      "start": 71,
+      "end": 496,
+      "hash": "6da3d11a0344aeb7",
+      "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: the generator of a tool's Request from its manual. Moonlight writes its Request by hand, so only field_faults of it runs here; deleting it fails, as help/help.mbt calls it and tide-cli upgrade writes it again"
     }
   ],
   "kept_levels": [
     {
       "suite": "moonbit",
       "metric": "uncovered_lines",
-      "level": 599.0,
-      "reason": "the rise came with 7,376 lines of features across moonlight#2-#17: remote live sessions and their provider client (live/), owner passkey verdicts, platform provenance and the compatibility opt-in (review/provenance, service/verdict, subject). What stays uncovered is mostly code only the built program or a real provider runs (cmd/main, service effects through handle, live's HTTP calls), asserted by the tests that start the binary and by tests/*.mjs; the largest spans are kept as such"
+      "level": 726.0,
+      "reason": "the rise came with features: the one service at login and its swap at each upgrade (launchd/, serve --until-upgraded), choosing an app and the workbench (live/apps, place, held), and links to a scene. Most of it runs only against launchd, a provider or the built program: the largest spans are kept, each naming the tests that run it. Of the rest, exit codes and a link with no app registered got fast tests (726 to 718); 18 lines came back when tests stopped running them through this host's real tracker, asserting nothing"
     },
     {
       "suite": "moonbit",
       "metric": "test_seconds",
-      "level": 5.154,
-      "reason": "the rise came with the tests of moonlight#2-#17 (33 tests at 177067b, 68 at 9bb57a5, 81 now): live sessions, owner passkey verdicts, platform provenance, compatibility opt-in, each command through handle. The slowest are the cmd/main tests that start the real binary, a real process each (about 0.25 s, the moon build check binary() runs plus the process); their time is what they check. The 17 and 21 s landings were load, not tests"
+      "level": 11.023,
+      "reason": "the rise came with 141 tests for 81, those of the service, the workbench, held frames and scene links, most over a real server and provider in process, and with three that asked this host's tracker about every checkout it has and a moon build for each run of the binary: those two are gone (11.0 to 7.2 s at 143 tests). What stays is tests of real processes, the binary and openssl and git, whose time is what they check"
     }
   ],
   "measured": {
