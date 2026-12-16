@@ -86,28 +86,28 @@ async function swap(t) {
     cdp.on('WebAuthn.credentialAsserted',()=>{touches++})
     await page.goto(t.url+'/#page=live')
     await page.evaluate(()=>{window.stayed=true})
-    await page.selectOption('.app-choice',{label:'TeaShelf'})
+    await page.locator('.app-row').filter({hasText:'TeaShelf'}).click()
     await page.click('.live .start:not([disabled])')
     await page.waitForSelector('.screen img')
     // Another variant than the one the provider starts at, and two notes: one
     // with words, one being written as the server goes.
-    const chosen=await page.innerText('.rail .pick >> nth=1')
-    await page.click('.rail .pick >> nth=1')
+    await page.click('.segments.appearance button:text-is("深色")')
+    const chosen='zh-Hans dark 390×844'
     await page.waitForFunction(label=>document.querySelector('.identity')?.textContent.includes(label),chosen)
-    await page.waitForFunction(()=>!document.querySelector('.console .reload')?.disabled)
-    const scene=(await page.innerText('.identity')).split(' · ').slice(0,3)
-    assert.equal(scene[0],'TeaShelf')
+    await page.waitForSelector('.screen:not(.busy)')
+    const scene=['TeaShelf',await page.innerText('.identity .title'),chosen]
     const host=await page.innerText('.live .host small')
     const at=await page.locator('.screen').boundingBox()
     await page.mouse.click(at.x+100,at.y+60)
-    await page.fill('.annotate li >> nth=0 >> input','Lift the title')
+    await page.fill('.marked-notes li >> nth=0 >> textarea','Lift the title')
     await page.mouse.click(at.x+200,at.y+120)
-    await page.fill('.annotate li >> nth=1 >> input','Half a wo')
+    await page.fill('.marked-notes li >> nth=1 >> textarea','Half a wo')
+    await page.waitForSelector('.annotate .deliver:not([disabled])')
     touches=0
 
     const since=Date.now()
     install(installed,second)
-    await page.waitForSelector('.resume .start:not([disabled])',{timeout:30000})
+    await page.waitForSelector('.resume-session .start:not([disabled])',{timeout:30000})
     const ready=Date.now()
     await page.keyboard.type('rd')
     assert.equal(started.length,2,JSON.stringify(started))
@@ -115,7 +115,7 @@ async function swap(t) {
     assert.match(started[0].said,/ends, as moonlight \S+ is installed/)
     const running=execFileSync('/usr/sbin/lsof',['-p',String(server.pid),'-a','-d','txt','-Fn'],{encoding:'utf8'})
     assert.match(running,/\/2\/moonlight/,'the installed version runs')
-    const words=()=>page.locator('.annotate li input').evaluateAll(is=>is.map(i=>i.value))
+    const words=()=>page.locator('.marked-notes li textarea').evaluateAll(is=>is.map(i=>i.value))
     assert.deepEqual(await words(),['Lift the title','Half a word'])
     const images={}
     const picture=(width,input)=>shooter(page,{images,touch:input,width,appearance:'light'})
@@ -125,23 +125,22 @@ async function swap(t) {
     await page.setViewportSize({width:1280,height:844})
 
     const signing=Date.now()
-    await page.click('.resume .start')
-    await page.waitForSelector('.resume',{state:'detached'})
+    await page.click('.resume-session .start')
+    await page.waitForSelector('.resume-session',{state:'detached'})
     await page.waitForFunction(scene=>scene.every(s=>document.querySelector('.identity')?.textContent.includes(s)),scene)
     const back=Date.now()
     assert.equal(touches,1,'one touch of the passkey')
     assert.equal(await page.innerText('.live .host small'),host)
-    assert.equal(await page.innerText('.rail .pick.active'),chosen)
     assert.deepEqual(await words(),['Lift the title','Half a word'])
     assert.equal(await page.evaluate(()=>window.stayed),true,'the page was not reloaded')
-    // The notes are sent from there, on the frame the new session shows.
-    await page.waitForSelector('.annotate .deliver:not([disabled])')
-    await page.waitForFunction(()=>!document.querySelector('.identity').textContent.includes('第 0 帧'))
-    await page.waitForTimeout(600)
+    // The notes are sent from there, on the very frame they were made on,
+    // which the server before this one held.
+    await page.click('.marked-notes .number >> nth=0')
+    assert.equal(await page.locator('.screen.active .pin').count(),2)
     await page.click('.annotate .deliver')
     await page.waitForSelector('.annotate .sent').catch(async e=>{throw new Error(e.message+await page.innerText('.live'))})
     const [version]=t.cli('feedback').versions
-    assert.deepEqual(version.annotations.map(a=>a.text),['Lift the title','Half a word'])
+    assert.deepEqual([version.variant,version.annotations.map(a=>a.text)],[chosen,['Lift the title','Half a word']])
     publish(images)
     const s=ms=>(ms/1000).toFixed(1)+' s'
     console.log(`Swapped with a session open passed: old version ended ${s(started[0].ended-since)} after the install, `+

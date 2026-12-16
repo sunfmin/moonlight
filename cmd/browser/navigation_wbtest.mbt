@@ -15,7 +15,8 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|     },
   #|     document: {
   #|       getElementById: () => ({insertBefore() {}}),
-  #|       createTextNode: text => ({textContent: text})
+  #|       createTextNode: text => ({textContent: text}),
+  #|       querySelector: () => null
   #|     },
   #|     fetch: async url => {
   #|       window.requested = url

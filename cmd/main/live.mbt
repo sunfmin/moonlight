@@ -66,6 +66,13 @@ fn live_routes(
     }
     res.send_json(sessions.list(), headers={ "Cache-Control": "no-store" })
   })
+  // The scenes of every app, for the owner's search: it opens sessions.
+  ctx.get("/live/scenes", (req, res) => {
+    guard sign_ins.role(owner_cookie(req)) == Owner else {
+      return res.send_void(status=403)
+    }
+    res.send_json(sessions.scenes(), headers={ "Cache-Control": "no-store" })
+  })
   ctx.post("/live", (req, res) => {
     guard req.headers.get("x-moonlight") == Some("live") else {
       return res.send_void(status=403)
@@ -210,16 +217,94 @@ fn live_routes(
     )
     render(res, @service.handle(capture, db~))
   })
-  // What is made on a frozen frame, posted as `{"frame", "version", key:
-  // …}`: the frame, as a live capture keeps it (`version` the live capture
-  // already made of it, none for none), and the request `made` asks of it,
-  // given the session and what `key` holds.
-  let on_frozen = (
+  // Holds the frame the owner marks, `{"frame"}`, as it is now: what is made
+  // on it can be sent though the app has moved on, or the session ended, since
+  // (ADR 0018).
+  write("/live/:id/hold", (s, body) => {
+    guard body is Object({ "frame": Number(frame, ..), .. }) else {
+      raise Failed(code="invalid argument", reason="", message="name the frame")
+    }
+    let frozen = sessions.freeze(s, frame.to_int())
+    let id = @service.hold(db, frozen) catch {
+      error =>
+        raise Failed(
+          code="unknown error",
+          reason="",
+          message="这一帧没能留下：\{error}",
+        )
+    }
+    { "held": id }
+  })
+  let held = (
+    path : String,
+    answer : async (@live.Held, @moonback.Request, @moonback.Responder) -> Unit,
+  ) => {
+    ctx.post("/held/:id/" + path, (req, res) => {
+      guard req.headers.get("x-moonlight") == Some("live") else {
+        return res.send_void(status=403)
+      }
+      guard @service.held(db, req.params["id"].to_owned()) is Some(frame) else {
+        return res.send_void(status=404)
+      }
+      // The sign-in ended with the server before this one (ADR 0017).
+      guard sign_ins.admits(frame.role, owner_cookie(req)) else {
+        return res.send_json(
+          { "error": "先用通行密钥登录，再发一次" },
+          status=403,
+        )
+      }
+      answer(frame, req, res)
+    })
+  }
+  held("release", (_, req, res) => {
+    @service.release(db, req.params["id"].to_owned())
+    res.send_json({ "released": true }, headers={ "Cache-Control": "no-store" })
+  })
+  // What is made on a marked frame, posted as `{key: …}` of a frame held, or
+  // as `{"frame", "version", key: …}` of the one a session shows (`version`
+  // the live capture already made of it, none for none): the request `made`
+  // asks of it, given the frame and what `key` holds.
+  let on_frame = (
     path : String,
     key : String,
-    made : async (@live.Session, @core.Frozen, Json) -> @core.Request raise @live.Failed,
+    made : (@core.Frozen, Json, Json) -> @core.Request,
   ) => {
-    ctx.post(path, (req, res) => {
+    let file = async fn(
+      frame : @live.Held,
+      given : Json,
+      res : @moonback.Responder,
+      keep : async () -> Unit,
+    ) -> Unit {
+      let frozen : @core.Frozen = {
+        project: frame.app.project,
+        origin: frame.app.origin,
+        root: frame.app.root,
+        screen: frame.screen,
+        png: frame.png,
+        state: frame.state.stringify(),
+        digest: frame.digest,
+        latest: frame.latest.stringify(),
+        version: frame.version,
+      }
+      let answer = @service.handle(made(frozen, given, frame.scene), db~)
+      if answer is Receipt(body~) &&
+        @wire.parsed(body) is Object({ "version": Number(v, ..), .. }) {
+        frame.version = v.to_int()
+        keep()
+      }
+      render(res, answer)
+    }
+    held(path, (frame, req, res) => {
+      let body = req.body.json() catch { _ => return res.send_void(status=400) }
+      guard body is Object(o) && o.get(key) is Some(given) else {
+        return res.send_void(status=400)
+      }
+      // Captured once, whatever is made on it next.
+      file(frame, given, res, () => {
+        @service.keep_held(db, req.params["id"].to_owned(), frame)
+      })
+    })
+    ctx.post("/live/:id/" + path, (req, res) => {
       guard req.headers.get("x-moonlight") == Some("live") else {
         return res.send_void(status=403)
       }
@@ -227,53 +312,30 @@ fn live_routes(
       let body = req.body.json() catch { _ => return res.send_void(status=400) }
       guard body is Object(o) &&
         o.get(key) is Some(given) &&
-        o.get("frame") is Some(Number(frame, ..)) else {
+        o.get("frame") is Some(Number(number, ..)) else {
         return res.send_void(status=400)
       }
-      let request = try {
-        let latest = session.latest
-        let (app, png, state, digest, screen) = sessions.freeze(
-          session,
-          frame.to_int(),
-        )
-        let frozen : @core.Frozen = {
-          project: app.project,
-          origin: app.origin,
-          root: app.root,
-          screen,
-          png,
-          state: state.stringify(),
-          digest,
-          latest: latest.stringify(),
-          version: match o.get("version") {
-            Some(Number(v, ..)) => v.to_int()
-            _ => 0
-          },
-        }
-        made(session, frozen, given)
-      } catch {
+      let frame = sessions.freeze(session, number.to_int()) catch {
         error => return failed(res, error)
       }
-      render(res, @service.handle(request, db~))
+      if o.get("version") is Some(Number(v, ..)) {
+        frame.version = v.to_int()
+      }
+      file(frame, given, res, () => ())
     })
   }
-  // The notes made on a frozen frame, `"notes": [{"x", "y", "width",
-  // "height", "text", "token"}]`: the frame becomes a live capture of the
-  // scene's title under the app's project, and the notes are kept on it, in
-  // one submission (ADR 0009, 0010).
-  on_frozen("/live/:id/annotate", "notes", (_, frame, notes) => {
+  // The notes made on a frame, `"notes": [{"x", "y", "width", "height",
+  // "text", "token"}]`: the frame becomes a live capture of the scene's title
+  // under the app's project, and the notes are kept on it, in one submission
+  // (ADR 0009, 0010).
+  on_frame("annotate", "notes", (frame, notes, _) => {
     Annotate(frame~, notes=notes.stringify())
   })
-  // A selection on a frozen frame, `"marks": [{"x", "y", "width",
-  // "height", "text"}]`, handed to the owner's own agent: the frame becomes
-  // a live capture, a discussion is pinned to the selection, and the
-  // answer's `markdown` is the context to copy (ADR 0010).
-  on_frozen("/live/:id/context", "marks", (session, frame, marks) => {
-    let at : Json = {
-      "inspection": sessions.inspect(session),
-      "target": session.target,
-      "runtime": session.runtime,
-    }
-    Context(frame~, marks=marks.stringify(), session=at.stringify())
+  // A selection on a frame, `"marks": [{"x", "y", "width", "height",
+  // "text"}]`, handed to the owner's own agent: the frame becomes a live
+  // capture, a discussion is pinned to the selection, and the answer's
+  // `markdown` is the context to copy (ADR 0010).
+  on_frame("context", "marks", (frame, marks, scene) => {
+    Context(frame~, marks=marks.stringify(), session=scene.stringify())
   })
 }

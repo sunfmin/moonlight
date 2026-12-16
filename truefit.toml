@@ -198,12 +198,6 @@ check = ["test the targets list a target available in compatibility mode only wh
 
 # The promises of live annotation.
 [[promise]]
-name = "frame-only-annotates"
-says = "A press on the live frame never reaches the app, and the wheel over the frame only pans the picture in the browser."
-source = "docs/adr/0009-live-annotation.md:7"
-check = ["test a click on the frame drops a point and a drag draws a box, freezing the frame and nothing reaching the app"]
-
-[[promise]]
 name = "send-in-one-submission"
 says = "«发送» captures the frozen frame as a version and keeps every note on that version, in one submission: `POST /live/:id/annotate {\"frame\", \"notes\"}`."
 source = "docs/adr/0009-live-annotation.md:13"
@@ -213,13 +207,7 @@ check = ["test notes on one frozen frame make one version of the scene under the
 name = "no-app-no-annotation"
 says = "A provider older than 1.4 names no app: its session cannot be annotated, and the console says which profile the provider must serve."
 source = "docs/adr/0009-live-annotation.md:19"
-check = ["test a provider older than profile 1.4 cannot be annotated, and says which profile it must serve", "test a refused filing keeps the notes, and a provider before 1.4 is not annotated"]
-
-[[promise]]
-name = "app-actions-in-console"
-says = "Every action on the app is in the console beside it: the controls, typing, and each scroll container of the scene with ↑ ↓ that scroll it."
-source = "docs/adr/0009-live-annotation.md:7"
-check = ["test each scroll container of the scene gets a row whose arrows scroll it in the app"]
+check = ["test a provider older than profile 1.4 cannot be annotated, and says which profile it must serve", "test a provider before 1.4 is not annotated and says which profile it must serve"]
 
 [[promise]]
 name = "project-from-provider"
@@ -231,7 +219,7 @@ check = ["test notes on one frozen frame make one version of the scene under the
 name = "context-shares-capture"
 says = "Both capture the frame once and share that version: `POST /live/:id/context {\"frame\", \"version\", \"marks\"}` answers the version, and `annotate` takes it back as `version`."
 source = "docs/adr/0010-live-context.md:7"
-check = ["test a box selection copies a context an agent finds its way from, and its image command draws the box", "test a selection copies its context without words, keeps the frame frozen, and «发反馈» files on the same capture"]
+check = ["test a box selection copies a context an agent finds its way from, and its image command draws the box", "test a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since"]
 
 [[promise]]
 name = "image-on-demand"
@@ -320,7 +308,7 @@ says = "The label is both what the owner reads and a version's variant, so two v
 source = "docs/adr/0012-variant-id.md:9"
 check = [
   "test captures of one scene at two text sizes, told apart only by the variant's id or only by its textCategory, are two subjects",
-  "test the live list tells two text sizes of a variant apart by their ids",
+  "test the appearance and language chosen stay from scene to scene, for one that has them",
 ]
 
 [[promise]]
@@ -465,3 +453,58 @@ name = "swap-resumes"
 says = "Its button signs in once and opens a session on the same app, at the scenario and variant shown before; where the app has them no more, it starts over and says why."
 source = "docs/adr/0017-one-service.md:19"
 check = ["test a session ended under the page keeps its frame and unsent notes, and one sign-in goes back to the same scene with them", "test a session asked for at a scene starts there or at the provider's start saying why"]
+
+# The promises of the workbench (ADR 0018).
+[[promise]]
+name = "search-covers-every-app"
+says = "The search covers the scenes of every app."
+source = "docs/adr/0018-live-workbench.md:9"
+check = ["test a scene of any app is found by its words, and choosing it goes there"]
+
+[[promise]]
+name = "scenes-from-own-session"
+says = "A provider names its scenes only to a session, so `GET /live/scenes` opens one of its own on each app, the first time the owner searches, and ends it."
+source = "docs/adr/0018-live-workbench.md:9"
+check = ["test the owner alone is answered every app's scenes, read without a session of theirs"]
+
+[[promise]]
+name = "modes-apart"
+says = "标注 is the default, and in it nothing reaches the app: no press, drag or wheel. 操作 App is a mode the owner turns on: a press on the frame acts on the control there, the wheel scrolls the container under the pointer, and no note is made."
+source = "docs/adr/0018-live-workbench.md:13"
+check = ["test in 标注 nothing reaches the app, and in 操作 App nothing makes a note"]
+
+[[promise]]
+name = "press-without-effect-said"
+says = "A press that hits nothing, or after which neither a control nor the picture changed, says so."
+source = "docs/adr/0018-live-workbench.md:15"
+check = ["test a press says what it hit, that it hit nothing, or that nothing changed"]
+
+[[promise]]
+name = "note-keeps-its-frame"
+says = "Each note is sent with the very frame it was made on: `POST /held/:id/annotate` and `/held/:id/context`, as 0009 and 0010 say for one frame."
+source = "docs/adr/0018-live-workbench.md:19"
+check = ["test a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since", "test notes stay across scenes and apps, each on the picture it was made on, and its number leads back there"]
+
+[[promise]]
+name = "sent-each-under-its-app"
+says = "«发反馈» files each marked frame's notes under its own app's project. One that cannot be sent stays, with why, and the rest are sent."
+source = "docs/adr/0018-live-workbench.md:21"
+check = ["test 发反馈 files every frame's notes, and what cannot be sent stays with why"]
+
+[[promise]]
+name = "context-of-every-frame"
+says = "«复制上下文» joins the contexts in the order the frames were marked, each saying which of the page's numbers it holds."
+source = "docs/adr/0018-live-workbench.md:21"
+check = ["test 复制上下文 makes one context of every frame, and says which of the page's numbers each holds"]
+
+[[promise]]
+name = "held-is-no-version"
+says = "It is no version: only sending or copying makes one (0003). It goes when its last note does."
+source = "docs/adr/0018-live-workbench.md:23"
+check = ["test a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since", "test a frame is let go when its last note is dropped, and not before"]
+
+[[promise]]
+name = "held-bounded"
+says = "At most 64 are held, the oldest let go first, for browsers closed on their notes."
+source = "docs/adr/0018-live-workbench.md:23"
+check = ["test at most 64 frames are held, the oldest let go first"]

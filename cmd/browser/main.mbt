@@ -100,8 +100,8 @@ priv enum Msg {
   Copy(String)
   Copied(Bool)
   Lived(LiveMsg)
-  /// ← or →: the previous or the next of the studio's rows or the live
-  /// scene's variants.
+  /// The previous or the next of the studio's rows, by ← and →, or of the
+  /// live app's scenes, by ↑ and ↓.
   Step(Int32)
   /// The original of this digest was fetched, or cannot be.
   Arrived(String)
@@ -313,9 +313,13 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
           }
           return update(s, Open(rows[beside(i, rows.length(), d)].id), send)
         }
-        (None, Live) if s.live.id != "" && s.live.variants.length() > 0 => {
-          let n = s.live.variants.length()
-          return live_update(s, Pick(beside(s.live.at, n, d)), send)
+        (None, Live) => {
+          let scenes = scenes_in(s.live.variants).map(v => v.id)
+          guard scenes.search(s.live.scene()) is Some(i) else {
+            return (s, @cmd.none)
+          }
+          let next = Scene(scenes[beside(i, scenes.length(), d)])
+          return live_update(s, next, send)
         }
         _ => s
       }
@@ -578,17 +582,16 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
         send(Tick),
       )
     },
-    subscriptions=(_, send) => {
+    subscriptions=(s, send) => {
       @sub.batch([
         @sub.on_url_changed(send.map(_ => Follow)),
         @sub.on_key_down(
           @cmd.Emit(k => {
-            let d = arrow_step(k.key(), [
-              k.alt_key(),
-              k.ctrl_key(),
-              k.meta_key(),
-              k.shift_key(),
-            ])
+            let d = arrow_step(
+              k.key(),
+              [k.alt_key(), k.ctrl_key(), k.meta_key(), k.shift_key()],
+              upright=s.page == Live && s.focus is None,
+            )
             guard d != 0 && !editing() else { return @cmd.none }
             send(Step(d))
           }),
@@ -611,12 +614,13 @@ fn main {
 
 ///|
 /// The step a key takes through a list: an arrow alone, never one with a
-/// modifier `held` (Alt, Ctrl, Meta or Shift); 0 for any other.
-fn arrow_step(key : String, held : Array[Bool]) -> Int32 {
+/// modifier `held` (Alt, Ctrl, Meta or Shift); 0 for any other. The arrows
+/// are ↑ and ↓ where the list is `upright`, else ← and →.
+fn arrow_step(key : String, held : Array[Bool], upright~ : Bool) -> Int32 {
   guard !held.contains(true) else { return 0 }
-  match key {
-    "ArrowLeft" => -1
-    "ArrowRight" => 1
+  match (key, upright) {
+    ("ArrowLeft", false) | ("ArrowUp", true) => -1
+    ("ArrowRight", false) | ("ArrowDown", true) => 1
     _ => 0
   }
 }
