@@ -1,0 +1,34 @@
+{
+  "tip": "f12e768aa78eba5f37fa4d5eb5d52069a2dbe8d3",
+  "from": "7a212872001ea141c1705b8ebb61a0571b97b15f",
+  "pool": 93,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "help/request.mbt:515:27: replace != with == in field_faults [m-d75750d884e9e7e6]",
+        "outcome": "survived",
+        "at": "515:27"
+      },
+      {
+        "name": "help/request.mbt:282:245: replace + with - in Help::request_source [m-b9553d8072ebcfe1]",
+        "outcome": "unviable",
+        "at": "282:245"
+      },
+      {
+        "name": "store/store.mbt:30:14: replace || with && in kept [m-0f806c626f7ca36f]",
+        "outcome": "killed",
+        "at": "30:14"
+      },
+      {
+        "name": "store/contract.mbt:93:30: replace false with true in expired_refused [m-23d85e1b5036b84d]",
+        "outcome": "killed",
+        "at": "93:30"
+      },
+      {
+        "name": "help/request.mbt:44:8: replace word == \"\" with false in pascal [m-dd9f7dfd12e9983c]",
+        "outcome": "survived",
+        "at": "44:8"
+      }
+    ]
+  }
+}
