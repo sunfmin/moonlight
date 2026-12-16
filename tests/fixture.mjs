@@ -80,7 +80,7 @@ export async function stage(program,{db='reviews.db'}={}) {
   })
   const servers=[]
   const errors=[]
-  const t={cwd,exe,env,cli,browser,errors,url:'',images:[]}
+  const t={cwd,exe,env,cli,browser,scenes,errors,url:'',images:[]}
   // `provider:false` starts it as the owner may, with no app connected: it
   // finds those registered under the stage's `cwd`, never this host's.
   t.start=async({provider=true}={})=>{
@@ -88,7 +88,7 @@ export async function stage(program,{db='reviews.db'}={}) {
     servers.push(server)
     const [data]=await once(server.stdout,'data',{signal:AbortSignal.timeout(10000)})
     t.url=JSON.parse(data).url
-    assert.match(t.url,/^http:\/\/127\.0\.0\.1:\d+$/)
+    assert.match(t.url,/^http:\/\/localhost:\d+$/)
   }
   t.stop=async()=>{
     for(const server of servers.splice(0)){
@@ -114,6 +114,15 @@ export async function stage(program,{db='reviews.db'}={}) {
     rmSync(cwd,{recursive:true,force:true})
   }
   return t
+}
+
+// Gives `page` the owner's passkey: Chromium's virtual authenticator.
+export async function passkey(page) {
+  const cdp=await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
+    hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
+  return cdp
 }
 
 // Waits until each version opened on `page` shows its original in place of

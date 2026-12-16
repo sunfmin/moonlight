@@ -1,0 +1,21 @@
+// The service: the launchd agent of this user that keeps `moonlight serve`
+// up at one address, and what stands in its way. launchctl and lsof are run
+// as the PATH finds them, so a test stands in for both.
+supported_targets = "+native"
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/string",
+  "moonlight/core",
+}
+
+import {
+  "moonbitlang/core/async/socket",
+  "moonlight/scratch",
+} for "wbtest"
+
+options(
+  "native-stub": [ "uid.c" ],
+)

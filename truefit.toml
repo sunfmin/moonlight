@@ -434,3 +434,34 @@ name = "broken-original-shown"
 says = "An original that cannot be read still shows as broken, never as its thumbnail: 0011 refuses it, and the owner must see that."
 source = "docs/adr/0014-slow-link.md:9"
 check = ["test an original that cannot be read shows as broken, never as its thumbnail, and one given up is not shown"]
+
+# The promises of the service (ADR 0017).
+[[promise]]
+name = "service-kept-up"
+says = "`moonlight service install` has launchd run `moonlight serve` on the default store, at login and again whenever it ends."
+source = "docs/adr/0017-one-service.md:7"
+check = ["test the agent serves the one port from the installed program, at load and kept alive, with the installing shell's PATH", "test service install writes the agent and loads it, show says how it is, and remove ends it"]
+
+[[promise]]
+name = "service-port-fixed"
+says = "it never moves to another port: while another process holds that one, `service show` and `doctor` name it"
+source = "docs/adr/0017-one-service.md:7"
+check = ["test doctor and service show name the process that holds the service's port, and doctor of another store does not look"]
+
+[[promise]]
+name = "agent-calls-unredirected"
+says = "An agent's calls on `127.0.0.1` are answered, never redirected."
+source = "docs/adr/0017-one-service.md:9"
+check = ["test a page asked for on 127.0.0.1 is redirected to the same one on localhost, and no call of an agent is"]
+
+[[promise]]
+name = "broken-upgrade-ignored"
+says = "A program that is missing or does not run is no version, so an upgrade half done or broken leaves the old one serving."
+source = "docs/adr/0017-one-service.md:15"
+check = ["test an upgrade is the program at the path being another version: neither gone, broken nor the same one written anew"]
+
+[[promise]]
+name = "swap-resumes"
+says = "Its button signs in once and opens a session on the same app, at the scenario and variant shown before; where the app has them no more, it starts over and says why."
+source = "docs/adr/0017-one-service.md:19"
+check = ["test a session ended under the page keeps its frame and unsent notes, and one sign-in goes back to the same scene with them", "test a session asked for at a scene starts there or at the provider's start saying why"]

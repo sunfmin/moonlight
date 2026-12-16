@@ -90,6 +90,7 @@ let stale_png : Bytes = @base64.decode(
 async fn stub_provider(stub : Stub) -> @moonback.App {
   let { clicks, scrolls, stale, .. } = stub
   let advanced : Map[String, Int32] = Map([])
+  let selected : Map[String, Json] = Map([])
   let mut next = 0
   let value = (json : Json) => {
     let wrapped : Json = { "value": json }
@@ -145,12 +146,14 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
         "provider": "stub",
         "session": id,
         "scenario": "demo",
-        "variant": {
+        "variant": selected
+        .get(id)
+        .unwrap_or({
           "locale": "en",
           "appearance": "light",
           "width": 1,
           "height": 1,
-        },
+        }),
         "generation": 1,
         "revision": clicks.get(id).unwrap_or(0),
         "frame": clicks.get(id).unwrap_or(0) + advanced.get(id).unwrap_or(0) + 1,
@@ -168,7 +171,17 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       res.send_json(value(state(req.params["id"].to_owned())))
     })
     ctx.post("/session/:id/moonlight/select", (req, res) => {
-      res.send_json(value(state(req.params["id"].to_owned())))
+      let id = req.params["id"].to_owned()
+      guard req.body.json() is Object(o) &&
+        o.get("scenario") == Some(Json::string("demo")) &&
+        o.get("variant") is Some(variant) else {
+        return res.send_json(
+          value({ "error": "invalid argument", "message": "no such scenario" }),
+          status=400,
+        )
+      }
+      selected[id] = variant
+      res.send_json(value(state(id)))
     })
     ctx.get("/session/:id/moonlight/scenarios", (_, res) => {
       res.send_json(
@@ -874,6 +887,36 @@ async test "the registry leads only to a loopback provider whose process runs an
       assert_true(connected(given))
       assert_true(given.find(kept.id, kept.token) is Some(_))
     })
+  })
+}
+
+///|
+async test "a session asked for at a scene starts there or at the provider's start saying why" {
+  with_live((url, _, _) => {
+    let dark : Json = {
+      "locale": "en",
+      "appearance": "dark",
+      "width": 1,
+      "height": 1,
+    }
+    for case in [("demo", "dark", ""), ("gone", "light", "no such scenario")] {
+      let (scenario, shown, why) = case
+      let (code, opened) = live_call(url, "", "/live", body={
+        "scenario": scenario,
+        "variant": dark,
+      })
+      assert_eq(code, 200, msg=opened.stringify())
+      guard opened is Object(o) &&
+        o.get("id") is Some(String(id)) &&
+        o.get("token") is Some(String(token)) else {
+        fail("no session")
+      }
+      let (_, state) = live_call(url, token, "/live/\{id}/state")
+      let text = state.stringify()
+      assert_true(text.contains("\"appearance\":\"\{shown}\""), msg=text)
+      assert_eq(text.contains("\"lost\":\"\""), why == "", msg=text)
+      assert_true(text.contains(why), msg=text)
+    }
   })
 }
 

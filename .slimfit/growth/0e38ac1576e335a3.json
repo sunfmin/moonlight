@@ -1,0 +1,10 @@
+{
+  "tree": "acc5180db1e7ba22121f5de7fb79857fa94007d4+d1fba762150c532c",
+  "lines": 442,
+  "serves": "moonlight#58",
+  "considered": "live/pid.c and the registry's process check (they know a pid, not a port's holder); factorium's own service command (another tool's, in Rust); the passkey ceremony and start page in cmd/browser, whose button is now shared",
+  "reviewer": "codex:01a27f36-311c-7f60-8004-4d3352e8e9ac:default",
+  "author": "claude-code:cd518146-3655-5de1-b3ea-cda5001a4553:opus",
+  "cut": "In launchd/launchd.mbt, share one port-conflict findings function between install and the diagnostics used by show and doctor, so install can drop its duplicate PID filter and empty-list branch while show and doctor still report a stopped service. Drop the explicit RunAtLoad key because KeepAlive already starts the job when loaded, and update launchd/launchd_wbtest.mbt to check that setting.",
+  "answer": "Shared: conflicts() serves install, show and doctor, and install's filter and branch are gone. RunAtLoad stays: the issue's acceptance asks for a definition that runs at load and is kept alive, and a test to hold both."
+}

@@ -496,6 +496,61 @@ async test "a poll reads the open session's state, or the targets without one, a
 }
 
 ///|
+test "a session ended under the page keeps its frame and unsent notes, and one sign-in goes back to the same scene with them" {
+  let send = @cmd.Emit(_ => @cmd.none)
+  let step = (m : Model, l : LiveMsg) => update(m, Lived(l), send).0
+  let noted = step(
+    step(step(annotating(), Press(0.5, 0.25)), Release(0.5, 0.25)),
+    Write(0, "Lift the title"),
+  )
+  let noted = {
+    ..noted,
+    live: { ..noted.live, app: "Tea (/Tea)", app_name: "Tea", },
+  }
+  let gone = "{\"error\":\"会话已结束\",\"ended\":true}"
+  // A poll still under way says nothing new.
+  let lost = step(
+    step(noted, Of(noted.live.id, Stated(gone))),
+    Of(noted.live.id, Stated("{\"error\":\"连接中断\"}")),
+  )
+  assert_eq(lost.live.status, "会话已结束")
+  let page = html(lost)
+  for
+    said in [
+      "Lift the title", "blob:frame-3", "用通行密钥继续", "1 条标注还在",
+      "回到 Tea · sign-in · en light 390×844",
+    ] {
+    assert_true(page.contains(said), msg=page)
+  }
+  // Nothing reaches a session that is not there; the words go on.
+  assert_false(ready(lost.live))
+  assert_false(step(lost, Scene("reload")).live.busy)
+  let more = step(lost, Write(0, "Lift the title 8 points"))
+  assert_eq(start_body(more.live), {
+    "app": "Tea (/Tea)",
+    "scenario": "sign-in",
+    "variant": lost.live.state.variant,
+  })
+  // Another app, alone running, never stands in for the one it showed.
+  let other = step(more, Discovered(listing([("Bean", ["ios/iphone"])])))
+  assert_true(html(other).contains("class=\"start\" disabled"))
+  let running = step(more, Discovered(listing([("Tea", ["ios/iphone"])])))
+  assert_false(html(running).contains("class=\"start\" disabled"))
+  let back = step(more, Opened("{\"id\":\"live-9\",\"token\":\"u\"}"))
+  assert_eq(back.live.notes.map(n => n.text), ["Lift the title 8 points"])
+  assert_true(back.live.status.contains("核对位置"))
+  // The new session's frames come under the notes, and they can be sent.
+  let shown = step(back, Stated(scene("sign-in", 5)))
+  assert_eq(shown.live.shown, 5)
+  assert_true(ready(shown.live))
+  let later = step(shown, Stated(scene("sign-in", 7)))
+  assert_eq(later.live.shown, 7)
+  // Another note freezes the frame it is made on, as ever.
+  let again = step(step(later, Press(0.1, 0.1)), Release(0.1, 0.1))
+  assert_eq(step(again, Stated(scene("sign-in", 9))).live.shown, 7)
+}
+
+///|
 /// What `/live/targets` answers of these apps, each with the targets it has.
 fn listing(apps : Array[(String, Array[String])]) -> String {
   let rows = apps.map(app => {
