@@ -37,14 +37,6 @@
   "kept_files": [
     {
       "suite": "moonbit",
-      "file": "cmd/browser/main.mbt",
-      "prod_lines": 265,
-      "commits_90d": 7,
-      "commits_total": 7,
-      "reason": "The Rabbita update and render functions own one model. Views send messages while navigation.mbt already owns history, URL encoding and scroll timing. Splitting update by view would distribute the rule that a save clears only its own draft. Render and navigation tests exercise that rule and shared links through messages and observable output."
-    },
-    {
-      "suite": "moonbit",
       "file": "live/live.mbt",
       "prod_lines": 732,
       "commits_90d": 9,
@@ -66,6 +58,14 @@
       "commits_90d": 33,
       "commits_total": 33,
       "reason": "the binary's entry point: two thirds is each command's help, the tool's only manual, on the Command enum, and the rest one dispatch from parsed arguments to a @core.Request for @service.handle, the deep module, or to serve, link and service in files of their own. Its churn is commands and help being added; the tests read both through the manual and the built binary. Splitting it would put a command's help and its arguments' mapping in two files"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/main.mbt",
+      "prod_lines": 533,
+      "commits_90d": 32,
+      "commits_total": 32,
+      "reason": "the app's one Model, Msg and update: views, navigation, originals, verdicts and 现场 already have files of their own and meet here. Looked at for a module to take out: the library as the page holds it (versions, projects, listed, opened, project, asking). Its rule, versions merged from the overview's and the opened project's, is written by two handlers, Loaded and Opened, held by navigation_wbtest; its readers want only the versions, so a module of it would pass them through"
     }
   ],
   "kept_spans": [
