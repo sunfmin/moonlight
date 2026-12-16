@@ -153,15 +153,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "test_seconds",
-      "level": 5.154,
-      "reason": "the rise came with the tests of moonlight#2-#17 (33 tests at 177067b, 68 at 9bb57a5, 81 now): live sessions, owner passkey verdicts, platform provenance, compatibility opt-in, each command through handle. The slowest are the cmd/main tests that start the real binary, a real process each (about 0.25 s, the moon build check binary() runs plus the process); their time is what they check. The 17 and 21 s landings were load, not tests"
-    },
-    {
-      "suite": "moonbit",
       "metric": "uncovered_lines",
       "level": 726.0,
       "reason": "the rise came with features: the one service at login and its swap at each upgrade (launchd/, serve --until-upgraded), choosing an app and the workbench (live/apps, place, held), and links to a scene. Most of it runs only against launchd, a provider or the built program: the largest spans are kept, each naming the tests that run it. Of the rest, exit codes and a link with no app registered got fast tests (726 to 718); 18 lines came back when tests stopped running them through this host's real tracker, asserting nothing"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "test_seconds",
+      "level": 11.023,
+      "reason": "the rise came with 141 tests for 81, those of the service, the workbench, held frames and scene links, most over a real server and provider in process, and with three that asked this host's tracker about every checkout it has and a moon build for each run of the binary: those two are gone (11.0 to 7.2 s at 143 tests). What stays is tests of real processes, the binary and openssl and git, whose time is what they check"
     }
   ],
   "measured": {
