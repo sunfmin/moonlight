@@ -198,42 +198,54 @@ async fn running() -> Int32? {
 }
 
 ///|
-/// What keeps the service from its address: every other process that holds
-/// its port, installed or not, and, installed, that it does not run or
-/// listen.
+/// Every process in `holders` but the service's own, `pid`: each keeps it
+/// from its port, installed or not.
+fn conflicts(
+  installed~ : Bool,
+  pid~ : Int32?,
+  holders~ : Array[Holder],
+) -> Array[@core.Finding] {
+  let next = if installed {
+    "; the service takes the port within seconds of its end"
+  } else {
+    "; then `\{@core.binary} service install` keeps Moonlight there"
+  }
+  holders
+  .filter(h => Some(h.pid) != pid)
+  .map(h => {
+    let { finding, fix, } = h.found(port)
+    { finding, fix: fix + next, }
+  })
+}
+
+///|
+/// What keeps the service from its address: the conflicts, or, installed
+/// with nothing on its port, that it does not run or listen.
 fn judged(
   installed~ : Bool,
   pid~ : Int32?,
   holders~ : Array[Holder],
   log~ : String,
 ) -> Array[@core.Finding] {
-  let others = holders.filter(h => Some(h.pid) != pid)
-  let next = if installed {
-    "; the service takes the port within seconds of its end"
-  } else {
-    "; then `\{@core.binary} service install` keeps Moonlight there"
+  guard installed && holders.is_empty() else {
+    return conflicts(installed~, pid~, holders~)
   }
-  let found = others.map(h => {
-    let { finding, fix, } = h.found(port)
-    ({ finding, fix: fix + next, } : @core.Finding)
-  })
-  if installed && holders.is_empty() {
-    found.push({
-      finding: match pid {
-        Some(pid) =>
-          "the service runs as process \{pid}, but no process of yours listens on port \{port}: it is starting, or another user's process holds the port"
-        None =>
-          "the service is installed but does not run, so \{url} does not answer"
-      },
-      fix: "read the end of \{log}" +
-      (if pid is None {
-        ", then run `\{@core.binary} service install` again"
-      } else {
-        ", and run this again in a few seconds"
-      }),
-    })
+  match pid {
+    Some(pid) =>
+      [
+        {
+          finding: "the service runs as process \{pid}, but no process of yours listens on port \{port}: it is starting, or another user's process holds the port",
+          fix: "read the end of \{log}, and run this again in a few seconds",
+        },
+      ]
+    None =>
+      [
+        {
+          finding: "the service is installed but does not run, so \{url} does not answer",
+          fix: "read the end of \{log}, then run `\{@core.binary} service install` again",
+        },
+      ]
   }
-  found
 }
 
 ///|
@@ -295,19 +307,13 @@ pub async fn install(
     @async.sleep(wait)
     let (code, said) = ran("launchctl", ["bootstrap", domain(), file])
     if code == 0 {
-      let pid = running()
-      let others = holders(port).filter(h => Some(h.pid) != pid)
       let body : Json = {
         "installed": file,
         "service": label,
         "url": url,
-        "findings": if others.is_empty() {
-          []
-        } else {
-          ToJson::to_json(
-            judged(installed=true, pid~, holders=others, log=log(env)),
-          )
-        },
+        "findings": ToJson::to_json(
+          conflicts(installed=true, pid=running(), holders=holders(port)),
+        ),
       }
       return Receipt(body=body.stringify())
     }
