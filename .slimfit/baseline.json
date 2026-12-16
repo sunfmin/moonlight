@@ -153,15 +153,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "uncovered_lines",
-      "level": 599.0,
-      "reason": "the rise came with 7,376 lines of features across moonlight#2-#17: remote live sessions and their provider client (live/), owner passkey verdicts, platform provenance and the compatibility opt-in (review/provenance, service/verdict, subject). What stays uncovered is mostly code only the built program or a real provider runs (cmd/main, service effects through handle, live's HTTP calls), asserted by the tests that start the binary and by tests/*.mjs; the largest spans are kept as such"
-    },
-    {
-      "suite": "moonbit",
       "metric": "test_seconds",
       "level": 5.154,
       "reason": "the rise came with the tests of moonlight#2-#17 (33 tests at 177067b, 68 at 9bb57a5, 81 now): live sessions, owner passkey verdicts, platform provenance, compatibility opt-in, each command through handle. The slowest are the cmd/main tests that start the real binary, a real process each (about 0.25 s, the moon build check binary() runs plus the process); their time is what they check. The 17 and 21 s landings were load, not tests"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 726.0,
+      "reason": "the rise came with features: the one service at login and its swap at each upgrade (launchd/, serve --until-upgraded), choosing an app and the workbench (live/apps, place, held), and links to a scene. Most of it runs only against launchd, a provider or the built program: the largest spans are kept, each naming the tests that run it. Of the rest, exit codes and a link with no app registered got fast tests (726 to 718); 18 lines came back when tests stopped running them through this host's real tracker, asserting nothing"
     }
   ],
   "measured": {
