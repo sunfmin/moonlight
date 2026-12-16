@@ -100,6 +100,14 @@
       "end": 649,
       "hash": "81a7e9e1714967aa",
       "reason": "run through the built program: main's dispatch of each parsed command to its request, asserted by cmd/main's tests that start the binary (main_wbtest: --version, --help, an unknown command, doctor, changes --since, db export; delivery_wbtest: bind, unbind, annotation, handle, feedback; request_wbtest: request, verdicts; service_wbtest: service and doctor) and by tests/*.mjs on the packaged one (serve, ingest)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 212,
+      "end": 336,
+      "hash": "d7df5ef819af0c64",
+      "reason": "run through the built program: serve's start, its address line, a provider it refuses and a port another process holds by tests/live.mjs; its end at an upgrade, and no end without --until-upgraded, by tests/swap.mjs; a store it cannot serve by server_wbtest::serve on a store that still keeps images in SQLite says so and does not start; doctor and service of the default store alone by service_wbtest"
     }
   ],
   "kept_levels": [
