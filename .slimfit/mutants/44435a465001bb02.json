@@ -1,0 +1,40 @@
+{
+  "tree": "e49a9271214e5fb1667f9c65783e66df26047905+97f99d5160a21fe1",
+  "picker": "codex:01a27f9c-688c-7610-8678-c4c5c60ac70a:default",
+  "author": "claude-code:02fc1c7d-d557-5ee0-836a-2b060cf6f0c2:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/main/live.mbt:354:20: replace && with || in link_command [m-e2fae16545b0cfe5]",
+        "why": "The command tests use a valid port, so they may miss a port of 65536 being accepted.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "live/place.mbt:100:21: replace @review.variant_label(v.variant) == variant with false in Sessions::place [m-ae111afcc992b4a6]",
+        "why": "The tests use an explicit variant ID or a label for a variant without an ID, leaving lookup by label when an ID exists unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:1112:23: replace ok with true in live_update [m-cd41021eeacfb615]",
+        "why": "The browser test checks a successful copy, so it may miss a denied clipboard write being reported as successful.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live_link.mbt:89:20: replace + with - in Live::follow [m-05cb739f0589d126]",
+        "why": "The history tests switch from established sessions, so they may miss a late open reply being accepted after a second link is followed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "wire/wire.mbt:196:8: replace !scenes.contains(v.scenario) with true in scenes_in [m-79ce6d449b28a2f7]",
+        "why": "The map still emits one row per scenario, so only variants with differing titles would reveal that the last title overwrites the first.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 477
+}

@@ -11,6 +11,12 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|       pushState(_, title, url) { location.href = new URL(url, location); this.pushed++ },
   #|       replaceState(_, title, url) { location.href = new URL(url, location) }
   #|     },
+  #|     sessionStorage: {
+  #|       kept: {},
+  #|       getItem(key) { return this.kept[key] ?? null },
+  #|       setItem(key, text) { this.kept[key] = text },
+  #|       removeItem(key) { delete this.kept[key] }
+  #|     },
   #|     scrollY: 320,
   #|     setTimeout() {},
   #|     window: {

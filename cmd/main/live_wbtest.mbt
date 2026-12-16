@@ -12,6 +12,8 @@ priv struct Stub {
   /// The runtimes its status lists, and the frame every session shows.
   runtimes : Array[Json]
   shot : Bytes
+  /// The variants its one scenario lists.
+  variants : Array[Json]
   /// Whether the next state is of a session the provider no longer has.
   mut lost : Bool
 }
@@ -22,6 +24,9 @@ fn stub_of(
   app~ : Json = Json::null(),
   runtimes~ : Array[Json] = [on_mac, on_compatible, on_ipad],
   shot~ : Bytes = png,
+  variants~ : Array[Json] = [
+    { "locale": "en", "appearance": "light", "width": 1, "height": 1 },
+  ],
 ) -> Stub {
   {
     clicks: Map([]),
@@ -30,6 +35,7 @@ fn stub_of(
     app,
     runtimes,
     shot,
+    variants,
     lost: false,
   }
 }
@@ -190,14 +196,7 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
             {
               "id": "demo",
               "title": "Demo start",
-              "variants": [
-                {
-                  "locale": "en",
-                  "appearance": "light",
-                  "width": 1,
-                  "height": 1,
-                },
-              ],
+              "variants": Json::array(stub.variants),
             },
           ],
         }),
@@ -1360,4 +1359,41 @@ async test "a place is found among the registered apps, whatever port each is at
       }
     },
   )
+}
+
+///|
+async test "a variant that has an id is found by its label too, and its place names the id" {
+  let fig = app_named("Fig")
+  let variants : Array[Json] = [
+    { "id": "fig-es", "locale": "es" },
+    { "id": "fig-en", "locale": "en" },
+  ]
+  let stub = stub_of(app=fig, runtimes=[on_mac], variants~)
+  with_registered([(stub, { "app": fig })], (_, dir, _) => {
+    let sessions = @live.Sessions::new([])
+    sessions.discover(dir)
+    for named in ["fig-en", "en · fig-en"] {
+      let place = sessions.place(
+        app="Fig",
+        target="",
+        scenario="",
+        variant=named,
+      )
+      assert_eq(place.variant, "fig-en")
+    }
+  })
+}
+
+///|
+async test "a link is refused for a port no address can have" {
+  for port in ["0", "65536", "http"] {
+    let answer = link_command(
+      app="Tea",
+      target="",
+      scenario="",
+      variant="",
+      port~,
+    )
+    assert_eq(answer.exit_code().get(), 2, msg=port)
+  }
 }

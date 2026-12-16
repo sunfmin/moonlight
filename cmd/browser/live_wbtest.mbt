@@ -905,3 +905,61 @@ test "a library that loads after the link was followed starts nothing again" {
   assert_false(next.live.busy)
   assert_eq(fragment(), tea("inbox", "light"))
 }
+
+///|
+test "an app that opens after another link was followed is not shown in its place" {
+  let cleanup = browser(tea("inbox", "dark"))
+  defer cleanup()
+  let apps = [("Bean", ["ios/iphone"]), ("Tea", ["ios/iphone"])]
+  let opening = after(linked(apps), [Known(true)])
+  assert_true(opening.live.busy)
+  go_back(
+    { ..@wire.no_place, app: "Bean (/Bean)", target: "ios/iphone", }.fragment(),
+  )
+  let next = followed(opening)
+  assert_eq((next.live.app_name, next.live.busy), ("Bean", true))
+  let late = Entered(
+    opening.live.round,
+    true,
+    opened("live-1", "Tea", "ios/iphone"),
+  )
+  assert_eq(after(next, [late]).live.id, "")
+  assert_eq(arrived(next, "live-2").live.id, "live-2")
+}
+
+///|
+test "copying the link says whether the clipboard took it" {
+  let copied = html(after(looking(), [Linked(true)]))
+  assert_true(copied.contains("链接已复制"), msg=copied)
+  let refused = html(after(looking(), [Linked(false)]))
+  assert_true(refused.contains("剪贴板不可用"), msg=refused)
+  assert_false(refused.contains("链接已复制"))
+}
+
+///|
+async test "the server is asked who is signed in, unless this tab keeps a session of where the page leads" {
+  // What the page requests once the apps are listed, "" for nothing.
+  let requested = async fn(hash : String, kept : String) -> String {
+    let cleanup = browser(hash)
+    defer cleanup()
+    keep_session(kept)
+    let blank = { ..gallery, page: Today, live: no_live, }
+    let start = if hash == "" { blank } else { followed(blank) }
+    let apps = listing([("Bean", ["ios/iphone"]), ("Leaf", ["ios/iphone"])])
+    run_effects(step(start, Lived(apps)).1)
+    requested_after_microtasks().wait()
+  }
+  let bean = opened("live-1", "Bean", "ios/iphone")
+  assert_eq(requested("", ""), "/live")
+  assert_eq(requested("", bean), "")
+  // The app its link leads to does not run: what is kept says nothing.
+  assert_eq(requested(tea("inbox", "dark"), bean), "/live")
+}
+
+///|
+async test "while its app is waited for, the page only signs the owner in" {
+  let cleanup = browser("")
+  defer cleanup()
+  assert_eq(live_open("", None, fresh=false), (true, ""))
+  assert_eq(requested_after_microtasks().wait(), "/live")
+}
