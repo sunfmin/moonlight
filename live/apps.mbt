@@ -218,3 +218,66 @@ fn Sessions::learn(self : Sessions, base : String, app : App) -> Unit {
     self.found[base] = { ..f, provider: named(f.provider), }
   }
 }
+
+///|
+/// The scenes of every app, for a search over all of them: `{"apps": [{"id",
+/// "scenarios": [{"id", "title"}]}]}`, an app whose provider does not answer
+/// with none. A provider lists its scenes only to a session, so each is asked
+/// once in one of its own, closed at once: the Mac's where the app has one, as
+/// an app's hosts share its scenes.
+pub async fn Sessions::scenes(self : Sessions) -> Json {
+  let runtimes = self.runtimes()
+  let mac = @review.target_of_key("macos/mac")
+  let rows = @async.all(
+    self
+    .apps()
+    .map(app => {
+      () => {
+        let provider = app
+          .runtimes(runtimes)
+          .iter()
+          .find_first(r => @review.satisfies(r.1, mac))
+          .map(r => r.0)
+          .unwrap_or(app.providers[0])
+        let row : Json = {
+          "id": app.id,
+          "scenarios": self.scenes_of(provider) catch {
+            _ => []
+          },
+        }
+        row
+      }
+    }),
+  )
+  { "apps": Json::array(rows) }
+}
+
+///|
+/// The scenes `provider` lists, kept for as long as it runs.
+async fn Sessions::scenes_of(
+  self : Sessions,
+  provider : Provider,
+) -> Json raise Failed {
+  if self.scenes.get(provider.base) is Some(known) {
+    return known
+  }
+  let made = provider.call(Post, "/session", body={
+    "capabilities": { "alwaysMatch": { "moonlight:profile": profile } },
+  })
+  guard made is Object(m) && m.get("sessionId") is Some(String(wire)) else {
+    raise Failed(code="session not created", reason="", message="no session")
+  }
+  defer (@async.protect_from_cancel(() => {
+    ignore(provider.call(Delete, "/session/\{wire}"))
+  }) catch {
+    _ => ()
+  })
+  let listed = provider.call(Get, "/session/\{wire}/moonlight/scenarios")
+  let scenes : Map[String, Json] = Map([])
+  for v in @wire.variants_of(listed) {
+    scenes[v.scenario] = { "id": v.scenario, "title": v.title }
+  }
+  let scenes = Json::array(scenes.values().collect())
+  self.scenes[provider.base] = scenes
+  scenes
+}

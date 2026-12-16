@@ -517,11 +517,7 @@ test "a live scene says what each state change did and drops a lost session" {
   }
   let (first, _) = update(live, Lived(Stated(state(1, 1))), send)
   assert_eq(first.live.status, "")
-  assert_true(
-    html(first).contains(
-      "moonlight.conformance · en light 390×844 · 第 1 帧",
-    ),
-  )
+  assert_true(html(first).contains("en light 390×844"), msg=html(first))
   // A new generation the owner did not ask for is the provider's reload.
   let (reloaded, _) = update(first, Lived(Stated(state(2, 2))), send)
   assert_true(reloaded.live.status.contains("重载"))
@@ -543,7 +539,7 @@ test "a live scene says what each state change did and drops a lost session" {
   let (gone, _) = update(again, Lived(Stated(ended.stringify())), send)
   assert_eq(gone.live.id, "")
   assert_true(html(gone).contains("会话已结束，场景状态已丢失"))
-  assert_true(html(gone).contains("用通行密钥开始"))
+  assert_true(html(gone).contains("class=\"start\""))
 }
 
 ///|
@@ -579,78 +575,31 @@ test "the feedback page shows the owner's public key to copy and pin, or that no
 }
 
 ///|
-test "the live page opens a session only for a target a device serves, says what to connect otherwise, and shows the bound host" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let start = { ..gallery, page: Live, live: no_live, }
-  let targets : Json = {
-    "apps": [
-      {
-        "id": "Tea (/tea)",
-        "name": "Tea",
-        "targets": [
-          {
-            "key": "ios/iphone",
-            "label": "iOS · iPhone",
-            "available": false,
-            "remedy": "没有提供方在iPhone真机上运行iOS · iPhone。请在iPhone真机上启动提供方",
-          },
-          {
-            "key": "macos/mac",
-            "label": "macOS · Mac",
-            "available": true,
-            "runtime": {
-              "platform": "macos",
-              "deviceFamily": "mac",
-              "environment": "device",
-              "osVersion": "26.2",
-            },
-          },
-        ],
+test "a session shows its target and the actual host, and one bound to none says what its notes are" {
+  let shown = (target : Json) => {
+    let opened : Json = {
+      "id": "live-1",
+      "token": "t",
+      "target": target,
+      "runtime": {
+        "platform": "ios",
+        "deviceFamily": "mac",
+        "environment": "compatibility",
+        "osVersion": "26.2",
       },
-    ],
+    }
+    let start = { ..gallery, page: Live, live: no_live, }
+    html(after(start, [Entered(0, opened.stringify())]))
   }
-  let (found, _) = update(start, Lived(Discovered(targets.stringify())), send)
-  assert_eq(found.live.platform, "macos/mac")
-  let page = html(found)
+  let bound = shown({ "platform": "ios", "deviceFamily": "iphone" })
   assert_true(
-    page.contains("macOS · Mac　macOS 26.2 · Mac 真机"),
-    msg=page,
-  )
-  assert_true(page.contains("iOS · iPhone（没有宿主）"))
-  assert_false(page.contains("class=\"start\" disabled"))
-  // The iPhone has no host here: the session is not opened, and the page
-  // says what to connect.
-  let (iphone, _) = update(found, Lived(Platform("ios/iphone")), send)
-  let stopped = html(iphone)
-  assert_true(
-    stopped.contains("请在iPhone真机上启动提供方"),
-    msg=stopped,
-  )
-  assert_true(stopped.contains("class=\"start\" disabled"))
-  // A session opened for the Mac shows its target and the actual host.
-  let opened : Json = {
-    "id": "live-1",
-    "token": "t",
-    "target": { "platform": "macos", "deviceFamily": "mac" },
-    "runtime": {
-      "platform": "macos",
-      "deviceFamily": "mac",
-      "environment": "device",
-      "osVersion": "26.2",
-    },
-  }
-  let (bound, _) = update(found, Lived(Opened(opened.stringify())), send)
-  let shown = html(bound)
-  assert_true(
-    shown.contains(
-      "目标 macOS · Mac　实际宿主 macOS 26.2 · Mac 真机",
+    bound.contains(
+      "目标 iOS · iPhone　实际宿主 iOS 26.2 · Mac 兼容模式（不是真机）",
     ),
-    msg=shown,
+    msg=bound,
   )
-  assert_true(shown.contains("换 App 或平台"))
-  assert_false(shown.contains("未绑定平台"))
-  let (left, _) = update(bound, Lived(Leave), send)
-  assert_eq((left.live.id, left.live.platform), ("", "macos/mac"))
+  assert_false(bound.contains("未绑定平台"))
+  assert_true(shown(Json::null()).contains("未绑定平台"))
 }
 
 ///|
@@ -824,13 +773,9 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
     assert_true(html(s).contains("用通行密钥开始"))
     assert_false(html(s).contains("class=\"start\" disabled"))
   }
-  // The owner's choice of no target holds as the targets are read again.
-  let (unbound, _) = update(some, Lived(Platform("")), send)
-  let again = answered(unbound, one)
-  assert_eq(again.live.platform, "")
   // The last provider gone ends the session: why stays beside how to start one.
   let opened : Json = { "id": "live-1", "token": "t" }
-  let (session, _) = update(some, Lived(Opened(opened.stringify())), send)
+  let (session, _) = update(some, Lived(Entered(0, opened.stringify())), send)
   let gone : Json = {
     "error": "会话已结束，场景状态已丢失",
     "ended": true,

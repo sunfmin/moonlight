@@ -178,12 +178,23 @@ pub struct Sessions {
   /// Those found, by their url.
   priv mut found : Map[String, Found]
   map : Map[String, Session]
+  /// The frames held for the notes made on them, by the id that names each.
+  priv held : Map[String, Held]
+  /// The scenes of each provider asked for them, by its url.
+  priv scenes : Map[String, Json]
   mut next : Int32
 }
 
 ///|
 pub fn Sessions::new(given : Array[Provider]) -> Sessions {
-  { given, found: Map([]), map: Map([]), next: 1, }
+  {
+    given,
+    found: Map([]),
+    map: Map([]),
+    held: Map([]),
+    scenes: Map([]),
+    next: 1,
+  }
 }
 
 ///|
@@ -540,38 +551,6 @@ pub fn Session::annotation(self : Session) -> String {
     Failed(message~, ..) => return message
   }
   ""
-}
-
-///|
-/// The frame the owner annotated, `frame`, to keep as a version: the app it
-/// is of (refused for a provider that names none), its PNG,
-/// SceneState and digest as `capture` takes them, and the title of the
-/// scene it shows, the screen it is filed as. Refused when the app has
-/// moved on to another frame since, as the notes would then mark pixels
-/// nobody saw.
-pub async fn Sessions::freeze(
-  self : Sessions,
-  session : Session,
-  frame : Int32,
-) -> (App, Bytes, Json, String, String) raise Failed {
-  let app = session.shown_app()
-  let (png, state, digest) = self.capture(session)
-  let shown = @wire.state_of(state)
-  guard shown.frame == frame else {
-    raise Failed(
-      code="unknown error",
-      reason="frame-changed",
-      message="标注之后画面变了（第 \{frame} 帧 → 第 \{shown.frame} 帧），请在新画面上重新标注",
-    )
-  }
-  let screen = match
-    @wire.variants_of(self.scenarios(session))
-    .iter()
-    .find_first(v => v.scenario == shown.scenario && v.title != "") {
-    Some(v) => v.title
-    None => shown.scenario
-  }
-  (app, png, state, digest, screen)
 }
 
 ///|

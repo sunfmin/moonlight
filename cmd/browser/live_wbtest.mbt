@@ -1,5 +1,219 @@
 ///|
-test "a session opens on the chosen row's target, opt-in and all" {
+let silent : @cmd.Emit[Msg] = @cmd.Emit(_ => @cmd.none)
+
+///|
+/// The page after each of `messages`, in order.
+fn after(model : Model, messages : Array[LiveMsg]) -> Model {
+  messages.fold(init=model, (m, message) => update(m, Lived(message), silent).0)
+}
+
+///|
+/// A variant the provider offers, in light or dark, 390 by 844 points.
+fn variant(
+  appearance : String,
+  locale~ : String = "en",
+  id~ : String = "",
+) -> Json {
+  let v : Map[String, Json] = {
+    "locale": Json::string(locale),
+    "appearance": Json::string(appearance),
+    "width": 390,
+    "height": 844,
+  }
+  if id != "" {
+    v["id"] = Json::string(id)
+  }
+  Json::object(v)
+}
+
+///|
+/// What `state` answers: `scenario` in `variant` at `frame`.
+fn stated(
+  scenario : String,
+  variant : Json,
+  frame : Int32,
+  annotation~ : String = "",
+) -> LiveMsg {
+  let json : Json = {
+    "state": {
+      "scenario": scenario,
+      "variant": variant,
+      "generation": 1,
+      "frame": frame,
+    },
+    "lost": "",
+    "annotation": annotation,
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  }
+  Stated(json.stringify())
+}
+
+///|
+/// What `scenarios` answers: each scene, its title its id capitalised as
+/// given, in these variants.
+fn listed(scenes : Array[(String, String, Array[Json])]) -> LiveMsg {
+  let rows = scenes.map(s => {
+    let row : Json = { "id": s.0, "title": s.1, "variants": Json::array(s.2) }
+    row
+  })
+  let json : Json = { "scenarios": Json::array(rows) }
+  Listed(json.stringify())
+}
+
+///|
+let both_looks : Array[Json] = [variant("light"), variant("dark")]
+
+///|
+/// What `/live/targets` answers of these apps, each with the platforms it has.
+fn listing(apps : Array[(String, Array[String])]) -> LiveMsg {
+  let rows = apps.map(app => {
+    let targets = ["ios/iphone", "ipados/ipad", "macos/mac"].map(key => {
+      let row : Json = {
+        "key": key,
+        "label": @review.target_label(key),
+        "available": app.1.contains(key),
+        "remedy": if app.1.contains(key) {
+          ""
+        } else {
+          "接一台真机"
+        },
+      }
+      row
+    })
+    let row : Json = {
+      "id": "\{app.0} (/\{app.0})",
+      "name": app.0,
+      "targets": Json::array(targets),
+    }
+    row
+  })
+  let json : Json = { "connected": true, "apps": Json::array(rows) }
+  Discovered(json.stringify())
+}
+
+///|
+/// What opening a session on `app` for `platform` answers.
+fn opened(id : String, app : String, platform : String) -> String {
+  let json : Json = {
+    "id": id,
+    "token": "t",
+    "app": { "id": "\{app} (/\{app})", "name": app },
+    "target": @review.target_of_key(platform),
+  }
+  json.stringify()
+}
+
+///|
+/// The page before any session: Tea on every platform, Bean on the iPhone
+/// alone.
+fn two_apps() -> Model {
+  after({ ..gallery, page: Live, live: no_live, }, [
+    listing([
+      ("Bean", ["ios/iphone"]),
+      ("Tea", ["ios/iphone", "ipados/ipad", "macos/mac"]),
+    ]),
+  ])
+}
+
+///|
+/// The session the page waits for, opened as `id`, showing frame 3 of the
+/// first of two scenes, with a button, a field and a list.
+fn arrived(model : Model, id : String) -> Model {
+  let l = model.live
+  let inspection : Json = {
+    "controls": [
+      {
+        "element": "e1",
+        "semanticId": "feed",
+        "label": "Messages",
+        "rect": { "x": 0, "y": 300, "width": 390, "height": 400 },
+        "traits": ["scrollable"],
+      },
+      {
+        "element": "e2",
+        "semanticId": "name",
+        "label": "Name",
+        "rect": { "x": 0, "y": 0, "width": 390, "height": 40 },
+        "traits": ["textField"],
+      },
+      {
+        "element": "e3",
+        "semanticId": "go",
+        "label": "Sign in",
+        "rect": { "x": 0, "y": 50, "width": 390, "height": 40 },
+        "traits": ["button"],
+      },
+    ],
+  }
+  after(model, [
+    Entered(l.round, opened(id, l.app_name, l.platform)),
+    stated("sign-in", variant("light"), 3),
+    Framed(3, "blob:\{id}-3", false),
+    Inspected(inspection.stringify()),
+    listed([("sign-in", "Sign in", both_looks), ("inbox", "Inbox", both_looks)]),
+  ])
+}
+
+///|
+/// The owner signed in, looking at Tea on its iPhone.
+fn looking() -> Model {
+  arrived(after(two_apps(), [App("Tea (/Tea)", ""), Start]), "live-1")
+}
+
+///|
+/// A point noted at the middle of the frame shown, in `words`, its frame held
+/// by the server as `held`.
+fn noted(model : Model, words : String, held : String) -> Model {
+  let id = model.live.next
+  let answer : Json = { "held": held }
+  let m = after(model, [
+    Press(0.5, 0.25),
+    Holding(id, answer.stringify()),
+    Release(0.5, 0.25),
+  ])
+  after(m, [Write(m.live.notes.length() - 1, words)])
+}
+
+///|
+test "an app opens on the platform chosen last where it has it, and on its first where it lacks it" {
+  let start = two_apps()
+  // Nothing is chosen for an owner who never chose, and no session opens.
+  assert_true(html(start).contains("先在左边选一个 App"))
+  assert_true(html(start).contains("class=\"start\" disabled"))
+  let tea = after(start, [App("Tea (/Tea)", ""), Platform("macos/mac")])
+  assert_eq((tea.live.app_name, tea.live.platform), ("Tea", "macos/mac"))
+  assert_false(tea.live.busy)
+  assert_eq(start_body(tea.live), {
+    "app": "Tea (/Tea)",
+    "target": { "platform": "macos", "deviceFamily": "mac" },
+  })
+  // Signed in, another app takes one click: it opens at once, and back on
+  // the app that has the Mac, the Mac is shown again.
+  let open = arrived(after(tea, [Start]), "live-1")
+  let bean = after(open, [App("Bean (/Bean)", "")])
+  assert_eq(
+    (bean.live.id, bean.live.busy, bean.live.platform),
+    ("", true, "ios/iphone"),
+  )
+  let page = html(arrived(bean, "live-2"))
+  assert_true(page.contains("class=\"active\">iPhone</button>"), msg=page)
+  assert_true(page.contains("title=\"接一台真机\""), msg=page)
+  let again = after(arrived(bean, "live-2"), [App("Tea (/Tea)", "")])
+  assert_eq(again.live.platform, "macos/mac")
+  // One app alone needs no choice, and one chosen before is chosen again.
+  let blank = { ..gallery, page: Live, live: no_live, }
+  let one = after(blank, [listing([("Bean", ["ios/iphone"])])])
+  assert_eq(one.live.app_name, "Bean")
+  let before = { ..blank, live: { ..no_live, app: "Tea (/Tea)", }, }
+  let known = after(before, [
+    listing([("Bean", ["ios/iphone"]), ("Tea", ["macos/mac"])]),
+    Known(true),
+  ])
+  assert_eq((known.live.app_name, known.live.busy), ("Tea", true))
+}
+
+///|
+test "a session opens on the row's target, opt-in and all" {
   let compatible : Json = {
     "platform": "ios",
     "deviceFamily": "ipad",
@@ -14,467 +228,374 @@ test "a session opens on the chosen row's target, opt-in and all" {
     remedy: "",
   }
   let tea : @wire.App = { id: "Tea (/tea)", name: "Tea", targets: [row], }
-  let l = { ..no_live, platform: "ios/ipad", apps: [tea], }
+  let l = { ..no_live, platform: settled(tea, ""), apps: [tea], }
   assert_eq(start_body(l), { "app": "Tea (/tea)", "target": compatible })
-  // A key no row lists opens on the key's own target.
-  assert_eq(start_body({ ..l, platform: "ios/iphone", }), {
-    "app": "Tea (/tea)",
-    "target": { "platform": "ios", "deviceFamily": "iphone" },
-  })
-  // No platform chosen opens the app for none.
-  assert_eq(start_body({ ..l, platform: "", }), { "app": "Tea (/tea)" })
+  // An app whose providers name no target opens for none.
+  let old = { ..tea, targets: [], }
+  let l = { ..no_live, platform: settled(old, "ios/iphone"), apps: [old], }
+  assert_eq(start_body(l), { "app": "Tea (/tea)" })
 }
 
 ///|
-/// A live session over two scenes of two variants each, the scene at the
-/// first.
-fn two_scenes() -> Model {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let scenarios : Json = {
-    "scenarios": [
+test "a scene of any app is found by its words, and choosing it goes there" {
+  let catalogue : Json = {
+    "apps": [
       {
-        "id": "sign-in",
-        "title": "Sign in",
-        "variants": [variant("light"), variant("dark")],
-      },
-      {
-        "id": "inbox",
-        "title": "Inbox",
-        "variants": [variant("light"), variant("dark")],
+        "id": "Bean (/Bean)",
+        "scenarios": [
+          { "id": "list", "title": "Three beans" },
+          { "id": "empty", "title": "No beans yet" },
+        ],
       },
     ],
   }
-  let live = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", },
-  }
-  let (listed, _) = update(live, Lived(Listed(scenarios.stringify())), send)
-  let (shown, _) = update(listed, Lived(Stated(scene("sign-in", 1))), send)
-  shown
+  let found = after(looking(), [
+    Catalogue,
+    Find("NO BEANS"),
+    Catalogued(catalogue.stringify()),
+  ])
+  let page = html(found)
+  assert_true(page.contains("No beans yet"), msg=page)
+  assert_false(page.contains("Three beans"), msg=page)
+  assert_false(page.contains("<button class=\"scene active\">"), msg=page)
+  let going = after(found, [App("Bean (/Bean)", "empty")])
+  assert_eq((going.live.app_name, going.live.want), ("Bean", "empty"))
+  let there = after(going, [
+    Entered(going.live.round, opened("live-2", "Bean", "ios/iphone")),
+    stated("list", variant("light"), 1),
+    listed([
+      ("list", "Three beans", both_looks),
+      ("empty", "No beans yet", both_looks),
+    ]),
+  ])
+  assert_eq((there.live.at, there.live.busy), (2, true))
+  // An app that fails to list is asked again by the next search.
+  let lost = after(looking(), [Catalogue, Catalogued("")])
+  assert_true(lost.live.scenes is None)
 }
 
 ///|
-/// The provider's state with the scene at `scenario`, in its first variant's
-/// light or second's dark.
-fn scene(scenario : String, frame : Int32) -> String {
-  let appearance = if frame % 2 == 1 { "light" } else { "dark" }
-  let state : Json = {
-    "state": {
-      "scenario": scenario,
-      "variant": variant(appearance),
-      "generation": 1,
-      "frame": frame,
-    },
-    "lost": "",
-  }
-  state.stringify()
-}
-
-///|
-test "the live list shows each scene's title once, its variants under it, and previous and next atop the console" {
-  let page = html(two_scenes())
-  assert_eq(page.split("<small>Sign in</small>").count(), 2, msg=page)
-  assert_eq(page.split("<small>Inbox</small>").count(), 2, msg=page)
-  // Each scene's light row, and the scene shown.
-  assert_eq(page.split("en_US light 1024×720").count(), 4, msg=page)
-  assert_true(
-    page.contains(
-      "<button class=\"pick active\">en_US light 1024×720</button><button class=\"pick\">en_US dark 1024×720</button>",
-    ),
-    msg=page,
-  )
-  assert_true(page.contains("<aside class=\"console\"><div class=\"steps\">"))
-  assert_true(page.contains("<span>1 / 4</span>"), msg=page)
-  assert_false(page.contains("class=\"variants\""))
-}
-
-///|
-test "the live list tells two text sizes of a variant apart by their ids" {
-  let sized = (size : String) => {
-    guard variant("light") is Object(v) else { panic() }
-    v["id"] = Json::string("mac-light-en_US-" + size)
-    Json::object(v)
-  }
-  let scenarios : Json = {
-    "scenarios": [
-      {
-        "id": "sign-in",
-        "title": "Sign in",
-        "variants": [sized("large"), sized("accessibility3")],
-      },
-    ],
-  }
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (listed, _) = update(
-    two_scenes(),
-    Lived(Listed(scenarios.stringify())),
-    send,
-  )
-  let page = html(listed)
-  for size in ["large", "accessibility3"] {
-    assert_true(
-      page.contains(
-        ">en_US light 1024×720 · mac-light-en_US-\{size}</button>",
+test "the appearance and language chosen stay from scene to scene, for one that has them" {
+  let german = [
+    variant("light"),
+    variant("light", locale="de"),
+    variant("dark"),
+    variant("dark", locale="de"),
+  ]
+  let m = after(looking(), [
+    listed([
+      ("sign-in", "Sign in", german),
+      ("inbox", "Inbox", [variant("light")]),
+      ("done", "Done", german),
+    ]),
+  ])
+  let done = Done("select", "{}")
+  let dark = after(m, [Facet(1, "de"), done, Facet(0, "dark"), done])
+  assert_eq(dark.live.at, 3)
+  let bare = after(dark, [Scene("inbox"), done])
+  assert_eq(bare.live.at, 4)
+  assert_true(html(bare).contains("title=\"这个场景没有深色\""))
+  assert_eq(after(bare, [Scene("done")]).live.at, 8)
+  // Two variants that only their ids tell apart are each within reach.
+  let sized = after(looking(), [
+    listed([
+      (
+        "sign-in",
+        "Sign in",
+        [variant("light", id="large"), variant("light", id="ax3")],
       ),
-      msg=page,
-    )
-  }
+    ]),
+  ])
+  assert_true(html(sized).contains("aria-label=\"变体\""), msg=html(sized))
+  assert_eq(after(sized, [Facet(4, "ax3")]).live.at, 1)
 }
 
 ///|
-test "three nexts clicked while the session is busy end in one switch, to the third after" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (busy, _) = update(two_scenes(), Lived(Scene("reload")), send)
-  let next = (m : Model) => update(m, Step(1), send).0
-  // The clicks wait; the highlight and the count follow the last at once.
-  let clicked = next(next(next(busy)))
-  assert_eq((clicked.live.at, clicked.live.queued), (3, true))
-  let page = html(clicked)
-  assert_true(page.contains("<span>4 / 4</span>"), msg=page)
-  assert_true(
-    page.contains(
-      "<button class=\"pick active\">en_US dark 1024×720</button></div></aside>",
-    ),
-    msg=page,
-  )
-  // A poll answered meanwhile, the scene still where it was, moves nothing.
-  let (polled, _) = update(clicked, Lived(Stated(scene("sign-in", 3))), send)
-  assert_eq(polled.live.at, 3)
-  // The reload ends: one switch starts, to where the clicks ended.
-  let (switching, _) = update(polled, Lived(Done("reload", "{}")), send)
-  assert_eq(
-    (switching.live.busy, switching.live.queued, switching.live.at),
-    (true, false, 3),
-  )
-  let (done, _) = update(switching, Lived(Done("select", "{}")), send)
-  assert_false(done.live.busy)
-  let (shown, _) = update(done, Lived(Stated(scene("inbox", 4))), send)
-  let page = html(shown)
-  assert_true(page.contains("inbox · en_US dark 1024×720"), msg=page)
-  assert_true(page.contains("<span>4 / 4</span>"))
-  assert_eq(shown.live.at, 3)
+test "↑ and ↓ go through the scenes, wrapping, and clicks while the app is busy end in one switch" {
+  let down = (m : Model) => update(m, Step(1), silent).0
+  let next = down(looking())
+  assert_eq((next.live.at, next.live.busy, next.live.queued), (2, true, false))
+  let twice = down(next)
+  assert_eq((twice.live.at, twice.live.queued), (0, true))
+  // A poll answered meanwhile moves nothing, even one naming another scene.
+  let polled = after(twice, [stated("inbox", variant("dark"), 4)])
+  assert_eq(polled.live.at, 0)
+  let switching = after(polled, [Done("select", "{}")])
+  assert_eq((switching.live.busy, switching.live.queued), (true, false))
+  let settled = after(switching, [
+    Done("select", "{}"),
+    stated("sign-in", variant("light"), 5),
+  ])
+  assert_eq((settled.live.at, settled.live.busy), (0, false))
+  // Moved from elsewhere, the list follows; refused, it stays where it is.
+  let moved = after(settled, [stated("inbox", variant("dark"), 6)])
+  assert_eq(moved.live.at, 3)
+  let refused = after(moved, [
+    Scene("sign-in"),
+    Done("select", "{\"error\":\"no\"}"),
+  ])
+  assert_eq((refused.live.at, refused.live.busy), (3, false))
+  // No session, no scenes to go through.
+  assert_false(down(two_apps()).live.busy)
 }
 
 ///|
-test "a switch refused leaves the list on the scene where it is" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (picked, _) = update(two_scenes(), Lived(Pick(2)), send)
-  let refused : Json = { "error": "没有这个场景" }
-  let (back, _) = update(
-    picked,
-    Lived(Done("select", refused.stringify())),
-    send,
-  )
-  assert_eq((back.live.at, back.live.busy), (0, false))
-}
-
-///|
-test "the arrows step through the live variants, wrapping at the ends" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (back, _) = update(two_scenes(), Step(-1), send)
-  assert_eq((back.live.at, back.live.busy), (3, true))
-  let (queued, _) = update(back, Step(1), send)
-  assert_eq((queued.live.at, queued.live.queued), (0, true))
-}
-
-///|
-/// A variant the provider offers, in light or dark.
-fn variant(appearance : String) -> Json {
-  { "locale": "en_US", "appearance": appearance, "width": 1024, "height": 720 }
-}
-
-///|
-test "a poll naming another variant of the same scene moves the list to it" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (dark, _) = update(two_scenes(), Lived(Stated(scene("sign-in", 2))), send)
-  assert_eq(dark.live.at, 1)
-}
-
-///|
-test "a switch that succeeds keeps the list where it was chosen" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (picked, _) = update(two_scenes(), Lived(Pick(2)), send)
-  let (done, _) = update(picked, Lived(Done("select", "{}")), send)
-  assert_eq((done.live.at, done.live.busy), (2, false))
-}
-
-///|
-test "a poll answered while a switch runs moves nothing, even one naming another scene" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (picked, _) = update(two_scenes(), Lived(Pick(2)), send)
-  assert_eq((picked.live.busy, picked.live.queued), (true, false))
-  let (polled, _) = update(picked, Lived(Stated(scene("sign-in", 2))), send)
-  assert_eq(polled.live.at, 2)
-}
-
-///|
-test "the arrows do nothing in a session whose variants have not arrived" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let empty = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", },
-  }
-  let (stepped, _) = update(empty, Step(1), send)
-  assert_eq((stepped.live.at, stepped.live.busy), (0, false))
-}
-
-///|
-test "only an arrow pressed alone steps" {
+test "only an arrow pressed alone steps, ↑ and ↓ where the list is upright" {
   let none = [false, false, false, false]
-  assert_eq(arrow_step("ArrowLeft", none), -1)
-  assert_eq(arrow_step("ArrowRight", none), 1)
-  assert_eq(arrow_step("ArrowUp", none), 0)
-  assert_eq(arrow_step("ArrowRight", [false, false, false, true]), 0)
-  assert_eq(arrow_step("ArrowLeft", [true, false, false, false]), 0)
-  assert_eq(arrow_step("ArrowLeft", [true, true, true, true]), 0)
+  assert_eq(arrow_step("ArrowLeft", none, upright=false), -1)
+  assert_eq(arrow_step("ArrowRight", none, upright=false), 1)
+  assert_eq(arrow_step("ArrowUp", none, upright=false), 0)
+  assert_eq(arrow_step("ArrowUp", none, upright=true), -1)
+  assert_eq(arrow_step("ArrowDown", none, upright=true), 1)
+  assert_eq(arrow_step("ArrowRight", none, upright=true), 0)
+  let shift = [false, false, false, true]
+  assert_eq(arrow_step("ArrowRight", shift, upright=false), 0)
 }
 
 ///|
-/// A live session showing frame 3 of a 390 by 844 scene, with a list the
-/// app scrolls.
-fn annotating() -> Model {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let shown = two_scenes()
-  let state : Json = {
-    "state": {
-      "scenario": "sign-in",
-      "variant": {
-        "locale": "en",
-        "appearance": "light",
-        "width": 390,
-        "height": 844,
-      },
-      "generation": 1,
-      "frame": 3,
-    },
-    "lost": "",
-    "annotation": "",
-  }
-  let (stated, _) = update(shown, Lived(Stated(state.stringify())), send)
-  let inspection : Json = {
-    "controls": [
-      {
-        "element": "e-feed",
-        "semanticId": "feed",
-        "label": "Messages",
-        "rect": { "x": 0, "y": 300, "width": 390, "height": 400 },
-        "traits": ["scrollable"],
-      },
-    ],
-  }
-  let (inspected, _) = update(
-    stated,
-    Lived(Inspected(inspection.stringify())),
-    send,
-  )
-  let (framed, _) = update(inspected, Lived(Framed("blob:frame-3")), send)
-  framed
-}
-
-///|
-test "a click on the frame drops a point and a drag draws a box, freezing the frame and nothing reaching the app" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let live = annotating()
-  let page = html(live)
-  assert_false(page.contains("截取为版本"), msg=page)
-  assert_true(page.contains("拖一下画一个框"), msg=page)
-  // A click: down and up at one place is a point.
-  let (pressed, _) = update(live, Lived(Press(0.5, 0.25)), send)
-  assert_true(frozen(pressed.live))
-  let (clicked, _) = update(pressed, Lived(Release(0.501, 0.251)), send)
-  assert_eq(clicked.live.notes.length(), 1)
-  assert_eq((clicked.live.notes[0].x, clicked.live.notes[0].width), (0.5, 0.0))
-  // A drag up and to the left is the box between the two corners.
-  let (down, _) = update(clicked, Lived(Press(0.8, 0.6)), send)
-  let (moved, _) = update(down, Lived(Drag(0.4, 0.5)), send)
-  let (boxed, _) = update(moved, Lived(Release(0.2, 0.4)), send)
-  guard boxed.live.notes is [_, box] else { fail("two notes") }
-  assert_eq((box.x, box.y), (0.2, 0.4))
-  assert_true(
-    (box.width - 0.6).abs() < 1.0e-9 && (box.height - 0.2).abs() < 1.0e-9,
-  )
-  assert_true(box.token != "" && box.token != boxed.live.notes[0].token)
-  // Frozen, the app is not acted on: the panel's controls and scrolls wait.
-  let (acted, _) = update(boxed, Lived(Act("feed")), send)
-  let (scrolled, _) = update(acted, Lived(Scroll("feed", 1)), send)
-  assert_false(scrolled.live.busy)
-  // A new frame is not fetched over the one the notes are on.
-  let later : Json = {
-    "state": {
-      "scenario": "sign-in",
-      "variant": {
-        "locale": "en",
-        "appearance": "light",
-        "width": 390,
-        "height": 844,
-      },
-      "generation": 1,
-      "frame": 4,
-    },
-    "lost": "",
-  }
-  let (polled, _) = update(scrolled, Lived(Stated(later.stringify())), send)
-  assert_eq((polled.live.shown, polled.live.frame), (3, "blob:frame-3"))
-  let frozen_page = html(polled)
-  assert_true(frozen_page.contains("class=\"box\""), msg=frozen_page)
-  // «发送» waits for words on every note.
-  assert_false(ready(polled.live))
-  let (one, _) = update(polled, Lived(Write(0, "Lift the title")), send)
-  let (both, _) = update(one, Lived(Write(1, "Tighten this group")), send)
-  assert_true(ready(both.live))
-  let (sending, _) = update(both, Lived(Deliver), send)
-  assert_true(sending.live.busy)
-  // Filed: the frame goes live, and the panel links to the notes in 反馈.
-  let (sent, _) = update(
-    sending,
-    Lived(
-      Delivered(
-        "{\"annotations\":[3,4],\"versions\":[],\"project\":\"Demo\",\"checkout\":\"\"}",
-      ),
-    ),
-    send,
-  )
-  assert_false(frozen(sent.live) || sent.live.busy)
-  let done = html(sent)
-  assert_true(done.contains("已发送 · 2 条 → 查看"), msg=done)
-  assert_true(done.contains("Demo 未绑定，绑定后投递"), msg=done)
-}
-
-///|
-test "a refused filing keeps the notes, and a provider before 1.4 is not annotated" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let live = annotating()
-  let (pressed, _) = update(live, Lived(Press(0.5, 0.25)), send)
-  let (noted, _) = update(pressed, Lived(Release(0.5, 0.25)), send)
-  let (written, _) = update(noted, Lived(Write(0, "Lift")), send)
-  let (refused, _) = update(
-    written,
-    Lived(Delivered("{\"error\":\"标注之后画面变了\"}")),
-    send,
-  )
-  assert_eq(refused.live.notes.length(), 1)
-  assert_true(refused.live.status.contains("画面变了"))
-  let (discarded, _) = update(refused, Lived(Discard), send)
-  assert_false(frozen(discarded.live))
-  // A provider that names no app says which profile it must serve, and a
-  // press on its frame makes nothing.
-  let why = "提供方的协议版本是 1.3，不能标注：请把提供方升级到协议 1.4 或更高"
-  let old = { ..discarded, live: { ..discarded.live, annotation: why, }, }
-  assert_true(html(old).contains(why))
-  let (pressed, _) = update(old, Lived(Press(0.5, 0.5)), send)
-  assert_false(frozen(pressed.live))
-}
-
-///|
-test "each scroll container of the scene gets a row whose arrows scroll it in the app" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let live = annotating()
-  let page = html(live)
-  assert_true(page.contains("class=\"scrolls\""), msg=page)
-  assert_true(page.contains("↓"), msg=page)
-  let (scrolling, _) = update(live, Lived(Scroll("feed", 1)), send)
-  assert_true(scrolling.live.busy)
-}
-
-///|
-test "a selection copies its context without words, keeps the frame frozen, and «发反馈» files on the same capture" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let live = annotating()
-  let (pressed, _) = update(live, Lived(Press(0.2, 0.3)), send)
-  let (boxed, _) = update(pressed, Lived(Release(0.6, 0.5)), send)
-  // Both buttons are offered: the copy needs no words, the feedback does.
-  let both = html(boxed)
-  assert_true(
-    both.contains("复制上下文") && both.contains("发反馈"),
-    msg=both,
-  )
-  assert_true(selected(boxed.live) && !ready(boxed.live))
-  let (copying, _) = update(boxed, Lived(Hand), send)
-  assert_true(copying.live.busy)
-  let (handed, _) = update(
-    copying,
-    Lived(
-      Handed(
-        "{\"project\":\"Demo\",\"version\":7,\"discussion\":2,\"markdown\":\"# Moonlight context\"}",
-      ),
-    ),
-    send,
-  )
-  let (copied, _) = update(handed, Lived(Pasted(true)), send)
-  assert_true(frozen(copied.live) && !copied.live.busy)
-  assert_eq((copied.live.captured, copied.live.discussion), (7, 2))
-  let page = html(copied)
-  assert_true(
-    page.contains("已复制") && page.contains("讨论 #2"),
-    msg=page,
-  )
-  // A clipboard that refuses shows the context to copy by hand.
-  let (refused, _) = update(handed, Lived(Pasted(false)), send)
-  assert_true(html(refused).contains("# Moonlight context"))
-  // Discarded, the next frozen frame is captured afresh.
-  let (thawed, _) = update(copied, Lived(Discard), send)
-  assert_eq((thawed.live.captured, thawed.live.context), (0, ""))
-}
-
-///|
-test "a long drag along one axis is a box, not a point, though it barely moves on the other" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let (down, _) = update(annotating(), Lived(Press(0.2, 0.5)), send)
-  let (flat, _) = update(down, Lived(Release(0.6, 0.5001)), send)
-  guard flat.live.notes is [box] else { fail("one note") }
-  assert_eq((box.x, box.y), (0.2, 0.5))
-  assert_true((box.width - 0.4).abs() < 1.0e-9, msg=box.width.to_string())
-}
-
-///|
-test "next walks every row of a scene once, in order, though two of its variants are equal" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let a = variant("light")
-  let b = variant("dark")
-  let c : Json = {
-    "locale": "en_US",
-    "appearance": "light",
-    "width": 820,
-    "height": 1180,
-  }
-  let rows = [a, b, a, c]
-  let scenarios : Json = {
-    "scenarios": [
-      { "id": "streaks", "title": "Streaks", "variants": Json::array(rows) },
-    ],
-  }
-  let stated = (v : Json, frame : Int32) => {
-    let state : Json = {
-      "state": {
-        "scenario": "streaks",
-        "variant": v,
-        "generation": 1,
-        "frame": frame,
-      },
-      "lost": "",
+/// What the messages ask of the app, by the paths requested.
+async fn asked(model : Model, messages : Array[LiveMsg]) -> Array[String] {
+  let cleanup = browser("")
+  defer cleanup()
+  let paths = []
+  let mut m = model
+  for message in messages {
+    clear_requested()
+    let (next, cmd) = update(m, Lived(message), silent)
+    run_effects(cmd)
+    let path = requested_after_microtasks().wait()
+    if path != "" {
+      paths.push(path)
     }
-    Lived(Stated(state.stringify()))
+    m = next
   }
-  let live = {
-    ..gallery,
-    page: Live,
-    live: { ..no_live, id: "live-1", token: "t", },
+  paths
+}
+
+///|
+extern "js" fn clear_requested() -> Unit =
+  #| () => { window.requested = '' }
+
+///|
+async test "in 标注 nothing reaches the app, and in 操作 App nothing makes a note" {
+  let wheel : Wheel = { x: 0.5, y: 0.6, dx: 0, dy: 120, }
+  let gestures = [
+    Press(0.5, 0.08),
+    Drag(0.6, 0.5),
+    Release(0.6, 0.5),
+    Press(0.5, 0.08),
+    Release(0.5, 0.08),
+    Turn(wheel),
+    Type("Ada"),
+    Typed,
+  ]
+  // The first press holds the frame; no other gesture asks anything.
+  assert_eq(asked(looking(), gestures), ["/live/live-1/hold"])
+  let noting = after(looking(), gestures)
+  assert_eq(noting.live.notes.length(), 2)
+  let operating = after(looking(), [Operate(true)])
+  assert_eq(asked(operating, gestures[:3].to_owned()), ["/live/live-1/act"])
+  assert_eq(asked(operating, gestures[3:5].to_owned()), ["/live/live-1/act"])
+  assert_eq(asked(operating, [Turn(wheel)]), ["/live/live-1/act"])
+  let acted = after(operating, gestures)
+  assert_eq((acted.live.notes.length(), acted.live.marked.length()), (0, 0))
+}
+
+///|
+test "a press says what it hit, that it hit nothing, or that nothing changed" {
+  let m = after(looking(), [Operate(true)])
+  let record = (id : String, changed : Array[Json], frame : Int32) => {
+    let json : Json = {
+      "state": { "scenario": "sign-in", "frame": frame },
+      "action": { "kind": "click", "semanticId": id },
+      "outcome": { "changed": Json::array(changed) },
+    }
+    Acted(json.stringify())
   }
-  let (listed, _) = update(live, Lived(Listed(scenarios.stringify())), send)
-  let mut m = update(listed, stated(a, 1), send).0
-  assert_eq(m.live.at, 0)
-  let visited = []
-  for step in 0..<4 {
-    m = update(m, Step(1), send).0
-    m = update(m, Lived(Done("select", "{}")), send).0
-    m = update(m, stated(rows[m.live.at], step + 2), send).0
-    // The list arriving again keeps the row too.
-    m = update(m, Lived(Listed(scenarios.stringify())), send).0
-    visited.push(m.live.at)
+  let press = [Press(0.5, 0.08), Release(0.5, 0.08)]
+  let pressed = after(m, press)
+  assert_true(pressed.live.busy)
+  let hit = after(pressed, [record("go", ["status"], 4)])
+  assert_true(html(hit).contains("刚点了「Sign in」"), msg=html(hit))
+  let miss : Json = { "error": "no control", "reason": "missing-target" }
+  let missed = after(pressed, [Acted(miss.stringify())])
+  assert_eq(missed.live.pressed, "这里没有能点的东西")
+  // No control changed: the same frame, or the same picture in a new one,
+  // is no change; another picture is one.
+  let still = "刚点了「Sign in」，但 App 没反应"
+  assert_eq(after(pressed, [record("go", [], 3)]).live.pressed, still)
+  let judged = after(pressed, [record("go", [], 4)])
+  assert_eq(after(judged, [Framed(4, "blob:4", true)]).live.pressed, still)
+  assert_eq(
+    after(judged, [Framed(4, "blob:4", false)]).live.pressed,
+    "刚点了「Sign in」",
+  )
+  // A field pressed takes the typing.
+  let field = after(pressed, [record("name", [], 4)])
+  assert_true(html(field).contains("输入到「Name」"), msg=html(field))
+  assert_true(after(field, [Type("Ada"), Typed]).live.busy)
+  // The wheel turned while the app is busy is sent together after.
+  let wheel : Wheel = { x: 0.5, y: 0.6, dx: 0, dy: 40, }
+  let turned = after(pressed, [Turn(wheel), Turn(wheel)])
+  assert_true(turned.live.wheel is Some({ dy: 80.0, .. }))
+  let sent = after(turned, [record("go", ["status"], 4)])
+  assert_true(sent.live.busy && sent.live.wheel is None)
+}
+
+///|
+test "a click on the frame is a point, a drag a box, whichever way it goes and however flat" {
+  let one = after(looking(), [Press(0.5, 0.25), Release(0.501, 0.251)])
+  guard one.live.notes is [point] else { fail("one note") }
+  assert_eq((point.x, point.width, point.height), (0.5, 0.0, 0.0))
+  let two = after(one, [Press(0.8, 0.6), Drag(0.4, 0.5), Release(0.2, 0.4)])
+  guard two.live.notes is [_, box] else { fail("two notes") }
+  assert_eq((box.x, box.y), (0.2, 0.4))
+  assert_true((box.width - 0.6).abs() < 1.0e-9)
+  assert_true((box.height - 0.2).abs() < 1.0e-9)
+  assert_true(box.token != "" && box.token != point.token)
+  // Both are on the one frame, which is held once.
+  assert_eq((box.frame, two.live.marked.length()), (point.frame, 1))
+  let flat = after(looking(), [Press(0.2, 0.5), Release(0.6, 0.5001)])
+  guard flat.live.notes is [line] else { fail("one note") }
+  assert_true((line.width - 0.4).abs() < 1.0e-9)
+  // A pointer taken away leaves nothing behind.
+  let gone = after(looking(), [Press(0.2, 0.5), Abandon])
+  assert_eq((gone.live.marked.length(), gone.live.viewing), (0, 0))
+}
+
+///|
+test "notes stay across scenes and apps, each on the picture it was made on, and its number leads back there" {
+  let tea = noted(looking(), "Lift the title", "h1")
+  // The app moves on: the marked picture stays until the owner leaves it.
+  let moved = after(tea, [
+    stated("sign-in", variant("light"), 4),
+    Framed(4, "blob:live-1-4", false),
+  ])
+  assert_true(html(moved).contains("src=\"blob:live-1-3\""), msg=html(moved))
+  assert_true(html(after(moved, [Resume])).contains("src=\"blob:live-1-4\""))
+  let bean = arrived(after(moved, [App("Bean (/Bean)", "")]), "live-2")
+  let both = noted(bean, "Too tight", "h2")
+  let page = html(both)
+  assert_true(page.contains("Tea · iPhone · Sign in"), msg=page)
+  assert_false(page.contains("Bean · iPhone · Sign in"), msg=page)
+  assert_true(page.contains("src=\"blob:live-2-3\""), msg=page)
+  // Its number: the very picture, its mark on it, the app's session on its
+  // way there behind it, in 标注 again.
+  let back = after(both, [Operate(true), Return(0)])
+  let page = html(back)
+  assert_true(page.contains("src=\"blob:live-1-3\""), msg=page)
+  assert_true(page.contains("Bean · iPhone · Sign in"), msg=page)
+  assert_eq(
+    (back.live.app_name, back.live.busy, back.live.operating),
+    ("Tea", true, false),
+  )
+  // So it does though the app runs no more.
+  let alone = after(both, [listing([("Bean", ["ios/iphone"])]), Return(0)])
+  assert_true(html(alone).contains("src=\"blob:live-1-3\""))
+  // A session that ends takes no note with it.
+  let ended = after(both, [
+    Stated("{\"error\":\"会话已结束\",\"ended\":true}"),
+  ])
+  assert_eq((ended.live.id, ended.live.notes.length()), ("", 2))
+}
+
+///|
+test "发反馈 files every frame's notes, and what cannot be sent stays with why" {
+  let tea = noted(looking(), "Lift the title", "h1")
+  let bean = arrived(after(tea, [App("Bean (/Bean)", "")]), "live-2")
+  let m = noted(bean, "Too tight", "h2")
+  let tokens = m.live.notes.map(n => n.token)
+  let wordless = after(m, [Press(0.1, 0.1), Release(0.1, 0.1)])
+  let sending = after(wordless, [Deliver])
+  assert_eq(sending.live.sending, 2)
+  let filed : Json = { "annotations": [3], "project": "Tea", "checkout": "" }
+  let done = after(sending, [
+    Delivered([tokens[0]], filed.stringify()),
+    Delivered([tokens[1]], "{\"error\":\"store busy\"}"),
+  ])
+  assert_eq((done.live.sending, done.live.marked.length()), (0, 1))
+  let page = html(done)
+  assert_true(page.contains("已发送 · 1 条 → 查看"), msg=page)
+  assert_true(page.contains("Tea 未绑定，绑定后投递"), msg=page)
+  assert_true(page.contains("没有发：store busy"), msg=page)
+  assert_true(page.contains("没有发：还没写意见"), msg=page)
+  // Sent again, they go, and nothing is left on the frame.
+  let again = after(done, [Deliver, Delivered([tokens[1]], filed.stringify())])
+  assert_eq(again.live.notes.length(), 1)
+  assert_eq(after(again, [Drop(0)]).live.marked.length(), 0)
+  // A frame the app had left cannot be held: its note says so and is not
+  // sent.
+  let late = after(looking(), [
+    Press(0.5, 0.5),
+    Holding(1, "{\"error\":\"标注之后画面变了\"}"),
+    Release(0.5, 0.5),
+    Write(0, "Lift"),
+  ])
+  assert_true(html(late).contains("标注之后画面变了"))
+  assert_false(late.live.ready() || late.live.selected())
+}
+
+///|
+test "复制上下文 makes one context of every frame, and says which of the page's numbers each holds" {
+  let tea = noted(looking(), "", "h1")
+  // Its words are optional, and one frame's context is copied as it came.
+  assert_true(tea.live.selected() && !tea.live.ready())
+  let part = (d : Int32) => {
+    let json : Json = {
+      "version": d,
+      "discussion": d,
+      "markdown": "# Context \{d}",
+    }
+    json.stringify()
   }
-  assert_eq(visited, [1, 2, 3, 0])
+  let alone = after(tea, [Hand, Handed(1, part(7)), Pasted(true)])
+  assert_eq(alone.live.context, "# Context 7")
+  assert_true(html(alone).contains("讨论 #7"), msg=html(alone))
+  let bean = arrived(after(tea, [App("Bean (/Bean)", "")]), "live-2")
+  let m = after(noted(bean, "", "h2"), [Press(0.1, 0.1), Release(0.1, 0.1)])
+  // The answers come in any order; the frames keep theirs.
+  let asked = after(m, [Hand, Handed(2, part(9))])
+  assert_eq((asked.live.sending, asked.live.context), (1, ""))
+  let whole = after(asked, [Handed(1, part(8))]).live.context
+  assert_true(whole.contains("Frame 1 of 2: Tea, Sign in."), msg=whole)
+  assert_true(whole.contains("the owner's 1.\n\n# Context 8"), msg=whole)
+  assert_true(whole.contains("the owner's 2, 3.\n\n# Context 9"), msg=whole)
+  // One that fails says why; the rest are copied.
+  let half = after(asked, [Handed(1, "{\"error\":\"gone\"}"), Pasted(false)])
+  assert_true(half.live.context.contains("# Context 9"))
+  assert_true(html(half).contains("没有复制：gone"))
+  assert_true(html(half).contains("剪贴板不可用"))
+}
+
+///|
+test "a provider before 1.4 is not annotated and says which profile it must serve" {
+  let why = "提供方的协议版本是 1.3，不能标注：请把提供方升级到协议 1.4 或更高"
+  let old = after(looking(), [
+    stated("sign-in", variant("light"), 3, annotation=why),
+  ])
+  assert_true(html(old).contains(why))
+  assert_eq(after(old, [Press(0.5, 0.5)]).live.marked.length(), 0)
+}
+
+///|
+test "what another session answers late never shows in the one open" {
+  let tea = looking()
+  let first = after(tea, [App("Bean (/Bean)", "")])
+  let bean = after(first, [App("Tea (/Tea)", "")])
+  // The opening overtaken by a newer choice is not shown either.
+  let overtaken = after(bean, [
+    Entered(first.live.round, opened("live-2", "Bean", "ios/iphone")),
+  ])
+  assert_eq((overtaken.live.id, overtaken.live.app_name), ("", "Tea"))
+  let open = arrived(overtaken, "live-3")
+  for
+    late in [
+      Framed(9, "blob:late", false),
+      Stated("{\"error\":\"会话已结束\",\"ended\":true}"),
+    ] {
+    let still = after(open, [Of("live-1", late)])
+    assert_eq((still.live.id, still.live.picture), ("live-3", "blob:live-3-3"))
+  }
 }
 
 ///|
@@ -486,98 +607,11 @@ async test "a poll reads the open session's state, or the targets without one, a
     run_effects(step(s, Lived(Beat(beat))).1)
     requested_after_microtasks().wait()
   }
-  let open = { ..two_scenes(), page: Live, }
+  let open = { ..looking(), page: Live, }
   let beat = open.live.beat
   assert_eq(requested(open, beat), "/live/\{open.live.id}/state")
   assert_eq(requested(open, beat - 1), "")
   assert_eq(requested({ ..open, page: Projects, }, beat), "")
   let targets = requested({ ..open, live: no_live, }, no_live.beat)
   assert_true(targets.has_prefix("/live/targets"), msg=targets)
-}
-
-///|
-/// What `/live/targets` answers of these apps, each with the targets it has.
-fn listing(apps : Array[(String, Array[String])]) -> String {
-  let rows = apps.map(app => {
-    let targets = ["ios/iphone", "macos/mac"].map(key => {
-      let row : Json = {
-        "key": key,
-        "label": @review.target_label(key),
-        "available": app.1.contains(key),
-      }
-      row
-    })
-    let row : Json = {
-      "id": "\{app.0} (/\{app.0})",
-      "name": app.0,
-      "targets": Json::array(targets),
-    }
-    row
-  })
-  let json : Json = { "connected": true, "apps": Json::array(rows) }
-  json.stringify()
-}
-
-///|
-test "with several apps the owner chooses one, then its platform, and the one chosen last is chosen again" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let both = listing([("Bean", ["ios/iphone"]), ("Tea", ["macos/mac"])])
-  let start = { ..gallery, page: Live, live: no_live, }
-  let (found, _) = update(start, Lived(Discovered(both)), send)
-  let page = html(found)
-  assert_true(page.contains("选一个 App…"), msg=page)
-  assert_true(page.contains("class=\"start\" disabled"), msg=page)
-  assert_false(page.contains("class=\"platform\""), msg=page)
-  // The platform follows the app: each opens on one it has.
-  let (bean, _) = update(found, Lived(App("Bean (/Bean)")), send)
-  assert_eq(bean.live.platform, "ios/iphone")
-  let (tea, _) = update(bean, Lived(App("Tea (/Tea)")), send)
-  assert_eq(tea.live.platform, "macos/mac")
-  assert_false(html(tea).contains("class=\"start\" disabled"))
-  assert_false(html(tea).contains("选一个 App…"))
-  // Opened again, the page knows the last app, once it runs.
-  let again = { ..start, live: { ..no_live, app: "Tea (/Tea)", }, }
-  let (listed, _) = update(again, Lived(Discovered(both)), send)
-  assert_eq(listed.live.platform, "macos/mac")
-  assert_true(picked(listed.live) is Some({ name: "Tea", .. }))
-  let others = listing([("Bean", ["ios/iphone"]), ("Oak", ["macos/mac"])])
-  let (gone, _) = update(listed, Lived(Discovered(others)), send)
-  assert_true(picked(gone.live) is None)
-  // With one app there is nothing to choose.
-  let one = listing([("Bean", ["ios/iphone"])])
-  let (only, _) = update(start, Lived(Discovered(one)), send)
-  let page = html(only)
-  assert_true(page.contains("Bean"), msg=page)
-  assert_false(page.contains("class=\"app-choice\""), msg=page)
-  assert_false(page.contains("class=\"start\" disabled"), msg=page)
-}
-
-///|
-test "a session names its app, and what another session answers late never shows in it" {
-  let send = @cmd.Emit(_ => @cmd.none)
-  let opened = (id : String, app : String) => {
-    let json : Json = {
-      "id": id,
-      "token": "t",
-      "app": { "id": "\{app} (/\{app})", "name": app },
-      "target": { "platform": "macos", "deviceFamily": "mac" },
-    }
-    Lived(Opened(json.stringify()))
-  }
-  let start = { ..gallery, page: Live, live: no_live, }
-  let (tea, _) = update(start, opened("live-1", "Tea"), send)
-  assert_true(html(tea).contains("<strong class=\"app-name\">Tea</strong>"))
-  let (left, _) = update(tea, Lived(Leave), send)
-  let (bean, _) = update(left, opened("live-2", "Bean"), send)
-  for
-    late in [
-      Framed("blob:tea"),
-      Stated("{\"error\":\"会话已结束\",\"ended\":true}"),
-    ] {
-    let (still, _) = update(bean, Lived(Of("live-1", late)), send)
-    assert_eq((still.live.id, still.live.frame), ("live-2", ""))
-  }
-  let (shown, _) = update(bean, Lived(Of("live-2", Framed("blob:bean"))), send)
-  assert_eq(shown.live.frame, "blob:bean")
-  assert_true(html(shown).contains("<strong class=\"app-name\">Bean</strong>"))
 }

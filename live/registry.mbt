@@ -129,6 +129,11 @@ pub async fn Sessions::discover(
   }
   let before = self.found
   self.found = found
+  // Another process at a port may serve other scenes.
+  self.scenes.retain((base, _) => {
+    self.given.iter().any(p => p.base == base) ||
+    found.get(base).map(f => f.pid) == before.get(base).map(f => f.pid)
+  })
   self.map.retain((_, s) => {
     let base = s.provider.base
     self.given.iter().any(p => p.base == base) ||
