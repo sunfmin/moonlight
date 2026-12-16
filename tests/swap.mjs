@@ -2,14 +2,15 @@
 // the server running here stands in for launchd, starting the installed
 // program again whenever it ends, on a port and a store of the test's own.
 // The running version becomes the installed one with no command typed, and
-// the page goes back to its scene and its unsent notes after one sign-in.
+// the page goes back to its app, its scene and its unsent notes after one sign-in.
 import {execFileSync,spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {createServer} from 'node:net'
 import {copyFileSync,mkdirSync,readFileSync,renameSync,symlinkSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
-import {main,passkey,publish,shooter} from './fixture.mjs'
+import {REFERENCE_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
+import {main,passkey,publish,registeredApp,shooter} from './fixture.mjs'
 
 await main(import.meta,swap)
 
@@ -52,12 +53,15 @@ async function swap(t) {
   upgrade(first,second)
   const installed=join(t.cwd,'installed')
   install(installed,first)
+  // Two apps that serve the same targets, so only the one named is the same.
+  const apps=[]
+  for(const name of ['BeanLog','TeaShelf'])apps.push(await registeredApp(name,REFERENCE_HOSTS,t.env.XDG_STATE_HOME))
   const port=await freePort()
   t.url='http://localhost:'+port
   const started=[]
   let kept=true,server
   const keep=()=>{
-    server=spawn(installed,['serve','--port',String(port),'--until-upgraded','--provider',t.scenes.url],
+    server=spawn(installed,['serve','--port',String(port),'--until-upgraded'],
       {cwd:t.cwd,env:t.env,stdio:['ignore','pipe','pipe']})
     const run={pid:server.pid,at:Date.now(),said:''}
     server.stderr.on('data',d=>{run.said+=d})
@@ -82,7 +86,8 @@ async function swap(t) {
     cdp.on('WebAuthn.credentialAsserted',()=>{touches++})
     await page.goto(t.url+'/#page=live')
     await page.evaluate(()=>{window.stayed=true})
-    await page.click('.live .start')
+    await page.selectOption('.app-choice',{label:'TeaShelf'})
+    await page.click('.live .start:not([disabled])')
     await page.waitForSelector('.screen img')
     // Another variant than the one the provider starts at, and two notes: one
     // with words, one being written as the server goes.
@@ -90,7 +95,8 @@ async function swap(t) {
     await page.click('.rail .pick >> nth=1')
     await page.waitForFunction(label=>document.querySelector('.identity')?.textContent.includes(label),chosen)
     await page.waitForFunction(()=>!document.querySelector('.console .reload')?.disabled)
-    const scene=(await page.innerText('.identity')).split(' · ').slice(0,2)
+    const scene=(await page.innerText('.identity')).split(' · ').slice(0,3)
+    assert.equal(scene[0],'TeaShelf')
     const host=await page.innerText('.live .host small')
     const at=await page.locator('.screen').boundingBox()
     await page.mouse.click(at.x+100,at.y+60)
@@ -154,5 +160,6 @@ async function swap(t) {
       server.kill('SIGTERM')
       await ended
     }
+    for(const app of apps)await app.close()
   }
 }

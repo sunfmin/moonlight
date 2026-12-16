@@ -87,24 +87,33 @@ test "the scenarios' variants are listed one per scenario and variant" {
 }
 
 ///|
-test "a target is available with its runtime or names its remedy" {
-  let targets = @wire.targets_of({
-    "targets": [
+test "an app lists its targets, each available with its runtime or naming its remedy" {
+  let apps = @wire.apps_of({
+    "apps": [
       {
-        "key": "ios/iphone",
-        "label": "iOS · iPhone",
-        "available": false,
-        "remedy": "connect one",
-      },
-      {
-        "key": "macos/mac",
-        "label": "macOS · Mac",
-        "target": { "platform": "macos", "accept": ["device"] },
-        "available": true,
-        "runtime": { "platform": "macos" },
+        "id": "Tea (/tea)",
+        "name": "Tea",
+        "targets": [
+          {
+            "key": "ios/iphone",
+            "label": "iOS · iPhone",
+            "available": false,
+            "remedy": "connect one",
+          },
+          {
+            "key": "macos/mac",
+            "label": "macOS · Mac",
+            "target": { "platform": "macos", "accept": ["device"] },
+            "available": true,
+            "runtime": { "platform": "macos" },
+          },
+        ],
       },
     ],
   })
+  guard apps is [{ id: "Tea (/tea)", name: "Tea", targets, }] else {
+    fail("one app")
+  }
   assert_eq(targets.map(t => (t.key, t.available, t.remedy)), [
     ("ios/iphone", false, "connect one"),
     ("macos/mac", true, ""),
@@ -116,13 +125,14 @@ test "a target is available with its runtime or names its remedy" {
 ///|
 test "a live route's answer says its session, state, loss and error" {
   let opened = @wire.answer_of(
-    "{\"id\":\"live-1\",\"token\":\"t\",\"target\":{\"platform\":\"macos\"},\"runtime\":{\"platform\":\"macos\"}}",
+    "{\"id\":\"live-1\",\"token\":\"t\",\"app\":{\"id\":\"Tea (/tea)\",\"name\":\"Tea\"},\"target\":{\"platform\":\"macos\"},\"runtime\":{\"platform\":\"macos\"}}",
   )
   assert_eq(
     (opened.id, opened.token, opened.error, opened.ended),
     ("live-1", "t", "", false),
   )
   assert_eq(opened.target, { "platform": "macos" })
+  assert_eq((opened.app.id, opened.app.name), ("Tea (/tea)", "Tea"))
   assert_true(opened.state is None)
   let stated = @wire.answer_of(
     "{\"state\":{\"generation\":1,\"frame\":3},\"lost\":\"gone\"}",

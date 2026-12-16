@@ -391,6 +391,31 @@ source = "docs/adr/0013-provider-discovery.md:15"
 kept = "tests/browser.mjs keeps it in the browser; scripts/test-names.sh lists MoonBit's tests alone"
 kept_until = "2027-06-15"
 
+# The promises of the app a live session opens on (ADR 0016).
+[[promise]]
+name = "endpoints-are-one-app"
+says = "Every endpoint that names the same two is one app, such as its iOS and its macOS host."
+source = "docs/adr/0016-app-choice.md:7"
+check = ["test an app's iOS and macOS endpoints are one app with three targets, and a target it lacks is refused with those it has"]
+
+[[promise]]
+name = "no-app-stands-in"
+says = "No other app ever stands in for the one named."
+source = "docs/adr/0016-app-choice.md:11"
+check = ["test each of two apps that serve the iPhone opens by its name, whichever registered first, and none opens unnamed", "test an app's iOS and macOS endpoints are one app with three targets, and a target it lacks is refused with those it has"]
+
+[[promise]]
+name = "unnamed-app-refused"
+says = "An open that names no app is refused with the list when more than one could serve it."
+source = "docs/adr/0016-app-choice.md:11"
+check = ["test each of two apps that serve the iPhone opens by its name, whichever registered first, and none opens unnamed"]
+
+[[promise]]
+name = "session-keeps-its-app"
+says = "A session that reconnects to a provider now showing another app is refused, never moved to that app."
+source = "docs/adr/0016-app-choice.md:11"
+check = ["test a session whose provider comes to show another app is refused, not followed, when it reconnects"]
+
 # The promises of reads over a slow link (ADR 0014).
 [[promise]]
 name = "opened-original-first"
@@ -437,6 +462,6 @@ check = ["test an upgrade is the program at the path being another version: neit
 
 [[promise]]
 name = "swap-resumes"
-says = "Its button signs in once and opens a session at the scenario and variant shown before; where the app has them no more, it starts over and says why."
+says = "Its button signs in once and opens a session on the same app, at the scenario and variant shown before; where the app has them no more, it starts over and says why."
 source = "docs/adr/0017-one-service.md:19"
 check = ["test a session ended under the page keeps its frame and unsent notes, and one sign-in goes back to the same scene with them", "test a session asked for at a scene starts there or at the provider's start saying why"]

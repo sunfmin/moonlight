@@ -16,7 +16,7 @@ The service looks each second whether the program it was started by is another v
 
 The owner's sign-in ends with the process, as 0006 says. Kept on disk it could be read by an agent, which runs as the same user. So a swap costs one touch of the passkey.
 
-The page is not reloaded. It keeps the last frame and the notes not yet sent, which can still be written. Its button signs in once and opens a session at the scenario and variant shown before; where the app has them no more, it starts over and says why. 0006 had the page drop all of it.
+The page is not reloaded. It keeps the last frame and the notes not yet sent, which can still be written. Its button signs in once and opens a session on the same app, at the scenario and variant shown before; where the app has them no more, it starts over and says why. While that app does not run the button waits, even where another one does. 0006 had the page drop all of it.
 
 The scene starts again, so a kept note lies on a new frame: the page says to check its place before sending. The page asks by a button, never by a passkey prompt of its own: a prompt nobody asked for teaches the owner to approve what an agent could also raise.
 

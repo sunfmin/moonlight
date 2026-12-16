@@ -50,13 +50,17 @@ priv struct Live {
   /// whatever frame the new one shows, until another note freezes it or they
   /// are captured.
   adrift : Bool
+  /// The id of the app chosen last, here or before, which the next session
+  /// opens on while it runs; and the name of the app this session shows.
+  app : String
+  app_name : String
   /// The target chosen for the next session, or the one this session is
   /// bound to: `ios/iphone`, or "" for none (ADR 0007).
   platform : String
   /// The runtime the provider renders the session on, `null` when unknown.
   runtime : Json
-  /// The targets `/live/targets` offers, each available or with its remedy.
-  targets : Array[@wire.Target]
+  /// The apps `/live/targets` offers, each with its targets.
+  apps : Array[@wire.App]
   /// Whether the owner chose `platform`, else it follows what is available.
   chose : Bool
   /// Whether this serve has a provider to open a session on: none until
@@ -104,9 +108,11 @@ let no_live : Live = {
   discussion: 0,
   copied: false,
   adrift: false,
+  app: "",
+  app_name: "",
   platform: "",
   runtime: Json::null(),
-  targets: [],
+  apps: [],
   chose: false,
   connected: None,
   beat: 0,
@@ -152,12 +158,16 @@ priv enum LiveMsg {
   Handed(String)
   Pasted(Bool)
   Export
-  /// The targets and runtimes the providers have.
+  /// The apps the providers show, each with its targets.
   Discovered(String)
+  /// The app chosen for the next session.
+  App(String)
   /// The target chosen for the next session.
   Platform(String)
-  /// Ends this session, for another platform's.
+  /// Ends this session, for another app's or platform's.
   Leave
+  /// What the session of this id answered, dropped once another is open.
+  Of(String, LiveMsg)
 }
 
 ///|
@@ -177,17 +187,36 @@ extern "js" fn open_session(body : String) -> @js.Promise[String] =
   #| }
 
 ///|
-/// Resumes this tab's session, or signs the owner in with the passkey and
-/// opens one. Answers the session's JSON, or `{"error": …}`.
+/// Whether this browser holds the owner's sign-in: only then are the
+/// sessions listed.
+extern "js" fn signed_in() -> @js.Promise[Bool] =
+  #| () => fetch('/live').then(r => r.ok).catch(() => false)
+
+///|
+/// The id of the app chosen last in this browser, or "".
+extern "js" fn last_app() -> String =
+  #| () => { try { return localStorage.getItem('moonlight-live-app') || '' } catch { return '' } }
+
+///|
+/// Keeps the app chosen last, for when the page is opened again.
+extern "js" fn keep_app(id : String) -> Unit =
+  #| id => { try { localStorage.setItem('moonlight-live-app', id) } catch {} }
+
+///|
+/// Resumes this tab's session, or opens one, the owner signed in with the
+/// passkey first unless this browser still is. Answers the session's JSON, or `{"error": …}`.
 async fn live_open(body : String) -> String noraise {
   let kept = kept_session()
   if kept != "" {
     return kept
   }
-  let why = ceremony("/owner/nonce", "/owner/session", "{}").wait() catch {
-    _ => "通行密钥不可用"
+  let owner = signed_in().wait() catch { _ => false }
+  if !owner {
+    let why = ceremony("/owner/nonce", "/owner/session", "{}").wait() catch {
+      _ => "通行密钥不可用"
+    }
+    guard why == "" else { return ({ "error": why } : Json).stringify() }
   }
-  guard why == "" else { return ({ "error": why } : Json).stringify() }
   open_session(body).wait() catch {
     _ => ({ "error": "无法连接提供方" } : Json).stringify()
   }
@@ -206,7 +235,7 @@ extern "js" fn live_call(
   #|     ? {method: 'POST', body, headers: {'Content-Type': 'application/json', 'X-Moonlight': 'live', 'X-Moonlight-Live': token}}
   #|     : {headers: {'X-Moonlight-Live': token}, signal: AbortSignal.timeout(8000)})
   #|   .then(async r => {
-  #|     if (r.status === 404) { sessionStorage.removeItem('moonlight-live'); return JSON.stringify({error: '会话已结束，场景状态已丢失', ended: true}) }
+  #|     if (r.status === 404) { if (JSON.parse(sessionStorage.getItem('moonlight-live') || '{}').id === id) sessionStorage.removeItem('moonlight-live'); return JSON.stringify({error: '会话已结束，场景状态已丢失', ended: true}) }
   #|     return (await r.text()) || JSON.stringify({error: '请求被拒绝'})
   #|   })
   #|   .catch(() => JSON.stringify({error: '连接中断，正在重连…'}))
@@ -251,14 +280,14 @@ fn transition(before : @wire.State, after : @wire.State) -> String {
 }
 
 ///|
-/// The targets and runtimes of `/live/targets`, or "": a target an iOS app
+/// The apps of `/live/targets`, or "": a target an iOS app
 /// on a Mac serves in compatibility mode among them, as the owner opted in
 /// (ADR 0008).
 extern "js" fn discover() -> @js.Promise[String] =
   #| () => fetch('/live/targets?accept=compatibility', {signal: AbortSignal.timeout(8000)}).then(r => r.ok ? r.text() : '').catch(() => '')
 
 ///|
-/// Reads the targets and runtimes into the page.
+/// Reads the apps and their targets into the page.
 fn discovery(send : @cmd.Emit[Msg]) -> @cmd.Cmd {
   @cmd.perform(t => send(Lived(Discovered(t))), () => {
     discover().wait() catch {
@@ -273,6 +302,9 @@ extern "js" fn forget_session() -> Unit =
   #| () => sessionStorage.removeItem('moonlight-live')
 
 ///|
+/// Runs what asks the session `l` something, its answer tagged with the
+/// session: one that arrives once another is open would show that other
+/// app's frame or state under this one's name.
 fn call(
   l : Live,
   path : String,
@@ -280,7 +312,7 @@ fn call(
   answer : (String) -> LiveMsg,
   send : @cmd.Emit[Msg],
 ) -> @cmd.Cmd {
-  @cmd.perform(t => send(Lived(answer(t))), () => {
+  @cmd.perform(t => send(Lived(Of(l.id, answer(t)))), () => {
     live_call(l.id, l.token, path, body).wait() catch {
       _ => ""
     }
@@ -330,27 +362,34 @@ fn live_update(
         return (with_live({ ..l, connected, }), @cmd.none)
       }
       let connected = Some(!(o.get("connected") is Some(False)))
-      let targets = @wire.targets_of(answer)
+      let next = { ..l, apps: @wire.apps_of(answer), connected, }
       // The first available target is chosen until the owner chooses or a
       // session is bound to one.
       let free = l.id == "" && !l.chose
-      let platform = if free &&
-        !targets.iter().any(t => t.key == l.platform && t.available) &&
-        targets.iter().find_first(t => t.available) is Some(t) {
-        t.key
-      } else {
-        l.platform
-      }
-      (with_live({ ..l, targets, platform, connected, }), @cmd.none)
+      (with_live(if free { settled(next) } else { next }), @cmd.none)
     }
+    // The platform stays where the app has it.
+    App(app) =>
+      (
+        with_live(settled({ ..l, app, status: "", })),
+        @cmd.custom_cmd(_ => keep_app(app), kind=AfterRender),
+      )
+    Of(id, m) =>
+      if id == l.id {
+        live_update(s, m, send)
+      } else {
+        (s, @cmd.none)
+      }
     Platform(platform) =>
       (with_live({ ..l, platform, chose: true, status: "", }), @cmd.none)
     Leave => {
       forget_session()
       let next = {
         ..no_live,
+        app: l.app,
         platform: l.platform,
-        targets: l.targets,
+        chose: true,
+        apps: l.apps,
         connected: l.connected,
         beat: l.beat,
       }
@@ -360,7 +399,7 @@ fn live_update(
           if l.id == "" {
             @cmd.none
           } else {
-            call(l, "close", "{}", _ => Platform(l.platform), send)
+            call(l, "close", "{}", t => Stated(t), send)
           },
           discovery(send),
         ]),
@@ -395,15 +434,18 @@ fn live_update(
         } else {
           "场景从头开始了，标注还在：核对位置后再发送"
         },
+        app: opened.app.id,
+        app_name: opened.app.name,
         platform: @review.target_key(opened.target),
         runtime: opened.runtime,
-        targets: l.targets,
+        apps: l.apps,
         connected: Some(true),
         beat: l.beat,
       }
       (
         with_live(l),
         @cmd.batch([
+          @cmd.custom_cmd(_ => keep_app(l.app), kind=AfterRender),
           call(l, "scenarios", "", t => Listed(t), send),
           refresh(l),
           send(Lived(Poll)),
@@ -429,8 +471,6 @@ fn live_update(
         let next = @cmd.delay(send(Lived(Beat(beat))), wait)
         (s, @cmd.batch([read, next]))
       }
-    // An answer to a session already ended says nothing new.
-    Stated(_) if l.id == "" => (s, @cmd.none)
     Stated(body) => {
       let stated = @wire.answer_of(body)
       // The server has the session no more, as after it was swapped for
@@ -474,6 +514,7 @@ fn live_update(
         } else {
           scene_at(l, state)
         },
+        app_name: stated.app.name,
         platform: @review.target_key(stated.target),
         runtime: stated.runtime,
         annotation: stated.annotation,
@@ -485,7 +526,7 @@ fn live_update(
       let fetches = []
       if state.frame != l.shown {
         fetches.push(
-          @cmd.perform(url => send(Lived(Framed(url))), () => {
+          @cmd.perform(url => send(Lived(Of(l.id, Framed(url)))), () => {
             live_frame(l.id, l.token, l.frame).wait() catch {
               _ => l.frame
             }
@@ -899,8 +940,9 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         "在本机的场景提供方上看 App 并标注：右侧操作 App，切换场景和外观，点按、输入、滚动、重载；在画面上点一下放一个点、拖一下画一个框，写下意见后一起发送给代理。只有你用通行密钥打开的会话听你的；代理各自开自己的会话。",
       ),
       @h.p(
-        "选目标平台：会话开在真机运行该平台的提供方上，整个会话不变。没有这样的宿主就不开，模拟器、虚拟机和 Mac 上的兼容模式都不能代替。",
+        "选 App，再选目标平台：会话开在这个 App 真机运行该平台的提供方上，整个会话不变。没有这样的宿主就不开，模拟器、虚拟机和 Mac 上的兼容模式都不能代替。",
       ),
+      apps(l, send),
       platforms(l, send),
       say,
       sign_in(l, "用通行密钥开始", send),
@@ -939,10 +981,12 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   @h.section(class="live", [
     @h.div(class="line", [
       @h.h2("现场"),
-      @h.span(
-        class="identity",
-        "\{l.state.scenario} · \{current} · 第 \{l.state.frame} 帧",
-      ),
+      @h.span(class="identity", [
+        @h.strong(class="app-name", l.app_name),
+        @h.text(
+          " · \{l.state.scenario} · \{current} · 第 \{l.state.frame} 帧",
+        ),
+      ]),
     ]),
     @h.div(class="host line", [
       @h.small(
@@ -971,7 +1015,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         class="leave",
         disabled=l.busy,
         on_click=send(Lived(Leave)),
-        "换平台",
+        "换 App 或平台",
       ),
     ]),
     say,
@@ -1055,12 +1099,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
 
 ///|
 /// The button of the passkey's sign-in, which opens a session once the
-/// target chosen has a host.
+/// app and the target chosen have a host.
 fn sign_in(l : Live, text : String, send : @cmd.Emit[Msg]) -> @h.Html {
   @h.button(
     class="start",
     disabled=l.busy ||
       l.connected is None ||
+      (!l.apps.is_empty() && picked(l) is None) ||
       (l.platform != "" && !(chosen(l) is Some({ available: true, .. }))),
     on_click=send(Lived(Start)),
     text,
@@ -1079,7 +1124,7 @@ fn go_on(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   }
   @h.div(class="resume", [
     @h.p(
-      "Moonlight 换了新版本，或提供方重新启动了。继续会回到 \{l.state.scenario} · \{@review.variant_label(l.state.variant)}\{kept}。",
+      "Moonlight 换了新版本，或提供方重新启动了。继续会回到 \{l.app_name} · \{l.state.scenario} · \{@review.variant_label(l.state.variant)}\{kept}。",
     ),
     sign_in(l, "用通行密钥继续", send),
   ])
@@ -1217,20 +1262,80 @@ fn scrolls(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
 }
 
 ///|
-/// The body of the request that opens a session: the chosen row's target,
-/// which carries the opt-in where it needs it (ADR 0008); the chosen key's
-/// target for a row no provider listed; none for none chosen; and the scene
-/// an ended session showed, to start at.
+/// The app the next session opens on: the only one there is, else the one
+/// chosen last, here or before, none while it does not run. One that goes on
+/// from an ended session opens on that one's app alone (ADR 0017).
+fn picked(l : Live) -> @wire.App? {
+  match l.apps {
+    [one] if !ended(l) => Some(one)
+    apps => apps.iter().find_first(a => a.id == l.app)
+  }
+}
+
+///|
+/// The app to open a session on, where there are several; none is chosen for
+/// an owner who never chose one that runs.
+fn apps(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  let app = picked(l)
+  match l.apps {
+    [] => @h.fragment([])
+    [one] => @h.p(class="app-name", one.name)
+    several => {
+      let options = several.map(a => {
+        @h.option(value=a.id, selected=app is Some(p) && p.id == a.id, a.name)
+      })
+      if app is None {
+        options.insert(
+          0,
+          @h.option(value="", selected=true, "选一个 App…"),
+        )
+      }
+      @h.div(class="platforms", [
+        @h.select(
+          class="app-choice",
+          disabled=l.busy,
+          on_change=send.map(id => Lived(App(id))),
+          options,
+        ),
+      ])
+    }
+  }
+}
+
+///|
+/// The platform chosen as it stands in the app chosen: kept where the app has
+/// it, or where the owner chose none, else the first the app has.
+fn settled(l : Live) -> Live {
+  guard picked(l) is Some(app) else { return l }
+  let available = app.targets.filter(t => t.available)
+  let keep = (l.chose && l.platform == "") ||
+    available.iter().any(t => t.key == l.platform)
+  match available {
+    [first, ..] if !keep => { ..l, platform: first.key, }
+    _ => l
+  }
+}
+
+///|
+/// The body of the request that opens a session: the chosen app, and
+/// the chosen row's target, which carries the opt-in where it needs it (ADR
+/// 0008); the chosen key's target for a row no provider listed; none for
+/// none chosen. After an ended session, its app, whether or not it is listed
+/// yet, and the scene it showed, to start at.
 fn start_body(l : Live) -> Json {
   let body : Map[String, Json] = Map([])
-  match chosen(l) {
-    _ if l.platform == "" => ()
-    Some({ target, .. }) if target is Object(_) => body["target"] = target
-    _ => body["target"] = @review.target_of_key(l.platform)
-  }
   if ended(l) {
+    body["app"] = Json::string(l.app)
     body["scenario"] = Json::string(l.state.scenario)
     body["variant"] = l.state.variant
+  } else if picked(l) is Some(app) {
+    body["app"] = Json::string(app.id)
+  }
+  if l.platform != "" {
+    body["target"] = match chosen(l) {
+      Some({ target, .. }) if target is Object(_) => target
+      _ => @review.target_of_key(l.platform)
+    }
   }
   Json::object(body)
 }
@@ -1240,20 +1345,26 @@ fn start_body(l : Live) -> Json {
 /// no provider listed.
 fn chosen(l : Live) -> @wire.Target? {
   guard l.platform != "" else { return None }
-  l.targets.iter().find_first(t => t.key == l.platform)
+  guard picked(l) is Some(app) else { return None }
+  app.targets.iter().find_first(t => t.key == l.platform)
 }
 
 ///|
-/// The targets to open a session for, and, for one no runtime serves, why
+/// The chosen app's targets to open a session for, and, for one no runtime serves, why
 /// and what to connect.
 fn platforms(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  let targets = match picked(l) {
+    Some(app) => app.targets
+    None if l.apps.is_empty() => []
+    None => return @h.fragment([])
+  }
   let options = [
     @h.option(
       value="",
       selected=l.platform == "",
       "不绑定平台（标注的画面只作历史）",
     ),
-    ..l.targets.map(t => {
+    ..targets.map(t => {
       @h.option(
         value=t.key,
         selected=t.key == l.platform,

@@ -24,7 +24,7 @@
 - A **live capture** is the version a frozen frame becomes when its notes are sent or its context is copied, once for both. It is history: never current, never approved, and it reopens no approval.
 - A **context** is the Markdown «复制上下文» puts on the clipboard for the owner's own agent: where the selection is, what it hits, and how to draw it and write back.
 - A **discussion** is pinned to a selection on a live capture. The agent appends its **entries**: a summary, a proposal, a decision it records of the owner's words, or a change with its commit. It is never delivered unless forwarded as a note.
-- A live session's **app** is the project and source repository its provider answers it shows. Notes sent from the session are filed under that project.
+- An **app** is a project and its source repository, as its providers name them: its iOS and its macOS endpoint are one app. A live session opens on one app and stays with it, and its notes are filed under that project.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.

@@ -299,7 +299,10 @@ async function targets(exe,cwd,env,cli) {
     // Only the Mac is a device of its own family here: the iPhone and the
     // iPad stop, naming the runtimes there are and what to connect.
     const listed=await (await fetch(`${run.url}/live/targets`)).json()
-    const by=k=>listed.targets.find(t=>t.key===k)
+    // Neither registers, so each is named by its url until a session of it
+    // says which app it shows.
+    assert.deepEqual(listed.apps.map(a=>a.name),[macOnly.url,legacy.url].sort())
+    const by=k=>listed.apps.find(a=>a.name===macOnly.url).targets.find(t=>t.key===k)
     assert.equal(by('macos/mac').available,true)
     assert.equal(by('ios/iphone').available,false)
     assert.match(by('ios/iphone').remedy,/iPhone真机/)
@@ -313,6 +316,7 @@ async function targets(exe,cwd,env,cli) {
     const m=await open(run.url,mac)
     const state=await m.ok('state')
     assert.deepEqual(state.target,mac)
+    assert.equal(state.app.name,'MoonlightConformance')
     assert.equal(state.runtime.environment,'device')
     const {scenarios:[scene]}=await m.ok('scenarios')
     const switched=await m.call('select',{scenario:scene.id,target:iphone})
@@ -396,7 +400,8 @@ async function discovered(exe,cwd,env) {
     assert.deepEqual([none.status,(await none.json()).reason],[409,'no-provider'])
     fixture=await startRegistered(command,state)
     const now=await until(run.url,true)
-    assert.equal(now.targets.find(t=>t.key==='ios/iphone').provider,fixture.url)
+    assert.deepEqual(now.apps.map(a=>a.name),['MoonlightConformance'])
+    assert.equal(now.apps[0].targets.find(t=>t.key==='ios/iphone').provider,fixture.url)
     const session=await open(run.url,iphone)
     assert.equal((await session.ok('state')).runtime.deviceFamily,'iphone')
     assert.equal((await listed(deaf.url)).connected,false)
