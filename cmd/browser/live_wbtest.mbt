@@ -279,6 +279,13 @@ test "a scene of any app is found by its words, and choosing it goes there" {
   assert_true(page.contains("No beans yet"), msg=page)
   assert_false(page.contains("Three beans"), msg=page)
   assert_false(page.contains("<button class=\"scene active\">"), msg=page)
+  // Words its app's name holds too find the scene no less.
+  let page = html(after(found, [Find("bean")]))
+  assert_true(
+    page.contains("Three beans") && page.contains("No beans yet"),
+    msg=page,
+  )
+  assert_false(html(after(found, [Find("")])).contains("Three beans"))
   let going = after(found, [App("Bean (/Bean)", "empty")])
   assert_eq((going.live.app_name, going.live.want), ("Bean", "empty"))
   let there = after(going, [

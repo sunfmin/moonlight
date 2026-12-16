@@ -108,8 +108,7 @@ fn status(l : Live) -> @h.Html {
 
 ///|
 /// Every app with its mark, name and platforms, the chosen one opened to its
-/// scenes; under a search, the apps it names, and the scenes it finds in any
-/// other.
+/// scenes; under a search, the apps it names and the scenes it finds in any.
 fn tree(l : Live, send : @cmd.Emit[Msg]) -> Array[@h.Html] {
   let words = l.find.trim().to_lower()
   let rows = []
@@ -130,14 +129,13 @@ fn tree(l : Live, send : @cmd.Emit[Msg]) -> Array[@h.Html] {
       known
     }
     let named = app.name.to_lower().contains(words)
-    let scenes = if named {
-      if shown {
-        scenes
-      } else {
-        []
-      }
+    let found = scenes.filter(v => v.title.to_lower().contains(words))
+    let scenes = if shown && named && found.is_empty() {
+      scenes
+    } else if shown || words != "" {
+      found
     } else {
-      scenes.filter(v => v.title.to_lower().contains(words))
+      []
     }
     guard named || !scenes.is_empty() else { continue }
     let platforms = app.targets
