@@ -243,7 +243,7 @@ async function live(page,{url,cli,capture,images}) {
   await page.mouse.wheel(0,200)
   await page.mouse.click(...await on(100,240))
   // The note's field has focus at once.
-  await page.waitForFunction(()=>document.activeElement?.matches('.notes2 li textarea'))
+  await page.waitForFunction(()=>document.activeElement?.matches('.marked-notes li textarea'))
   await page.keyboard.type('Submit sits too close to the field above')
   const [from,to]=[await on(16,96),await on(374,312)]
   await page.mouse.move(...from)
@@ -251,7 +251,7 @@ async function live(page,{url,cli,capture,images}) {
   await page.mouse.move((from[0]+to[0])/2,(from[1]+to[1])/2,{steps:4})
   await page.mouse.move(...to,{steps:4})
   await page.mouse.up()
-  await page.waitForFunction(()=>document.querySelectorAll('.notes2 li').length===2 &&
+  await page.waitForFunction(()=>document.querySelectorAll('.marked-notes li').length===2 &&
     document.querySelector('.screen .box .pin')?.textContent==='2')
   assert.deepEqual(await actions(),[],'no press, drag or wheel of 标注 reaches the app')
 
@@ -281,7 +281,7 @@ async function live(page,{url,cli,capture,images}) {
   const scrolls=(await actions()).filter(r=>r.action.kind==='scroll')
   assert(scrolls.length>0&&scrolls.every(r=>r.action.semanticId==='feed'&&r.action.deltaY>0),JSON.stringify(scrolls))
   await idle()
-  assert.equal(await page.locator('.notes2 li').count(),2,'操作 App makes no note')
+  assert.equal(await page.locator('.marked-notes li').count(),2,'操作 App makes no note')
 
   // Reload keeps the text and says so.
   await page.click('.side .reload')
@@ -291,16 +291,16 @@ async function live(page,{url,cli,capture,images}) {
 
   // The app has moved on; a note's number leads back to its own picture,
   // and its field takes the rest of its words.
-  await page.click('.notes2 .number >> nth=0')
+  await page.click('.marked-notes .number >> nth=0')
   await page.waitForSelector('.screen.active:not(.operating) .pin')
   assert.equal(await page.locator('.screen.active .pin').count(),2)
-  await page.fill('.notes2 li >> nth=1 >> textarea','Tighten this group')
+  await page.fill('.marked-notes li >> nth=1 >> textarea','Tighten this group')
   await capture('live','annotating')
 
   // «复制上下文», the default on Enter, copies the selection's context for
   // the owner's own agent and opens its discussion; the notes stay.
   const count=cli('feedback').versions.length
-  await page.press('.notes2 li >> nth=1 >> textarea','Enter')
+  await page.press('.marked-notes li >> nth=1 >> textarea','Enter')
   await page.waitForSelector('.annotate .copied strong')
   assert.equal(await page.innerText('.annotate .copied strong'),'已复制')
   const context=await page.evaluate(()=>navigator.clipboard.readText())
@@ -352,7 +352,7 @@ async function live(page,{url,cli,capture,images}) {
   const small=await page.locator('.screen').boundingBox()
   await page.mouse.click(small.x+small.width/2,small.y+small.height*0.4)
   await page.waitForSelector('.screen.active .pin')
-  await page.fill('.notes2 li >> nth=0 >> textarea','Status line wraps')
+  await page.fill('.marked-notes li >> nth=0 >> textarea','Status line wraps')
   await narrow('live','annotating')
   await page.click('.annotate .discard')
   await page.waitForSelector('.screen:not(.active)')
@@ -399,9 +399,10 @@ async function live(page,{url,cli,capture,images}) {
   const sizes=['large','accessibility3']
   const ids=sizes.map(size=>`iphone-6.3-light-es-${size}`)
   ids.forEach((id,i)=>Object.assign(profile.conformanceScenario.variants[i],{locale:'es',width:393,height:852,appearance:'light',id}))
+  // Still signed in, the app chosen last opens with no press.
+  await page.evaluate(()=>sessionStorage.clear())
   await page.goto(url)
   await page.getByRole('button',{name:'现场',exact:true}).click()
-  await page.click('.live .start')
   const facet=page.locator('.facet[aria-label="变体"]')
   await facet.waitFor()
   assert.deepEqual(await facet.locator('option').allInnerTexts(),ids)
@@ -419,11 +420,11 @@ async function fits(page,url) {
   try {
     for(const [platform,width,height] of [['iPhone',402,874],['iPad',1032,1376],['Mac',1280,800]]) {
       Object.assign(variant,{width,height})
+      await page.evaluate(()=>sessionStorage.clear())
       await page.goto('about:blank')
       await page.setViewportSize({width:1440,height:900})
       await page.goto(url)
       await page.getByRole('button',{name:'现场',exact:true}).click()
-      await page.click('.live .start')
       await page.waitForSelector('.screen img')
       await page.click(`.segments.platform button:text-is("${platform}")`)
       await page.waitForSelector(`.segments.platform button.active:text-is("${platform}")`)
@@ -456,6 +457,7 @@ async function apps(t,page,images) {
   try {
     await t.start({provider:false})
     await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()})
+    await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:t.url})
     const nonces=[]
     page.on('request',r=>{if(r.url().endsWith('/owner/nonce'))nonces.push(r.url())})
     const app=name=>page.locator('.app-row').filter({hasText:name})
@@ -494,7 +496,7 @@ async function apps(t,page,images) {
     await page.keyboard.press('ArrowDown')
     await shown('TeaShelf','茶的详情')
     await tap(0.3,0.2)
-    await page.waitForFunction(()=>document.activeElement?.matches('.notes2 textarea'))
+    await page.waitForFunction(()=>document.activeElement?.matches('.marked-notes textarea'))
     await page.keyboard.type('标题离顶太近')
     await page.keyboard.press('ArrowDown')
     await page.waitForTimeout(300)
@@ -511,8 +513,8 @@ async function apps(t,page,images) {
     await page.fill('.find','')
     await both('without-ipad')
     await tap(0.5,0.5)
-    await page.fill('.notes2 li >> nth=1 >> textarea','按钮太小')
-    assert.deepEqual(await page.locator('.notes2 .place').allInnerTexts(),['TeaShelf · Mac · 茶的详情'])
+    await page.fill('.marked-notes li >> nth=1 >> textarea','按钮太小')
+    assert.deepEqual(await page.locator('.marked-notes .place').allInnerTexts(),['TeaShelf · Mac · 茶的详情'])
     await both('two-apps')
 
     // One context holds both frames, in order, each with its own mark.
@@ -522,7 +524,7 @@ async function apps(t,page,images) {
     assert.match(context,/Frame 1 of 2: TeaShelf, 茶的详情\.[\s\S]*标题离顶太近[\s\S]*Frame 2 of 2: BeanLog, 冲煮记录\.[\s\S]*按钮太小/)
 
     // Its number leads back to the Mac scene of the first app.
-    await page.click('.notes2 .number >> nth=0')
+    await page.click('.marked-notes .number >> nth=0')
     await shown('TeaShelf','茶的详情')
     await page.waitForSelector('.segments.platform button.active:text-is("Mac")')
     assert.equal(await page.locator('.screen.active .pin').count(),1)

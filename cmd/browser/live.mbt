@@ -306,9 +306,13 @@ extern "js" fn keep_app(id : String) -> Unit =
   #| id => { try { localStorage.setItem('moonlight-live-app', id) } catch {} }
 
 ///|
-/// Resumes this tab's session, or opens one, the owner signed in with the
+/// Resumes this tab's session, unless `fresh`, or opens one, the owner signed in with the
 /// passkey first unless this browser still is. Answers the session's JSON, or `{"error": …}`.
-async fn live_open(body : String) -> String noraise {
+async fn live_open(body : String, fresh~ : Bool) -> String noraise {
+  // Forgotten here, before it could be resumed in place of the one asked for.
+  if fresh {
+    keep_session("")
+  }
   let kept = kept_session()
   if kept != "" {
     return kept
@@ -396,7 +400,7 @@ fn transition(before : @wire.State, after : @wire.State) -> String {
     before.variant != after.variant {
     return ""
   }
-  "场景已重载（第 \{after.generation} 代），控件已刷新"
+  "App 重载了这个场景"
 }
 
 ///|
@@ -468,7 +472,7 @@ fn Live::go(
     guard row is Some(at) && at != l.at else {
       return ({ ..l, viewing: 0, }, keep)
     }
-    let (next, cmd) = l.pick(at, send)
+    let (next, cmd) = { ..l, viewing: 0, }.pick(at, send)
     return (next, @cmd.batch([keep, cmd]))
   }
   let next = { ..l.outside(Some(app), platform), want, viewing: 0, }
@@ -478,25 +482,38 @@ fn Live::go(
   } else {
     call(l, "close", "{}", t => Stated(t), send)
   }
-  let (next, cmd) = next.enter(send)
-  (next, @cmd.batch([keep, then(() => keep_session("")), close, cmd]))
+  let (next, cmd) = next.enter(send, fresh=true)
+  // Its picture goes with it, but for one a marked frame shows.
+  let gone = if l.marked.iter().any(f => f.picture == l.picture) {
+    @cmd.none
+  } else {
+    then(() => revoke(l.picture))
+  }
+  (next, @cmd.batch([keep, close, gone, cmd]))
 }
 
 ///|
-/// Opens a session on the app and the platform chosen.
-fn Live::enter(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
+/// Opens a session on the app and the platform chosen, or goes on with this
+/// tab's unless `fresh`.
+fn Live::enter(
+  l : Live,
+  send : @cmd.Emit[Msg],
+  fresh~ : Bool = false,
+) -> (Live, @cmd.Cmd) {
   let round = l.round + 1
   let body = start_body(l).stringify()
   (
     { ..l, busy: true, status: "", asked: true, round, },
-    @cmd.perform(t => send(Lived(Entered(round, t))), () => live_open(body)),
+    @cmd.perform(t => send(Lived(Entered(round, t))), () => {
+      live_open(body, fresh~)
+    }),
   )
 }
 
 ///|
 /// Shows the variant at row `at`: now, or once the action running ends.
 fn Live::pick(l : Live, at : Int32, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
-  let l = { ..l, at, viewing: 0, }
+  let l = { ..l, at, }
   let seen = then(() => reveal(".tree .scene.active"))
   if l.busy {
     return ({ ..l, queued: true, }, seen)
@@ -580,6 +597,8 @@ fn live_update(
           }),
           call(next, "scenarios", "", t => Listed(t), send),
           refresh(next),
+          // A provider that registers nothing is named by its session alone.
+          discovery(send),
         ]),
       )
     }
@@ -655,7 +674,8 @@ fn live_update(
     }
     Scene(id) =>
       match nearest(l.variants, id, l.wish) {
-        Some(at) if at != l.at || l.viewing != 0 => on(l.pick(at, send))
+        Some(at) if at != l.at => on({ ..l, viewing: 0, }.pick(at, send))
+        Some(_) => (with_live({ ..l, viewing: 0, }), @cmd.none)
         _ => (s, @cmd.none)
       }
     // The rest of the wish follows the variant shown, where the owner said
@@ -673,7 +693,7 @@ fn live_update(
         }
       })
       match nearest(l.variants, now.scenario, wish, first=i) {
-        Some(at) => on({ ..l, wish, }.pick(at, send))
+        Some(at) => on({ ..l, wish, viewing: 0, }.pick(at, send))
         None => (s, @cmd.none)
       }
     }
@@ -892,7 +912,7 @@ fn live_update(
       let next = { ..l, drawing: None, notes: [..l.notes, note], }
       (
         with_live({ ..next, context: "", copied: false, }),
-        then(() => reveal(".notes2 li:last-child textarea")),
+        then(() => reveal(".marked-notes li:last-child textarea")),
       )
     }
     Abandon => on({ ..l, drawing: None, down: None, }.pruned(send))

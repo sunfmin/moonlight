@@ -500,6 +500,9 @@ test "notes stay across scenes and apps, each on the picture it was made on, and
     (back.live.app_name, back.live.busy, back.live.operating),
     ("Tea", true, false),
   )
+  // It stays as that session opens and goes to the note's scene.
+  let opened = arrived(back, "live-3")
+  assert_true(html(opened).contains("src=\"blob:live-1-3\""))
   // So it does though the app runs no more.
   let alone = after(both, [listing([("Bean", ["ios/iphone"])]), Return(0)])
   assert_true(html(alone).contains("src=\"blob:live-1-3\""))

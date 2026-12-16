@@ -628,7 +628,7 @@ fn notes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   @h.div(class="annotate", [
     sent,
     why,
-    @h.ol(class="notes2", rows),
+    @h.ol(class="marked-notes", rows),
     copied,
     @h.div(class="line", [
       @h.button(

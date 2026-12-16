@@ -99,9 +99,9 @@ async function swap(t) {
     const host=await page.innerText('.live .host small')
     const at=await page.locator('.screen').boundingBox()
     await page.mouse.click(at.x+100,at.y+60)
-    await page.fill('.notes2 li >> nth=0 >> textarea','Lift the title')
+    await page.fill('.marked-notes li >> nth=0 >> textarea','Lift the title')
     await page.mouse.click(at.x+200,at.y+120)
-    await page.fill('.notes2 li >> nth=1 >> textarea','Half a wo')
+    await page.fill('.marked-notes li >> nth=1 >> textarea','Half a wo')
     await page.waitForSelector('.annotate .deliver:not([disabled])')
     touches=0
 
@@ -115,7 +115,7 @@ async function swap(t) {
     assert.match(started[0].said,/ends, as moonlight \S+ is installed/)
     const running=execFileSync('/usr/sbin/lsof',['-p',String(server.pid),'-a','-d','txt','-Fn'],{encoding:'utf8'})
     assert.match(running,/\/2\/moonlight/,'the installed version runs')
-    const words=()=>page.locator('.notes2 li textarea').evaluateAll(is=>is.map(i=>i.value))
+    const words=()=>page.locator('.marked-notes li textarea').evaluateAll(is=>is.map(i=>i.value))
     assert.deepEqual(await words(),['Lift the title','Half a word'])
     const images={}
     const picture=(width,input)=>shooter(page,{images,touch:input,width,appearance:'light'})
@@ -135,7 +135,7 @@ async function swap(t) {
     assert.equal(await page.evaluate(()=>window.stayed),true,'the page was not reloaded')
     // The notes are sent from there, on the very frame they were made on,
     // which the server before this one held.
-    await page.click('.notes2 .number >> nth=0')
+    await page.click('.marked-notes .number >> nth=0')
     assert.equal(await page.locator('.screen.active .pin').count(),2)
     await page.click('.annotate .deliver')
     await page.waitForSelector('.annotate .sent').catch(async e=>{throw new Error(e.message+await page.innerText('.live'))})

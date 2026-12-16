@@ -266,7 +266,7 @@ html:has(.details[open]) {overflow:hidden}
 .segments button.active {background:var(--bg);color:var(--fg);box-shadow:0 1px 3px #0002}
 .facet {font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:5px 6px;max-width:130px}
 /* The frame is fitted whole in what is left, whichever side binds. */
-.stand {flex:1;min-height:0;margin:20px;display:grid;place-items:center;position:relative;container-type:size}
+.stand {flex:1;min-height:0;margin:20px 20px 52px;display:grid;place-items:center;position:relative;container-type:size}
 .screen {position:relative;width:min(100cqw,100cqh*var(--ratio));aspect-ratio:var(--ratio);cursor:crosshair;box-shadow:0 8px 30px #0003;background:var(--bg);touch-action:none;user-select:none}
 .screen img {width:100%;height:100%;max-width:none;max-height:none}
 .screen.operating {cursor:pointer}
@@ -274,7 +274,8 @@ html:has(.details[open]) {overflow:hidden}
 /* A marked frame, no longer the app's own, wears the sand rule. */
 .screen.active {outline:3px solid var(--sand);outline-offset:4px}
 .screen .pin {width:24px;height:24px;font-size:12px}
-.frozen {position:absolute;bottom:8px;margin:0;display:flex;gap:12px;background:var(--fg);color:var(--bg);border-radius:9px;padding:5px 12px;font-size:13px;box-shadow:0 4px 18px #0003}
+/* Under the picture, in room always kept for it: it covers nothing to note, and the picture stays where it is. */
+.frozen {position:absolute;bottom:-42px;margin:0;display:flex;gap:12px;background:var(--fg);color:var(--bg);border-radius:9px;padding:5px 12px;font-size:13px;box-shadow:0 4px 18px #0003}
 .frozen .resume {text-decoration:underline;text-underline-offset:3px}
 .stand .empty {padding:0;margin:0}
 .gate {max-width:360px;text-align:center;font-size:14px;line-height:1.7}
@@ -290,15 +291,15 @@ html:has(.details[open]) {overflow:hidden}
 .annotate {display:grid;gap:12px}
 .annotate p {margin:0}
 .annotate .hint,.tree .hint {color:var(--muted);font-size:13px;line-height:1.7}
-.notes2 {list-style:none;margin:0;padding:0;display:grid;gap:12px}
-.notes2 li {display:flex;gap:9px;align-items:flex-start}
-.notes2 li>div {flex:1;min-width:0}
-.notes2 .number {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:#fff;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
-.notes2 textarea {display:block;width:100%;font:inherit;font-size:14px;line-height:1.45;color:inherit;background:var(--soft);border:0;border-radius:7px;padding:7px 9px;resize:none;field-sizing:content;min-height:56px}
-.notes2 textarea:focus-visible {outline:2px solid var(--positive);outline-offset:1px}
-.notes2 .place {display:block;margin-top:4px;font-size:12px}
-.notes2 .refused {margin-top:5px;border-left:2px solid var(--sand);padding-left:8px;font-size:13px;line-height:1.5}
-.notes2 .drop {color:var(--muted);padding:2px 4px;font-size:16px}
+.marked-notes {list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.marked-notes li {display:flex;gap:9px;align-items:flex-start}
+.marked-notes li>div {flex:1;min-width:0}
+.marked-notes .number {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:#fff;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
+.marked-notes textarea {display:block;width:100%;font:inherit;font-size:14px;line-height:1.45;color:inherit;background:var(--soft);border:0;border-radius:7px;padding:7px 9px;resize:none;field-sizing:content;min-height:56px}
+.marked-notes textarea:focus-visible {outline:2px solid var(--positive);outline-offset:1px}
+.marked-notes .place {display:block;margin-top:4px;font-size:12px}
+.marked-notes .refused {margin-top:5px;border-left:2px solid var(--sand);padding-left:8px;font-size:13px;line-height:1.5}
+.marked-notes .drop {color:var(--muted);padding:2px 4px;font-size:16px}
 .annotate .line {gap:8px;flex-wrap:wrap;justify-content:flex-start}
 .annotate .hand {background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .annotate .copied {display:grid;gap:2px;border-left:2px solid var(--positive);padding-left:10px}
@@ -310,13 +311,14 @@ html:has(.details[open]) {overflow:hidden}
 .side .host small {font-size:12px}
 .side .host .line {justify-content:flex-start;gap:8px;flex-wrap:wrap}
 .side .host button {border:0;color:var(--muted);padding:2px 0;margin-right:8px;text-decoration:underline;text-underline-offset:4px}
-@media(max-width:1180px){.live.bench {grid-template-columns:200px minmax(0,1fr) 250px}.choices .keys {display:none}.bench .side {padding:14px}}
+@media(max-width:1180px){.live.bench {grid-template-columns:200px minmax(0,1fr) 250px}.bench .side {padding:14px}}
+@media(max-width:1400px){.choices .keys {display:none}}
 /* Narrow, the bench folds as the studio's desk does: the picture first, the apps under it, then the notes, and the page scrolls. */
 @media(max-width:720px){
  .live.bench {display:flex;flex-direction:column;height:auto}
  .middle {order:-1}
  .choices {padding:8px 12px}
- .stand {flex:none;height:54dvh;margin:16px}
+ .stand {flex:none;height:54dvh;margin:16px 16px 52px}
  .bench .column {overflow:visible;padding:12px 16px;border:0}
  .bench .tree {border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:4px}
  .app-row {width:auto}
