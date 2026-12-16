@@ -22,8 +22,7 @@ moon prove
 # Every scratch directory a test makes is gone after: one the steps up to the
 # browser tests leave (its maker ended) fails below, named
 # (scripts/scratch-left.sh).
-scratch_before=$(mktemp)
-trap 'rm -f "$scratch_before"' EXIT
+scratch_before=_build/scratch-before
 scripts/scratch-left.sh list >"$scratch_before"
 # The tests, the real binary's among them, run by slimfit in place of
 # `moon test`: it holds the change to its baseline (`slimfit help
