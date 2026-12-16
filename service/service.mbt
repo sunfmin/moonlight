@@ -73,6 +73,8 @@ async fn answer(
     Verdicts => verdicts(store)
     RequestReview(version~, project~, flow~, note~) =>
       request_review(store, version, project, flow, note)
+    Withdraw(request~, reason~) => withdraw(store, request, reason)
+    Retire(versions~, reason~) => retire(store, versions, reason)
     Review(edit~) => review(store, db, body(edit))
     Flows => Receipt(body=flows(store).stringify())
     Owner => Receipt(body=owner_state(store).stringify())

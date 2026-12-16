@@ -34,7 +34,9 @@ let server,url
 async function start(){
   server=spawn(exe,['serve','--port','0','--no-discover'],{cwd,env,stdio:['ignore','pipe','inherit']})
   const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
-  url=JSON.parse(line).url
+  // A server that cannot start prints why in place of its url: fail with it.
+  url=(()=>{try{return JSON.parse(line).url}catch{}})()
+  assert.ok(url,`serve printed no url: ${line}`)
 }
 async function stop(){
   if(server && server.exitCode===null && !server.signalCode) {

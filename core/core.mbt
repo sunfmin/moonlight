@@ -38,6 +38,12 @@ pub(all) enum Request {
     flow~ : String,
     note~ : String,
   )
+  /// `moonlight request --withdraw <id> --reason <why>`: an agent's request
+  /// kept as superseded, with why.
+  Withdraw(request~ : Int32, reason~ : String)
+  /// `moonlight retire --version <id>… --reason <why>`: the subject of each
+  /// version leaves its project's wall, with why, until a newer version.
+  Retire(versions~ : Array[Int32], reason~ : String)
   /// `POST /review`: an edit of a review, its JSON as text.
   Review(edit~ : String)
   /// `GET /flows`: every flow of every project whose source is known.

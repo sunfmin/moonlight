@@ -28,6 +28,7 @@
 - An **app** is a project and its source repository, as its providers name them: its iOS and its macOS endpoint are one app. A live session opens on one app and stays with it, and its notes are filed under that project.
 - A **link** to a scene is 现场's address naming a **place**: the app, the target, the scenario and the variant. It only shows: opening one acts on nothing.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
+- An agent **withdraws** a request it no longer means, and **retires** a subject the app no longer draws, each with why: the request stands superseded; a retired subject's versions leave the wall as history until a newer one, and what was asked of it before stands superseded. Neither touches a verdict.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.
 - The **owner key** is the one passkey the owner enrolled. A verdict is its signature over a **statement** of what the verdict covers.

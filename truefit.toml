@@ -562,3 +562,19 @@ name = "link-session-ended"
 says = "A provider lists its scenes only to a session, so the command opens one of its own and ends it."
 source = "docs/adr/0019-scene-link.md:19"
 check = ["test a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are"]
+
+# The promises of withdrawing a request and retiring a subject (ADR 0020).
+[[promise]]
+name = "withdraw-retire-keep-record"
+says = "Nothing is deleted, and a verdict is never written or hidden."
+source = "docs/adr/0020-withdraw-and-retire.md:5"
+check = [
+  "test an agent withdraws its request with why: it stands superseded and its subject no longer asks the owner",
+  "test a retired subject leaves the wall with its requests, its versions stay as history and an owner's verdict stands",
+]
+
+[[promise]]
+name = "retirement-keeps-approval"
+says = "A version the owner approved still answers approved, and `verdicts` judges every verdict as before."
+source = "docs/adr/0020-withdraw-and-retire.md:7"
+check = ["test a retired subject leaves the wall with its requests, its versions stay as history and an owner's verdict stands"]

@@ -106,4 +106,14 @@ pub let migrations : Array[String] = [
     #|DROP TABLE kept;
     #|DROP TABLE images;
   ),
+  // An agent withdraws a request, or retires a subject the app no longer
+  // draws, each with why: the subject's versions up to `through` leave the
+  // wall, as history. Neither touches a verdict.
+  (
+    #|CREATE TABLE withdrawals(request INTEGER PRIMARY KEY REFERENCES requests,
+    #|  reason TEXT NOT NULL, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|CREATE TABLE retirements(id INTEGER PRIMARY KEY, subject TEXT NOT NULL,
+    #|  through INTEGER NOT NULL, reason TEXT NOT NULL,
+    #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+  ),
 ]

@@ -117,27 +117,86 @@ fn uncaptured(target : String) -> Declined {
 /// version that cannot stand for its target, or names none, is history only:
 /// nothing is asked or decided by it (ADR 0007).
 fn of_version(tx : @db.Tx, version : Int32) -> Subject raise {
+  guard version_subject(tx, version)
+    is Some((Visual(target~, ..) as subject, eligibility)) else {
+    raise Declined("没有这个版本")
+  }
+  subject.targeted()
+  guard eligibility == "" else {
+    raise Declined(
+      "这张图不能用于认可：\{@review.eligibility_label(eligibility)}。只作历史；请在\{@review.target_label(target)}的真机宿主上重新截取",
+    )
+  }
+  subject
+}
+
+///|
+/// The subject of version `version`, whatever it can stand for, with its
+/// eligibility; none for a version the store does not keep.
+fn version_subject(tx : @db.Tx, version : Int32) -> (Subject, String)? raise {
   guard tx.query(
       "SELECT project,screen,scenario,variant,target,eligibility FROM history WHERE id=?",
       [Int(version)],
     )
     is [row] else {
-    raise Declined("没有这个版本")
+    return None
   }
-  let subject = Visual(
-    project=row.text(0),
-    screen=row.text(1),
-    scenario=row.text(2),
-    variant=row.text(3),
-    target=row.text(4),
+  Some(
+    (
+      Visual(
+        project=row.text(0),
+        screen=row.text(1),
+        scenario=row.text(2),
+        variant=row.text(3),
+        target=row.text(4),
+      ),
+      row.text(5),
+    ),
   )
-  subject.targeted()
-  guard row.text(5) == "" else {
-    raise Declined(
-      "这张图不能用于认可：\{@review.eligibility_label(row.text(5))}。只作历史；请在\{@review.target_label(row.text(4))}的真机宿主上重新截取",
-    )
+}
+
+///|
+/// The latest retirement of each subject, `subject` alone when not "": its
+/// subject's key, reason, time, and whether it holds, as no version of the
+/// subject but a live capture came after it.
+fn retirements(
+  tx : @db.Tx,
+  subject~ : String = "",
+) -> Map[String, Retirement] raise {
+  let kept : Map[String, Retirement] = Map([])
+  for
+    r in tx.query(
+      (
+        #|SELECT subject,reason,at,NOT EXISTS(SELECT 1 FROM history h WHERE h.id>r.through
+        #|  AND h.project=r.subject->>'project' AND h.screen=r.subject->>'screen'
+        #|  AND h.scenario=r.subject->>'scenario' AND h.variant=r.subject->>'variant'
+        #|  AND h.target=coalesce(r.subject->>'target','') AND h.eligibility<>?)
+        #|FROM retirements r WHERE ? IN ('',subject) ORDER BY id
+      ),
+      [Text(@review.live_capture), Text(subject)],
+    ) {
+    kept[r.text(0)] = {
+      why: "已退役：\{r.text(1)}",
+      at: r.text(2),
+      holds: r.int(3) == 1,
+    }
   }
-  subject
+  kept
+}
+
+///|
+/// Why `subject` is retired now, or "" while it is not.
+fn retirement(tx : @db.Tx, subject : Subject) -> String raise {
+  gone(retirements(tx, subject=subject.key()), subject.key())
+}
+
+///|
+/// Why the subject `key` is retired now, among `retirements`, or "".
+fn gone(retirements : Map[String, Retirement], key : String) -> String {
+  match retirements.get(key) {
+    Some({ holds: true, why, .. }) => why
+    _ => ""
+  }
 }
 
 ///|
@@ -269,6 +328,8 @@ async fn named(
     Some(id) =>
       reading(store, tx => {
         let subject = of_version(tx, id)
+        let gone = retirement(tx, subject)
+        guard gone == "" else { raise Declined(gone) }
         (subject, latest(tx, subject))
       })
     None => {
@@ -356,6 +417,19 @@ priv struct Asked {
   subject : Json
   note : String
   at : String
+  /// Why its agent withdrew it, "" while it stands.
+  withdrawn : String
+}
+
+///|
+/// An agent's retirement of a visual subject the app no longer draws: its
+/// versions so far leave the wall while it `holds`, and what was asked of
+/// it before stands superseded, with why. A newer version brings it back.
+priv struct Retirement {
+  /// `已退役：` and the agent's reason.
+  why : String
+  at : String
+  holds : Bool
 }
 
 ///|
@@ -364,6 +438,8 @@ priv struct Asked {
 priv struct Record {
   verdicts : Array[Kept]
   requests : Array[Asked]
+  /// The latest retirement of each subject, by its key.
+  retirements : Map[String, Retirement]
 }
 
 ///|
@@ -375,7 +451,7 @@ async fn record(
   store : @db.Store,
   kind~ : String = "",
 ) -> Record raise @db.StoreError {
-  let (verdicts, keys, requests) = store.read(tx => {
+  let (verdicts, keys, requests, retirements) = store.read(tx => {
     let keys : Map[String, Bytes] = Map([])
     for row in tx.query("SELECT credential,key FROM owners", []) {
       keys[row.text(0)] = row.blob(1)
@@ -406,7 +482,11 @@ async fn record(
       })
     }
     let requests : Array[Asked] = []
-    for r in tx.query("SELECT id,subject,note,at FROM requests ORDER BY id", []) {
+    for
+      r in tx.query(
+        "SELECT r.id,r.subject,r.note,r.at,coalesce(w.reason,'') FROM requests r LEFT JOIN withdrawals w ON w.request=r.id ORDER BY r.id",
+        [],
+      ) {
       requests.push({
         id: r.int(0),
         key: r.text(1),
@@ -415,9 +495,10 @@ async fn record(
         },
         note: r.text(2),
         at: r.text(3),
+        withdrawn: r.text(4),
       })
     }
-    (verdicts, keys, requests)
+    (verdicts, keys, requests, retirements(tx))
   })
   let chain : Map[String, String] = Map([])
   for v in verdicts {
@@ -438,7 +519,20 @@ async fn record(
     chain[v.key] = hex(@crypto.sha256(@utf8.encode(v.text)))
     v.verified = signed && chained
   }
-  { verdicts, requests, }
+  { verdicts, requests, retirements, }
+}
+
+///|
+/// Why `request` stands no more for having been withdrawn, or asked before
+/// its subject was retired, or "".
+fn Record::ended(self : Record, request : Asked) -> String {
+  if request.withdrawn != "" {
+    return "已撤回：\{request.withdrawn}"
+  }
+  match self.retirements.get(request.key) {
+    Some(retirement) if request.at <= retirement.at => retirement.why
+    _ => ""
+  }
 }
 
 ///|
@@ -447,6 +541,8 @@ async fn record(
 /// decides: an approval of what it no longer is reopens it, with why; else
 /// the latest request since. `version` is the version shown, for a visual
 /// subject, whose approval of another version leaves it to its requests.
+/// A retired subject stands superseded, but where the owner approved it: a
+/// verdict stands as given.
 fn Record::standing(
   self : Record,
   tx : @db.Tx,
@@ -458,6 +554,7 @@ fn Record::standing(
     return Superseded(why)
   }
   let key = subject.key()
+  let gone = gone(self.retirements, key)
   let latest = self.verdicts
     .iter()
     .filter(v => v.verified && v.key == key)
@@ -469,14 +566,23 @@ fn Record::standing(
       Some(Object(o)) if o.get("version") is Some(Number(n, ..)) =>
         if n.to_int() == version {
           return Approved(v.at)
-        } else if stale != "" {
+        } else if stale != "" && gone == "" {
           return Reopened(stale)
         }
-      _ => return if stale == "" { Approved(v.at) } else { Reopened(stale) }
+      _ if stale == "" => return Approved(v.at)
+      _ if gone == "" => return Reopened(stale)
+      _ => ()
     }
   }
+  if gone != "" {
+    return Superseded(gone)
+  }
   let since = latest.map(v => v.at).unwrap_or("")
-  match self.requests.iter().filter(r => r.key == key && r.at > since).last() {
+  match
+    self.requests
+    .iter()
+    .filter(r => r.key == key && r.at > since && self.ended(r) == "")
+    .last() {
     Some(r) => Requested(r.note)
     None => Open
   }
