@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 13429,
-      "test_lines": 6959,
-      "tests": 141,
+      "prod_lines": 14011,
+      "test_lines": 7080,
+      "tests": 151,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 2885,
+      "covered_lines": 3051,
       "uncovered_lines": 195
     }
   },
@@ -119,14 +119,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "service/registration.mbt",
-      "start": 93,
-      "end": 126,
-      "hash": "9c807fb40aa6fb7e",
-      "reason": "run through the built program by tests/sources.mjs (a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it; an interrupted add is found registered) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (a checkout on another base is refused)"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/tracker.mbt",
       "start": 138,
       "end": 172,
@@ -152,10 +144,19 @@
     {
       "suite": "moonbit",
       "file": "help/request.mbt",
-      "start": 71,
+      "start": 435,
       "end": 496,
-      "hash": "6da3d11a0344aeb7",
-      "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: the generator of a tool's Request from its manual. Moonlight writes its Request by hand, so only field_faults of it runs here; deleting it fails, as help/help.mbt calls it and tide-cli upgrade writes it again"
+      "hash": "505ed351763b8c12",
+      "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: Help::request, argv read as a generated Request's JSON. Moonlight writes its Request by hand, so nothing here calls it; tide-cli upgrade writes it again if deleted"
+    }
+  ],
+  "kept_mutants": [
+    {
+      "suite": "moonbit",
+      "mutant": "help/request.mbt: replace word == \"\" with false in pascal [m-dd9f7dfd12e9983c]",
+      "at": "44:8",
+      "hash": "935d9e7291126042",
+      "reason": "Equivalent: the branch is taken only by the empty word, for which the other one gives the same: \"\"[:1] and \"\"[1:] are both \"\". Run on a name with an empty word (note--book): NoteBook either way."
     }
   ],
   "kept_levels": [
@@ -174,8 +175,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 726,
-      "test_seconds": 11.023
+      "uncovered_lines": 821,
+      "test_seconds": 7.151
     }
   }
 }

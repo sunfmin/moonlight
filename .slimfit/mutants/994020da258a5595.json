@@ -1,0 +1,40 @@
+{
+  "tree": "f12e768aa78eba5f37fa4d5eb5d52069a2dbe8d3+f103aadc74a93f62",
+  "picker": "codex:01a28007-3f62-7c83-bc69-11d1092cf5e8:default",
+  "author": "claude-code:a38e0855-555d-505f-b657-a93782e00ced:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "store/store.mbt:14:6: replace since.length() == 0 || since.length() > 18 with false in after [m-98671d82cc28243a]",
+        "why": "The cursor tests cover multi-digit resume and a non-digit refusal, so a 19-digit decimal that still fits in Int64 could slip through.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:440:48: replace != with == in Help::arguments [m-963529eb5f03adfa]",
+        "why": "The help tests may check that arguments appear without checking which defaults get a rendered line.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/request.mbt:264:8: replace verbed with false in Help::request_source [m-56e5af7e70e43130]",
+        "why": "The hand-written Request can keep passing even if the generator emits verb cases without their enum declaration.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/request.mbt:419:8: replace !self.read.contains(key) with false in Fields::end [m-59b7f82a08f5e5b7]",
+        "why": "A valid request decodes either way, so this needs a generated decoder exercised with an extra key.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/request.mbt:534:34: replace || with && in field_faults [m-c6bc5000d842b49d]",
+        "why": "A duplicated JSON key shared by a common field and a verb-specific field could escape validation unless a test declares that overlap.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 613
+}
