@@ -376,11 +376,14 @@ extern "js" fn save_recording(
   #|   })
 
 ///|
-/// What a new state says changed in the scene since the one shown: a new
-/// generation from elsewhere is a reload by the provider, which makes the
-/// shown controls stale.
+/// What a new state says happened to the scene shown: a new generation of
+/// the same one is a reload. Another scene or variant was chosen, and says
+/// nothing.
 fn transition(before : @wire.State, after : @wire.State) -> String {
-  if before.generation == 0 || before.generation == after.generation {
+  if before.generation == 0 ||
+    before.generation == after.generation ||
+    before.scenario != after.scenario ||
+    before.variant != after.variant {
     return ""
   }
   "场景已重载（第 \{after.generation} 代），控件已刷新"
@@ -722,7 +725,8 @@ fn live_update(
       if state.frame != l.shown {
         fetches.push(picture(l, send))
       }
-      if lost != "" || changed != "" {
+      // The controls of another generation are stale.
+      if lost != "" || state.generation != l.state.generation {
         fetches.push(call(l, "inspect", "", t => Inspected(t), send))
       }
       (with_live({ ..next, shown: state.frame, }), @cmd.batch(fetches))

@@ -24,16 +24,25 @@ export async function provider(port=0,options={}) {
 
 // The reference provider as the app `project`, on `hosts`, registered under
 // `state`: the reference names one app alone, so a server before it answers
-// New Session with this one.
-export async function registeredApp(project,hosts,state) {
+// New Session with this one. `scenes`, each [id, title], are the scenes it
+// lists, each drawn as the reference draws its only one.
+export async function registeredApp(project,hosts,state,scenes=[['moonlight.conformance','Conformance']]) {
   const behind=await provider(0,{hosts})
+  const only='"scenario":"moonlight.conformance"',shown=new Map()
   const app={project,origin:`https://example.invalid/${project}.git`,root:''}
   const server=http.createServer(async (req,res)=>{
     const chunks=[]
     for await(const chunk of req)chunks.push(chunk)
-    const r=await fetch(behind.url+req.url,{method:req.method,headers:{'content-type':'application/json'},
-      body:chunks.length?Buffer.concat(chunks):undefined})
-    const json=await r.json()
+    const id=req.url.split('/')[2]
+    let body=chunks.length?Buffer.concat(chunks).toString():undefined
+    const asked=body&&JSON.parse(body).scenario
+    if(scenes.some(([scene])=>scene===asked)) {
+      shown.set(id,asked)
+      body=JSON.stringify({...JSON.parse(body),scenario:'moonlight.conformance'})
+    }
+    const r=await fetch(behind.url+req.url,{method:req.method,headers:{'content-type':'application/json'},body})
+    const json=JSON.parse((await r.text()).replaceAll(only,`"scenario":"${shown.get(id)??scenes[0][0]}"`))
+    if(json.value?.scenarios)json.value.scenarios=scenes.map(([id,title])=>({...json.value.scenarios[0],id,title}))
     if(json.value?.capabilities)json.value.capabilities['moonlight:app']=app
     res.writeHead(r.status,{'content-type':'application/json'}).end(JSON.stringify(json))
   })

@@ -206,9 +206,11 @@ async function owner(t) {
   console.log('Owner public key shown and copied passed')
   await live(page,{url:local,cli,capture,images:manifest})
   console.log('Owner live session on the reference provider, capture and isolation passed')
+  await fits(page,local)
+  console.log('The whole frame in view for an iPhone, iPad and Mac scene passed')
   await page.setViewportSize({width:1280,height:844})
   await apps(t,page,manifest)
-  console.log('Owner choosing between live apps passed')
+  console.log('Owner notes across two live apps, filed and copied together, passed')
   await page.close()
   return manifest
 }
@@ -221,7 +223,6 @@ async function live(page,{url,cli,capture,images}) {
   await page.getByRole('button',{name:'现场',exact:true}).click()
   await page.click('.live .start')
   await page.waitForSelector('.screen img')
-  await page.waitForSelector('.control')
   const session=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('moonlight-live')))
   assert.equal(session.role,'owner')
   const call=(path,body,token=session.token,id=session.id)=>page.evaluate(async ([path,body,token,id])=>{
@@ -229,109 +230,85 @@ async function live(page,{url,cli,capture,images}) {
     return {status:r.status,json:await r.json().catch(()=>null)}
   },[path,body,token,id])
 
-  // Another variant, from the list, by the next and by the arrows; in a
-  // field the arrows stay in it.
-  const shows=(label,count)=>page.waitForFunction(([label,count])=>
-    document.querySelector('.identity')?.textContent.includes(label) &&
-    document.querySelector('.rail .pick.active')?.textContent===label &&
-    document.querySelector('.console .steps span')?.textContent===count,[label,count])
-  const first=await page.innerText('.rail .pick >> nth=0')
-  assert.equal(await page.locator('.rail .scenario small').count(),1)
-  await page.click('.rail .pick >> nth=1')
-  await shows('zh-Hans dark 390×844','2 / 4')
-  // The third and fourth are the first at two text sizes, each in its label.
-  const labels=await page.locator('.rail .pick').allInnerTexts()
-  assert.deepEqual(labels.slice(2),[`${first} large`,`${first} accessibility3`])
-  await page.click('.console .next')
-  await shows(labels[2],'3 / 4')
-  await page.keyboard.press('ArrowLeft')
-  await shows('zh-Hans dark 390×844','2 / 4')
-  await page.focus('.type input')
-  await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(300)
-  await shows('zh-Hans dark 390×844','2 / 4')
-  await page.getByRole('button',{name:/姓名/}).click()
-  await page.fill('.type input','Ada')
-  await page.click('.type button')
-  await page.waitForFunction(()=>document.querySelector('.type input').value==='')
-  // The app is acted on from the console only: submit is its control there.
-  const actions=async()=>(await call('recording')).json.actions.length
-  await page.locator('.control').filter({has:page.locator('small',{hasText:/^submit$/})}).click()
-  let status
-  for (let i=0;i<50 && status!=='已登录：Ada';i++) {
-    const {json}=await call('inspect')
-    status=json.controls.find(c=>c.semanticId==='status').value
-    await page.waitForTimeout(100)
+  // The picture's points, as the scene counts them, wherever it is fitted.
+  const on=async(x,y)=>{
+    const b=await page.locator('.screen').boundingBox()
+    return [b.x+x*b.width/390,b.y+y*b.height/844]
   }
-  assert.equal(status,'已登录：Ada')
+  const actions=async()=>(await call('recording')).json.actions
+  const says=text=>page.waitForFunction(t=>document.querySelector('.identity')?.textContent.includes(t),text)
+  const idle=()=>page.waitForSelector('.screen:not(.busy)')
 
-  // The console's ↓ beside the list scrolls it in the app: the row below
-  // its end comes into the inspection and the console's controls.
-  await page.waitForFunction(()=>!document.querySelector('.scrolls .down')?.disabled)
-  await page.locator('.scrolls li').filter({has:page.locator('small',{hasText:/^feed$/})}).locator('.down').click()
-  await page.waitForSelector('.control small:text-is("message:5")')
-  assert((await call('inspect')).json.controls.some(c=>c.semanticId==='message:5'))
-  const scrolls=(await call('recording')).json.actions.filter(r=>r.action.kind==='scroll')
-  assert(scrolls.length===1&&scrolls[0].action.semanticId==='feed'&&scrolls[0].action.deltaY>0)
-  // The wheel over the frame, over the list too, only pans the picture: the
-  // app sees nothing.
-  await page.$eval('.scene',s=>{s.scrollTop=s.scrollHeight})
-  const shown=await page.locator('.screen').boundingBox()
-  const at=(x,y)=>({x:shown.x+x*shown.width/390,y:shown.y+y*shown.height/844})
-  const list=at(40,600)
-  assert(list.y>0&&list.y<844,`the list is on screen: ${JSON.stringify(shown)}`)
-  const before=await actions()
-  await page.mouse.move(list.x,list.y)
+  // Another variant, one click for each facet the scene's variants differ in.
+  await page.click('.segments.appearance button:text-is("深色")')
+  await says('zh-Hans dark 390×844')
+  assert.deepEqual(await page.locator('.facet').evaluateAll(all=>all.map(s=>s.getAttribute('aria-label'))),['语言','字号'])
+  await idle()
+  assert.equal(await page.locator('.live .status').count(),0,'a variant chosen is no reload')
+
+  // 标注, the default: the wheel, a click and a drag reach no app.
+  await page.mouse.move(...await on(40,600))
   await page.mouse.wheel(0,200)
-  await page.waitForTimeout(300)
+  await page.mouse.click(...await on(100,240))
+  // The note's field has focus at once.
+  await page.waitForFunction(()=>document.activeElement?.matches('.notes2 li textarea'))
+  await page.keyboard.type('Submit sits too close to the field above')
+  const [from,to]=[await on(16,96),await on(374,312)]
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move((from[0]+to[0])/2,(from[1]+to[1])/2,{steps:4})
+  await page.mouse.move(...to,{steps:4})
+  await page.mouse.up()
+  await page.waitForFunction(()=>document.querySelectorAll('.notes2 li').length===2 &&
+    document.querySelector('.screen .box .pin')?.textContent==='2')
+  assert.deepEqual(await actions(),[],'no press, drag or wheel of 标注 reaches the app')
+
+  // 操作 App: a press acts on the control there and is named, what hits
+  // nothing or changes nothing says so, typing goes to the field pressed,
+  // the wheel scrolls the list under the pointer, and no note is made.
+  await page.click('.segments.mode button:text-is("操作 App")')
+  await page.waitForSelector('.screen.operating:not(.active)')
+  await page.mouse.click(...await on(100,120))
+  await page.waitForSelector('.type input')
+  await page.fill('.type input','Ada')
+  await page.click('.type button:not([disabled])')
+  await page.waitForFunction(()=>document.querySelector('.type input').value==='')
+  await idle()
+  await page.mouse.click(...await on(100,240))
+  await page.waitForFunction(()=>/刚点了「/.test(document.querySelector('.pressed')?.textContent||''))
+  await idle()
+  const status=(await call('inspect')).json.controls.find(c=>c.semanticId==='status').value
+  assert.equal(status,'已登录：Ada')
+  await capture('live','operating')
+  await page.mouse.click(...await on(5,5))
+  await says('这里没有能点的东西')
+  await idle()
+  await page.mouse.move(...await on(40,600))
+  await page.mouse.wheel(0,150)
+  for(let i=0;i<50&&!(await actions()).some(r=>r.action.kind==='scroll');i++)await page.waitForTimeout(100)
+  const scrolls=(await actions()).filter(r=>r.action.kind==='scroll')
+  assert(scrolls.length>0&&scrolls.every(r=>r.action.semanticId==='feed'&&r.action.deltaY>0),JSON.stringify(scrolls))
+  await idle()
+  assert.equal(await page.locator('.notes2 li').count(),2,'操作 App makes no note')
 
   // Reload keeps the text and says so.
-  await page.click('.console .reload')
+  await page.click('.side .reload')
   await page.waitForSelector('.live .status')
   assert.match(await page.innerText('.live .status'),/重载/)
-  await page.waitForFunction(()=>!document.querySelector('.console .reload')?.disabled)
-  // The reloaded frame is the one shown before it is annotated.
-  const reloaded=(await call('state')).json.state.frame
-  await page.waitForFunction(n=>document.querySelector('.identity')?.textContent.includes(`第 ${n} 帧`),reloaded)
+  await idle()
 
-  // A click on the frame acts on nothing: it freezes the frame and drops a
-  // numbered point. A drag draws a numbered box on the same frame.
-  const acted=await actions()
-  assert.equal(acted,before,'the wheel over the frame reaches no app')
-  await page.$eval('.scene',s=>{s.scrollTop=0})
-  await page.evaluate(()=>scrollTo(0,0))
-  const framed=await page.locator('.screen').boundingBox()
-  const on=(x,y)=>({x:framed.x+x*framed.width/390,y:framed.y+y*framed.height/844})
-  const submit=on(100,240)
-  await page.mouse.click(submit.x,submit.y)
-  await page.waitForSelector('.screen.active .pin')
-  // The note's field takes the keys without moving the frame under the
-  // pointer.
-  assert.deepEqual(await page.locator('.screen').boundingBox(),framed)
-  const [from,to]=[on(16,96),on(374,312)]
-  await page.mouse.move(from.x,from.y)
-  await page.mouse.down()
-  await page.mouse.move((from.x+to.x)/2,(from.y+to.y)/2,{steps:4})
-  await page.mouse.move(to.x,to.y,{steps:4})
-  await page.mouse.up()
-  await page.waitForFunction(()=>document.querySelectorAll('.annotate li').length===2 &&
-    document.querySelector('.screen .box .pin')?.textContent==='2',null,{timeout:3000}).catch(async e=>{
-    throw new Error(e.message+' '+await page.innerHTML('.screen')+' | '+await page.innerText('.annotate'))
-  })
-  assert.equal(await actions(),acted,'a click or a drag on the frame sends no action')
-  assert(await page.locator('.annotate .deliver').isDisabled())
-  // Frozen, the console's actions wait, so the app stays on the frame.
-  assert(await page.locator('.console .reload').isDisabled())
-  await page.fill('.annotate li >> nth=0 >> input','Submit sits too close to the field above')
-  await page.fill('.annotate li >> nth=1 >> input','Tighten this group')
-  await page.mouse.move(0,0)
-  assert(!await page.locator('.annotate .hand').isDisabled())
+  // The app has moved on; a note's number leads back to its own picture,
+  // and its field takes the rest of its words.
+  await page.click('.notes2 .number >> nth=0')
+  await page.waitForSelector('.screen.active:not(.operating) .pin')
+  assert.equal(await page.locator('.screen.active .pin').count(),2)
+  await page.fill('.notes2 li >> nth=1 >> textarea','Tighten this group')
   await capture('live','annotating')
 
   // «复制上下文», the default on Enter, copies the selection's context for
-  // the owner's own agent and opens its discussion; the frame stays frozen.
+  // the owner's own agent and opens its discussion; the notes stay.
   const count=cli('feedback').versions.length
-  await page.press('.annotate li >> nth=1 >> input','Enter')
+  await page.press('.notes2 li >> nth=1 >> textarea','Enter')
   await page.waitForSelector('.annotate .copied strong')
   assert.equal(await page.innerText('.annotate .copied strong'),'已复制')
   const context=await page.evaluate(()=>navigator.clipboard.readText())
@@ -383,7 +360,7 @@ async function live(page,{url,cli,capture,images}) {
   const small=await page.locator('.screen').boundingBox()
   await page.mouse.click(small.x+small.width/2,small.y+small.height*0.4)
   await page.waitForSelector('.screen.active .pin')
-  await page.fill('.annotate li >> nth=0 >> input','Status line wraps')
+  await page.fill('.notes2 li >> nth=0 >> textarea','Status line wraps')
   await narrow('live','annotating')
   await page.click('.annotate .discard')
   await page.waitForSelector('.screen:not(.active)')
@@ -433,69 +410,147 @@ async function live(page,{url,cli,capture,images}) {
   await page.goto(url)
   await page.getByRole('button',{name:'现场',exact:true}).click()
   await page.click('.live .start')
-  await page.waitForFunction(()=>document.querySelectorAll('.rail .pick').length===4)
-  const rows=(await page.locator('.rail .pick').allInnerTexts()).slice(0,2)
-  assert.deepEqual(rows,ids.map(id=>`es light 393×852 · ${id}`))
-  await page.click('.rail .pick >> nth=1')
-  await shows(rows[1],'2 / 4')
+  const facet=page.locator('.facet[aria-label="变体"]')
+  await facet.waitFor()
+  assert.deepEqual(await facet.locator('option').allInnerTexts(),ids)
+  await idle()
+  await facet.selectOption(ids[1])
+  await says(ids[1])
   await capture('live','sizes')
-  await page.setViewportSize({width:390,height:844})
-  await narrow('live','sizes')
-  assert(await page.$eval('.live .rail',r=>r.scrollWidth<=r.clientWidth),'a long row is cut off at the rail')
 }
 
-// Two apps, both on the iPhone, one on the Mac too: the owner chooses one,
-// its name stays with the scene, another opens with no second passkey, and
-// the last one chosen is chosen when the page is opened again.
+// The whole frame is in view, with its width or its height filled, at the
+// window sizes of a laptop and a small tablet, whatever the platform.
+async function fits(page,url) {
+  const [variant]=profile.conformanceScenario.variants
+  const was={...variant}
+  try {
+    for(const [platform,width,height] of [['iPhone',402,874],['iPad',1032,1376],['Mac',1280,800]]) {
+      Object.assign(variant,{width,height})
+      await page.goto('about:blank')
+      await page.setViewportSize({width:1440,height:900})
+      await page.goto(url)
+      await page.getByRole('button',{name:'现场',exact:true}).click()
+      await page.click('.live .start')
+      await page.waitForSelector('.screen img')
+      await page.click(`.segments.platform button:text-is("${platform}")`)
+      await page.waitForSelector(`.segments.platform button.active:text-is("${platform}")`)
+      await page.waitForSelector('.screen:not(.busy) img')
+      for(const size of [{width:1440,height:900},{width:1024,height:768}]) {
+        await page.setViewportSize(size)
+        const seen=await page.evaluate(()=>{
+          const box=e=>{const {left,top,right,bottom,width,height}=document.querySelector(e).getBoundingClientRect();return {left,top,right,bottom,width,height}}
+          return {screen:box('.screen'),stand:box('.stand'),page:[document.documentElement.scrollHeight,innerHeight]}
+        })
+        const said=`${platform} at ${size.width}×${size.height}: ${JSON.stringify(seen)}`
+        const {screen,stand}=seen
+        assert(screen.left>=stand.left-1&&screen.right<=stand.right+1&&screen.top>=stand.top-1&&screen.bottom<=stand.bottom+1&&stand.bottom<=size.height,said)
+        assert(Math.abs(screen.width/screen.height-width/height)<0.01,said)
+        assert(Math.abs(screen.width-stand.width)<1||Math.abs(screen.height-stand.height)<1,said)
+        assert(seen.page[0]<=seen.page[1],'the page does not scroll: '+said)
+      }
+    }
+  } finally {Object.assign(variant,was)}
+}
+
+// Two apps, BeanLog without an iPad or a Mac: the owner notes a scene of
+// each, with one sign-in, and both notes are copied as one context and filed
+// each under its own app's project, on the picture it was made on.
 async function apps(t,page,images) {
   await t.stop()
   const state=t.env.XDG_STATE_HOME
-  const running=[await registeredApp('TeaShelf',REFERENCE_HOSTS,state),
-    await registeredApp('BeanLog',REFERENCE_HOSTS.filter(h=>h.runtime.platform!=='macos'),state)]
+  const running=[await registeredApp('TeaShelf',REFERENCE_HOSTS,state,[['shelf','茶架'],['detail','茶的详情'],['empty','没有茶']]),
+    await registeredApp('BeanLog',REFERENCE_HOSTS.filter(h=>h.runtime.deviceFamily==='iphone'),state,[['list','豆子列表'],['brew','冲煮记录']])]
   try {
     await t.start({provider:false})
     await page.evaluate(()=>{sessionStorage.clear();localStorage.clear()})
     const nonces=[]
     page.on('request',r=>{if(r.url().endsWith('/owner/nonce'))nonces.push(r.url())})
+    const app=name=>page.locator('.app-row').filter({hasText:name})
+    const scene=title=>page.locator('.scene').filter({hasText:title})
     const enter=async()=>{
       await page.goto('about:blank')
       await page.goto(t.url.replace('127.0.0.1','localhost'))
       await page.getByRole('button',{name:'现场',exact:true}).click()
-      await page.waitForSelector('.live select.app-choice')
+      await app('BeanLog').waitFor()
     }
-    const shown=css=>page.$eval(css,s=>s.selectedOptions[0].textContent)
+    const shown=(name,title)=>page.waitForFunction(([name,title])=>
+      document.querySelector('.identity .app-name')?.textContent===name &&
+      document.querySelector('.identity .title')?.textContent===title &&
+      document.querySelector('.screen:not(.busy) img'),[name,title])
+    const wide=shooter(page,{images,touch:false,width:1280,appearance:'light'})
+    const narrow=shooter(page,{images,touch:true,width:390,appearance:'light'})
+    const both=async state=>{
+      await wide('live',state)
+      await page.setViewportSize({width:390,height:844})
+      await narrow('live',state)
+      await page.setViewportSize({width:1280,height:844})
+    }
+    const tap=async(x,y)=>{
+      const b=await page.locator('.screen').boundingBox()
+      await page.mouse.click(b.x+x*b.width,b.y+y*b.height)
+    }
     await enter()
-    // None is chosen for the owner: they choose, the app before its platform.
-    assert.deepEqual(await page.locator('select.app-choice option').allInnerTexts(),['选一个 App…','BeanLog','TeaShelf'])
+    // None is chosen for the owner: they choose, then sign in once.
     assert(await page.locator('.live .start').isDisabled())
-    assert.equal(await page.locator('select.platform').count(),0)
-    await page.selectOption('select.app-choice',{label:'TeaShelf'})
-    await page.selectOption('select.platform','macos/mac')
-    await shooter(page,{images,touch:false,width:1280,appearance:'light'})('live','choosing')
-    await page.setViewportSize({width:390,height:844})
-    await shooter(page,{images,touch:true,width:390,appearance:'light'})('live','choosing')
-    await page.setViewportSize({width:1280,height:844})
+    await app('TeaShelf').click()
+    await page.click('.segments.platform button:text-is("Mac")')
+    await both('choosing')
     await page.click('.live .start')
+    await shown('TeaShelf','茶架')
+    // ↓ goes to the next scene, but not from a field.
+    await page.keyboard.press('ArrowDown')
+    await shown('TeaShelf','茶的详情')
+    await tap(0.3,0.2)
+    await page.waitForFunction(()=>document.activeElement?.matches('.notes2 textarea'))
+    await page.keyboard.type('标题离顶太近')
+    await page.keyboard.press('ArrowDown')
+    await page.waitForTimeout(300)
+    await shown('TeaShelf','茶的详情')
+
+    // A scene of the other app, by one search, with no new sign-in: BeanLog
+    // has no Mac, so it opens on its iPhone; the note is kept.
+    await page.click('.find')
+    await page.keyboard.type('冲煮')
+    await scene('冲煮记录').click()
+    await shown('BeanLog','冲煮记录')
+    assert.equal(nonces.length,1,'the passkey is asked once')
+    assert(await page.locator('.segments.platform button:text-is("iPad")').isDisabled())
+    await page.fill('.find','')
+    await both('without-ipad')
+    await tap(0.5,0.5)
+    await page.fill('.notes2 li >> nth=1 >> textarea','按钮太小')
+    assert.deepEqual(await page.locator('.notes2 .place').allInnerTexts(),['TeaShelf · Mac · 茶的详情'])
+    await both('two-apps')
+
+    // One context holds both frames, in order, each with its own mark.
+    await page.click('.annotate .hand')
+    await page.waitForSelector('.annotate .copied strong')
+    const context=await page.evaluate(()=>navigator.clipboard.readText())
+    assert.match(context,/Frame 1 of 2: TeaShelf, 茶的详情\.[\s\S]*标题离顶太近[\s\S]*Frame 2 of 2: BeanLog, 冲煮记录\.[\s\S]*按钮太小/)
+
+    // Its number leads back to the Mac scene of the first app.
+    await page.click('.notes2 .number >> nth=0')
+    await shown('TeaShelf','茶的详情')
+    await page.waitForSelector('.segments.platform button.active:text-is("Mac")')
+    assert.equal(await page.locator('.screen.active .pin').count(),1)
+
+    // One sending files each under its own app's project.
+    await page.click('.annotate .deliver')
+    await page.waitForSelector('.annotate .sent')
+    await page.waitForFunction(()=>/已发送 · 2 条/.test(document.querySelector('.annotate .sent').textContent))
+    const filed=t.cli('feedback').versions.filter(v=>['TeaShelf','BeanLog'].includes(v.project))
+    assert.deepEqual(filed.map(v=>[v.project,v.screen,v.target,v.annotations.map(n=>n.text)]).sort(),
+      [['BeanLog','冲煮记录','ios/iphone',['按钮太小']],['TeaShelf','茶的详情','macos/mac',['标题离顶太近']]])
+    assert.equal(nonces.length,1,'still signed in, the passkey is not asked again')
+
+    // Opened again, the last app chosen is there with no click.
+    await enter()
     await page.waitForSelector('.screen img')
     assert.equal(await page.innerText('.identity .app-name'),'TeaShelf')
-    assert.equal(nonces.length,1)
-    // Another app: BeanLog has no Mac, so its first platform is chosen.
-    await page.click('.live .leave')
-    await page.selectOption('select.app-choice',{label:'BeanLog'})
-    await page.waitForFunction(()=>document.querySelector('select.platform').value==='ios/iphone')
-    assert.equal(await shown('select.app-choice'),'BeanLog')
-    await page.click('.live .start')
-    await page.waitForSelector('.screen img')
-    assert.equal(await page.innerText('.identity .app-name'),'BeanLog')
-    assert.match(await page.innerText('.live .host'),/目标 iOS · iPhone/)
-    assert.equal(nonces.length,1,'still signed in, the passkey is not asked again')
-    await page.click('.live .leave')
-    await enter()
-    assert.equal(await shown('select.app-choice'),'BeanLog')
-    // One that stops leaves the list; alone, the other needs no choice.
+    // One that stops leaves the list.
     await running.pop().close()
-    await page.waitForSelector('.live p.app-name')
-    assert.equal(await page.innerText('.live p.app-name'),'TeaShelf')
+    await page.waitForFunction(()=>document.querySelectorAll('.app-row').length===1)
   } finally {
     await Promise.all(running.map(r=>r.close()))
   }
