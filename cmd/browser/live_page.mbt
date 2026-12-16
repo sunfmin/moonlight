@@ -677,10 +677,10 @@ fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       }
     observed => observed
   }
+  let drawn = "目标 \{@review.target_label(l.platform)}　实际宿主 \{host}"
   @h.div(class="host", [
-    @h.small(
-      "目标 \{@review.target_label(l.platform)}　实际宿主 \{host}",
-    ),
+    // All a host says it only approximates can be long: the rest on hover.
+    @h.small(class="drawn", title=drawn, drawn),
     if l.platform == "" {
       @h.small(
         class="ineligible",
