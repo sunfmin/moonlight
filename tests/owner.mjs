@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {profile} from 'moonlight-protocol/conformance/profile.mjs'
 import assert from 'node:assert/strict'
-import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish} from './fixture.mjs'
+import {main,rendered,ingest,captured,pinTimes,sourceRoot,shooter,publish,passkey} from './fixture.mjs'
 
 // A verdict's standing reaches the page by its poll of /library and /flows,
 // whose every read checks each signature of its kind with openssl: on a loaded host (load 45 to 200,
@@ -42,13 +42,6 @@ async function paced(t) {
   console.log('Owner poll paced to a slow server passed')
 }
 
-async function passkey(page) {
-  const cdp=await page.context().newCDPSession(page)
-  await cdp.send('WebAuthn.enable')
-  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',
-    hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})
-}
-
 // A project whose source repository holds one flow of a trot-cli ledger,
 // bound to the iPhone and last replayed, green, on one.
 function ledger(t) {
@@ -79,9 +72,8 @@ async function steady(t,page,ready) {
 }
 
 async function owner(t) {
-  const {browser,url,cli,images}=t
+  const {browser,url:local,cli,images}=t
   const script=ledger(t)
-  const local=url.replace('127.0.0.1','localhost')
   const lake=()=>cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Lake')
   const verdicts=()=>cli('verdicts')
   assert.equal(verdicts().owner,null)
@@ -94,17 +86,17 @@ async function owner(t) {
   await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
   const capture=shooter(page,{images:manifest,touch:false,width:1280,appearance:'light'})
 
-  // On 127.0.0.1 the approve tool moves to localhost, the passkey's origin.
-  await page.goto(url)
+  // A link on 127.0.0.1 opens on localhost, the passkey's origin, where it
+  // pointed.
+  await page.goto(local.replace('localhost','127.0.0.1')+'/#page=project/Atlas')
+  await page.waitForSelector('.flows .flow')
+  assert.match(page.url(),/^http:\/\/localhost:\d+\/#page=project(\/|%2F)Atlas$/)
+  await page.goto(local)
   await page.locator('.project').filter({hasText:'Atlas'}).first().click()
   await page.waitForSelector('.flows .flow')
   assert.match(await page.innerText('.flows'),/Edit the trail[\s\S]*editor · draft[\s\S]*Save[\s\S]*editor · saved/)
   await page.locator('.print').first().click()
   await page.waitForSelector('.verdict.open')
-  await page.click('.tools .approve')
-  await page.waitForURL(u=>u.hostname==='localhost')
-  await page.waitForSelector('.verdict')
-  assert.equal(new URL(page.url()).hostname,'localhost')
   // The owner enrolls once and approves: two ceremonies of their passkey.
   await page.click('.tools .approve')
   await page.waitForSelector('.verdict.approved',polled)

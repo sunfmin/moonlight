@@ -11,18 +11,14 @@ extern "js" fn read(path : String) -> @js.Promise[String] =
 /// statement at `propose`, sign it, and submit the assertion with the
 /// proposal to `submit`. Answers "" once accepted, else why not: the
 /// server's refusal, or for a route that does not answer (404 or 5xx with no
-/// refusal) the route and its status. The relying party is localhost, so a
-/// page on 127.0.0.1 moves there first.
+/// refusal) the route and its status. The relying party is localhost, the one host
+/// the server opens a page on (ADR 0017).
 extern "js" fn ceremony(
   propose : String,
   submit : String,
   body : String,
 ) -> @js.Promise[String] =
   #| async (propose, submit, body) => {
-  #|   if (location.hostname !== 'localhost') {
-  #|     location.replace(location.href.replace(location.hostname, 'localhost'))
-  #|     return '正在切换到 localhost'
-  #|   }
   #|   if (!window.PublicKeyCredential) return '此浏览器不支持通行密钥'
   #|   const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)))
   #|   const bytes = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')), c => c.charCodeAt(0))

@@ -239,6 +239,9 @@ html:has(.details[open]) {overflow:hidden}
 .live > p {max-width:620px;line-height:1.6;color:var(--muted)}
 .live .status {color:var(--fg);border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px}
 .live .start,.console .export,.console form button,.console .line button {border:1px solid var(--rule);border-radius:4px;padding:7px 14px;font-size:13px}
+.live .resume {gap:16px;flex-wrap:wrap;margin-top:14px}
+.live .resume p {margin:0;max-width:620px;font-size:13px;line-height:1.6}
+.resume .start:disabled {opacity:.4}
 .stage {display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:28px;margin-top:24px;align-items:start}
 .scene {background:var(--soft);overflow:auto;max-height:calc(100vh - 220px);padding:28px;display:grid;justify-items:center}
 /* The frame only takes notes: a press never reaches the app, so a finger draws rather than pans it. Frozen, it says so with the sand rule. */

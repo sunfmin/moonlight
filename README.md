@@ -8,10 +8,10 @@ Run `moonlight help all` for the full workflow and JSON conventions. For a first
 
 ```sh
 moonlight ingest Atlas --shot Map=map.png
-moonlight serve
+moonlight service install
 ```
 
-Open the printed loopback URL. To review from another device, follow `moonlight serve --help` for Rex forwarding. Anyone with access to the forwarded port can review the library.
+Open http://localhost:47127. launchd keeps it there across logins, crashes and upgrades; `moonlight service remove` ends it. To review from another device, follow `moonlight serve --help` for Rex forwarding. Anyone with access to the forwarded port can review the library.
 
 ## Develop
 

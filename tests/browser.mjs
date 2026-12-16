@@ -193,7 +193,7 @@ async function unanswered(t) {
   await page.route(u=>u.pathname==='/owner',route=>route.request().method()==='GET'
     ?route.fulfill({json:{owner:{key:'k'}}}):route.continue())
   await page.route(u=>u.pathname==='/owner/nonce',route=>route.fulfill({status:404,body:''}))
-  await page.goto(t.url.replace('127.0.0.1','localhost'))
+  await page.goto(t.url)
   await page.getByRole('button',{name:'现场',exact:true}).click()
   await page.waitForSelector('.live .start:not([disabled])')
   await page.click('.live .start')

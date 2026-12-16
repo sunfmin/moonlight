@@ -15,7 +15,10 @@ async test "loopback serves the library but rejects cross-site requests" {
         statuses = (allowed.code, blocked.code)
         // A link from another site may open the page itself, never read or
         // write through it, nor post from another origin.
-        let page = "http://\{listener.local_addr()}/index.html"
+        let page = "http://\{listener.local_addr()}/index.html".replace(
+          old="127.0.0.1",
+          new="localhost",
+        )
         let (opened, _) = @http.get(page, headers={
           "Sec-Fetch-Site": "cross-site",
           "Sec-Fetch-Mode": "navigate",
@@ -37,6 +40,37 @@ async test "loopback serves the library but rejects cross-site requests" {
     })
     assert_eq(statuses, (200, 403))
     assert_eq(others, (200, 403, 403))
+  })
+}
+
+///|
+async test "a page asked for on 127.0.0.1 is redirected to the same one on localhost, and no call of an agent is" {
+  with_store(db => {
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let at = "http://\{listener.local_addr()}"
+        let there = at.replace(old="127.0.0.1", new="localhost")
+        let opens : Map[@http.CaseInsensitiveString, String] = {
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Dest": "document",
+        }
+        for asked in [("/", Map([])), ("/library?project=A", opens)] {
+          let (path, headers) = asked
+          let (moved, _) = @http.get(at + path, headers~)
+          assert_eq(moved.code, 302, msg=path)
+          assert_eq(moved.headers.get("location"), Some(there + path))
+          assert_eq(@http.get(there + path, headers~).0.code, 200, msg=path)
+        }
+        assert_eq(@http.get(at + "/library").0.code, 200)
+        // Answered there: no provider is connected.
+        let (opened, _) = @http.request_text(Post, at + "/live", "{}", headers={
+          "X-Moonlight": "live",
+        })
+        assert_eq(opened.code, 409)
+      })
+    })
   })
 }
 

@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The page asks by a button, never by a passkey prompt of its own: a prompt nobody asked for teaches the owner to approve what an agent could also raise.",
+  "source": "docs/adr/0017-one-service.md:21",
+  "why": "the first is the owner's reason for the service, the second a design choice's reason"
+}

@@ -1,5 +1,6 @@
 # Moonlight vocabulary
 
+- The **service** is this user's one Moonlight server, kept at `http://localhost:47127` by launchd. A server started by hand is for tests and other stores.
 - A **project** names a collection of screens on this machine.
 - A **screen** is a named view inside a project. Its name stays the same as the pixels change.
 - A **version** is one revision of a screen with a permanent ID and a reference to the original PNG by its SHA-256 digest.
@@ -17,7 +18,7 @@
 - A version is **eligible** when its observation satisfies its target by the profile's rule. Any other version is **history**: kept, shown with what is known of its host, never approved. One without an observation has **unknown provenance**.
 - A request about a subject without a target is **superseded**: kept as a record, answered with what to do.
 - A visual subject's **current version** is its latest eligible one. Where none is eligible, its latest is shown, as history.
-- A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The service answers it beside each version and flow; the browser shows it and derives none.
+- A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The server answers it beside each version and flow; the browser shows it and derives none.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
 - A frame is **frozen** from the first note made on it until its notes are sent or discarded. It only takes notes: the app is acted on from the console beside it.
 - A **live capture** is the version a frozen frame becomes when its notes are sent or its context is copied, once for both. It is history: never current, never approved, and it reopens no approval.

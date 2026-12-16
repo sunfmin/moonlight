@@ -61,6 +61,12 @@ async function main() {
     const [line]=await once(server.stdout,'data',{signal:AbortSignal.timeout(20000)})
     const url=JSON.parse(line).url
 
+    // A second server is refused that port, naming the process that has it.
+    const second=spawn(exe,['serve','--port',new URL(url).port,'--no-discover'],{cwd,env,stdio:['ignore','pipe','inherit']})
+    const [said]=await once(second.stdout,'data',{signal:AbortSignal.timeout(20000)})
+    assert.match(JSON.parse(said).error,new RegExp(`held by process ${server.pid} `))
+    assert.equal(second.exitCode??(await once(second,'exit'))[0],2)
+
     // Two agents, each its own session of the provider.
     const [a,b]=await Promise.all([open(url),open(url)])
     assert.notEqual(a.id,b.id)

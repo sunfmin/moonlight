@@ -207,11 +207,15 @@ pub async fn token() -> String noraise {
 /// the provider one of whose runtimes satisfies it, bound to it; without
 /// one, on the first provider, and its captures stand for no target. No
 /// other host stands in: without such a runtime it fails with the
-/// profile's `target-unavailable` and what to connect (ADR 0007).
+/// profile's `target-unavailable` and what to connect (ADR 0007). It starts
+/// at `scenario` in `variant`, "" for the provider's own start; where the app
+/// shows them no more, at that start, and `lost` says so (ADR 0017).
 pub async fn Sessions::open(
   self : Sessions,
   role : Role,
   target? : Json,
+  scenario~ : String = "",
+  variant~ : Json = Json::null(),
 ) -> Session raise Failed {
   let target = target.unwrap_or(Json::null())
   let provider = if target is Null {
@@ -259,6 +263,14 @@ pub async fn Sessions::open(
   }
   self.connect(session)
   self.map[id] = session
+  if scenario != "" {
+    ignore(
+      self.scene(session, "select", { "scenario": scenario, "variant": variant }),
+    ) catch {
+      Failed(message~, ..) =>
+        session.lost = "回不到之前的场景 \{scenario}（\{message}），从头开始"
+    }
+  }
   session
 }
 

@@ -71,13 +71,20 @@ fn live_routes(
     }
     let role = sign_ins.role(owner_cookie(req))
     // The target the session is bound to, `{"platform", "deviceFamily"}`,
-    // or none (ADR 0007).
+    // or none (ADR 0007), and where it starts, `scenario` and `variant`.
     let body = req.body.json() catch { _ => Json::null() }
-    let target = match body {
-      Object(o) => o.get("target").unwrap_or(Json::null())
-      _ => Json::null()
+    let asked = (key : String) => {
+      match body {
+        Object(o) => o.get(key).unwrap_or(Json::null())
+        _ => Json::null()
+      }
     }
-    let session = sessions.open(role, target~) catch {
+    let session = sessions.open(
+      role,
+      target=asked("target"),
+      scenario=if asked("scenario") is String(id) { id } else { "" },
+      variant=asked("variant"),
+    ) catch {
       error => return failed(res, error)
     }
     res.send_json(

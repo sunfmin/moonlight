@@ -39,9 +39,9 @@ packaging/release.sh dry _build/packaged
 node node_modules/playwright-core/cli.js install --no-progress chromium-headless-shell
 node tests/live.mjs _build/packaged/moonlight
 # Each browser scenario on a stage and a store state of its own
-# (tests/fixture.mjs); render and owner add their pictures to _build/renders.
+# (tests/fixture.mjs); render, owner and swap add their pictures to _build/renders.
 rm -rf _build/renders
-for scenario in browser navigation render owner delivery; do
+for scenario in browser navigation render owner delivery swap; do
     node "tests/$scenario.mjs" _build/packaged/moonlight
 done
 node tests/sources.mjs _build/packaged/moonlight

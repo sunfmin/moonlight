@@ -17,6 +17,7 @@ enum Command {
   Forward
   Handle
   Serve
+  Service
   Verdicts
   Request
   Changes
@@ -179,39 +180,15 @@ impl @help.Command for Command with fn help(self) {
         "serve",
         group=by_the_agent,
         text=(
-          #|Recheck local sources, then serve in the foreground on IPv4 loopback until stopped.
+          #|Recheck local sources, then serve in the foreground on IPv4 loopback until stopped. The owner's Moonlight is not run this way: the service (`moonlight service --help`) keeps it at http://localhost:47127. Run `serve` yourself for a test or for another store, `moonlight serve --db FILE --port 0`.
           #|
-          #|Without Rex, run `moonlight serve` and open the `url` from stdout JSON. New annotations go to the displayed checkout. Older local notes need 发送.
+          #|Prints `{"url": "http://localhost:PORT"}` once it listens. Give the owner that address: their passkey is of `localhost`. A page opened at `http://127.0.0.1:PORT` is redirected to the same one there; an agent's calls are answered on either. A port another process holds is refused, naming that process, never swapped for another. New annotations go to the displayed checkout. Older local notes need 发送.
           #|
-          #|## Start or open Moonlight with local Rex
-          #|
-          #|Agents use one session and one tab per service. Set `db` to the exact `--db` path (or resolve the default below) and `project` to the original project name. Keep spaces quoted and run from the ingest directory for relative paths.
-          #|
-          #|1. **Find the session.** Run `rex ls --json`. Match `sessions[].label` exactly to lowercase `moonlight`. If several match, report their IDs and stop. For one match set `sid` to its full `session_id`. Use explicit IDs regardless of `REX_BLOCK`.
-          #|2. **Check for reuse.** Run `rex window ls -s "$sid" --json` in the matching session. For each candidate set `wid` to its `window_id` and read `url` from `rex capture -s "$sid" -w "$wid" --trim`. Allow startup to finish.
-          #|3. **Match the file.** Check which Moonlight PID has the database open, including servers outside Rex. On macOS compare `lsof "$db"` with `lsof -nP -iTCP:"$port" -sTCP:LISTEN` for the URL's port. Never infer the database from a port or stop an unrelated listener. If the matching server is healthy, go straight to **Open** with its existing URL.
-          #|
-          #|**Launch only a missing service.** Choose one command. Port 0 requests a free port.
-          #|
-          #|First service, no matching session
-          #|
-          #|```sh
-          #|rex new moonlight --window "$project" -c "$PWD" -- moonlight serve --db "$db" --port 0
-          #|```
-          #|
-          #|Distinct service, existing session
-          #|
-          #|```sh
-          #|rex window new -s "$sid" "$project" -c "$PWD" -- moonlight serve --db "$db" --port 0
-          #|```
-          #|
-          #|Use the returned ID and window listing to capture the new tab's JSON as in step 2. Set `port` from `url` and run `rex window rename -s "$sid" "$wid" "$project · $port"` (for example `Atlas · 47127`). On restart reuse the session and tab name. Pass the previous port if free.
-          #|
-          #|**Open.** Verify the returned loopback URL responds and `curl -fsS "$url/library"` shows the intended library. Open `"$url"` in the browser and select the requested project.
+          #|In the examples below `url` is that address, the service's `http://localhost:47127` unless you serve another store.
           #|
           #|## Forward from another Rex client
           #|
-          #|Run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://127.0.0.1:47127` there. Replace HOST with your Rex server label and the last port with the server's actual port. Keep both listeners on loopback.
+          #|Run `rex -S HOST forward new -L 47127:127.0.0.1:47127` and open `http://localhost:47127` there. Replace HOST with your Rex server label. Keep both listeners on loopback.
           #|
           #|## Pin a note as an agent
           #|
@@ -221,7 +198,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|The 现场 page drives Moonlight Protocol scene providers on loopback, such as the app's iOS and Mac hosts (`tide-xcode live <dir>`) or the protocol's reference fixture. Serve finds each one that registers itself: it reads the protocol's registry, `$XDG_STATE_HOME/moonlight-protocol/providers/` (`~/.local/state` when unset), at its start and every 2 seconds, so a provider that starts appears in `/live/targets` and 现场 without a restart. It takes only one whose url is `http://127.0.0.1:PORT`, whose process runs and whose status answers as its file says, and never starts or stops one. A provider that unregisters leaves at the next look, one that stops answering after three; its open sessions then end: their routes answer 404. `--provider http://127.0.0.1:PORT`, repeated for each host, adds one that does not register, for as long as serve runs. `--no-discover` ignores the registry, for tests and fixtures. With no provider, `/live/targets` answers `connected` false and `POST /live` 409 with `reason` `no-provider`.
           #|
-          #|The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,annotate,context,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "version", "annotations"}`. That version is a live capture: history, never current or approved, and it reopens no approval. `context` with `{"frame", "marks": [{"x", "y", "width", "height", "text"}]}` keeps the frame the same way and opens a discussion on the marks, answering `{"project", "version", "discussion", "markdown"}`, the context the owner copies for their own agent (`moonlight discuss --help`); `annotate` or `context` given that `version` keeps the frame on it, not again. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app, and one whose `moonlight:app` has an empty `project` or `origin` is refused in the same words. In 现场 the frame only takes notes, a click a point and a drag a box; the console beside it acts on the app. `recording` gives what the session did, for trot-cli: `{"kind": "moonlight.recording", "version": 1, "profile", "scenario", "variant", "actions"}`, `scenario` and `variant` those it shows now, `actions` the profile's ActionRecords in order, each `{"state", "action", "outcome"}`. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
+          #|The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' "$url/live"`, which answers `{"id", "token"}`; with `-d '{"scenario": …, "variant": …}'`, as a `state` gave them, it starts there, or says in the first `state`'s `lost` why it cannot. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,annotate,context,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "version", "annotations"}`. That version is a live capture: history, never current or approved, and it reopens no approval. `context` with `{"frame", "marks": [{"x", "y", "width", "height", "text"}]}` keeps the frame the same way and opens a discussion on the marks, answering `{"project", "version", "discussion", "markdown"}`, the context the owner copies for their own agent (`moonlight discuss --help`); `annotate` or `context` given that `version` keeps the frame on it, not again. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app, and one whose `moonlight:app` has an empty `project` or `origin` is refused in the same words. In 现场 the frame only takes notes, a click a point and a drag a box; the console beside it acts on the app. `recording` gives what the session did, for trot-cli: `{"kind": "moonlight.recording", "version": 1, "profile", "scenario", "variant", "actions"}`, `scenario` and `variant` those it shows now, `actions` the profile's ActionRecords in order, each `{"state", "action", "outcome"}`. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`.
           #|
           #|## How long a provider may take
           #|
@@ -259,6 +236,37 @@ impl @help.Command for Command with fn help(self) {
             "no-discover",
             help="Ignore the registry of running providers, so only `--provider` ones are used.",
           ),
+          @help.Arg::flag(
+            "until-upgraded",
+            help="End once the program at the path this one was started by is another version, for what keeps it running to start that one, as the service does.",
+          ),
+        ],
+      )
+    Service =>
+      @help.CommandHelp::new(
+        "service",
+        group=by_the_agent,
+        text=(
+          #|Keep the owner's Moonlight at one address, http://localhost:47127, as a launchd agent of this user.
+          #|
+          #|The agent runs `moonlight serve` on the default store, started at login and again whenever it ends. It finds scene providers as `serve` does and starts none.
+          #|
+          #|After an upgrade it ends within seconds, whether or not a live session is open, and launchd starts the installed version. An open page reconnects by itself: 现场 keeps the notes not yet sent, asks for the passkey once, and goes back to the same app, scenario and variant.
+          #|
+          #|It never moves to another port. While another process holds 47127, `show` and `moonlight doctor` name that process; launchd tries again every 10 seconds, so the service is there soon after that one ends.
+        ),
+        args=[
+          @help.Arg::positional("verb", help="What to do.", values=[
+            (
+              "install", "Writes the agent to ~/Library/LaunchAgents, with this shell's PATH, and loads it, in place of one loaded before. Run it from a shell that finds git and factorium, with this user logged in to the Mac's desktop. Answers `installed`, its file, `service`, its label, `url`, and `findings`, what keeps it from its port.",
+            ),
+            (
+              "remove", "Ends the agent and deletes its file. The store stays. Answers `removed`, whether there was a file, and `file`.",
+            ),
+            (
+              "show", "Answers the agent as it is: `installed`, `pid` (null when it does not run), `url`, `holders`, each process of yours that listens on its port, `findings` as `doctor` answers them, `file`, `log`, and `definition`, what `install` would write.",
+            ),
+          ]),
         ],
       )
     Verdicts =>
@@ -339,7 +347,7 @@ impl @help.Command for Command with fn help(self) {
         "doctor",
         group=by_the_agent,
         text=(
-          #|Check the local store, creating its directory and applying pending migrations.
+          #|Check the local store, creating its directory and applying pending migrations; and, for the default store, the service (`moonlight service --help`): which process holds its port, or that it does not run.
           #|
           #|Answers `{"findings": [{"finding": "…", "fix": "…"}]}`, empty when there is nothing to fix.
         ),
@@ -371,7 +379,7 @@ fn manual() -> @help.Help[Command] {
       #|Run `moonlight doctor` first on a new host. For a local review:
       #|
       #|1. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png` with local PNG files. Retry the same command after a build. New bytes make a new version. Previous reviews stay on the original.
-      #|2. Agents starting or opening Moonlight with local Rex follow `moonlight serve --help` for session and tab reuse. Otherwise run `moonlight serve` and open the URL. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite. Only the owner approves, with the check mark and their passkey on `http://localhost`; an agent runs `moonlight request` instead, and reads verdicts with `moonlight verdicts`.
+      #|2. Run `moonlight service install` once on a host, and open http://localhost:47127: it stays there, across crashes, logins and upgrades. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite. Only the owner approves, with the check mark and their passkey on `http://localhost`; an agent runs `moonlight request` instead, and reads verdicts with `moonlight verdicts`.
       #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. The studio shows the response automatically.
       #|
       #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
@@ -399,6 +407,7 @@ fn manual() -> @help.Help[Command] {
       Forward,
       Feedback,
       Handle,
+      Service,
       Serve,
       Verdicts,
       Request,
@@ -416,7 +425,7 @@ fn manual() -> @help.Help[Command] {
       (
         #|What the owner sees and does in the browser, for an agent that prepares a review: links to send, what can be compared, and what a verdict asks of them.
         #|
-        #|Link to what to look at, after serve's `url` and `/`: `#version=ID` one version (an ID from ingest or `feedback`), with `&note=ID` one annotation on it; `#page=project/NAME` one project, its current screens and then its flows, and with `&version=ID` one of them opened among the rest; `#page=feedback&notes=1,2` those annotations; `#page=live` 现场. Escape a name as in a URL's query. A verdict needs `http://localhost:PORT`: from `127.0.0.1` the page moves there first.
+        #|Link to what to look at, after `http://localhost:47127/`, the service's address: `#version=ID` one version (an ID from ingest or `feedback`), with `&note=ID` one annotation on it; `#page=project/NAME` one project, its current screens and then its flows, and with `&version=ID` one of them opened among the rest; `#page=feedback&notes=1,2` those annotations; `#page=live` 现场. Escape a name as in a URL's query. A link on `127.0.0.1` leads to the same page on `localhost`, where the passkey works.
         #|
         #|ArrowLeft and ArrowRight, or the buttons, step from an opened version through those its page lists, except while typing: with `#page=project/NAME` the project's current versions, with `#version=ID` alone the covers of today's projects, so link to the former for several screens. 对照 puts two versions side by side: at first the previous revision of the same subject, then any version of the same project, screen, scenario and variant the owner picks, another host's among them. Screens of different names are never side by side, so to compare an old and a new design ingest both under one screen name, scenario and variant, the old first.
         #|
@@ -560,7 +569,9 @@ async fn main {
             value(args, "port"),
             args.values.get("provider").unwrap_or([]),
             discover=!args.flags.get("no-discover").unwrap_or(false),
+            until_upgraded=args.flags.get("until-upgraded").unwrap_or(false),
           )
+        Service => return finish(service_command(db, value(args, "verb")))
         Verdicts => Verdicts
         Request => {
           let version : Int32? = if value(args, "version") is "" {
@@ -579,7 +590,7 @@ async fn main {
             note=value(args, "note"),
           )
         }
-        Doctor => Doctor
+        Doctor => return finish(checked(db))
         Changes => Changes(since=args.values.get("since").bind(a => a.last()))
         Db => Db(Export)
         Help => return help(manual, args)

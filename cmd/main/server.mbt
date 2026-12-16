@@ -122,7 +122,7 @@ async fn serve(
             // A page of another origin may not write, even same-site.
             let origin = req.headers.get("origin")
             // A link from another site may open the page, as the move to
-            // localhost for the owner's passkey does; nothing else it may.
+            // localhost below does; nothing else it may.
             let opens = req.meth is Get &&
               req.headers.get("sec-fetch-mode") == Some("navigate") &&
               req.headers.get("sec-fetch-dest") == Some("document")
@@ -135,6 +135,18 @@ async fn serve(
                 origin.map(o => o.to_owned()) == Some("http://\{host}")
               ) else {
               return res.send_void(status=403)
+            }
+            // The owner's passkey is of localhost, so a page is opened
+            // there alone; the browser carries the fragment over. An
+            // agent's calls stay where they were sent (ADR 0017).
+            if host.strip_prefix("127.0.0.1:") is Some(port) &&
+              req.meth is Get &&
+              (opens || req.path is ("/" | "/index.html")) {
+              let query = req.search.map(q => "?\{q}").unwrap_or("")
+              return res.send_void(status=302, headers={
+                "Location": "http://localhost:\{port}\{req.path}\{query}",
+                "Cache-Control": "no-store",
+              })
             }
             next(req, res)
           }
@@ -207,6 +219,7 @@ async fn serve_command(
   number : String,
   urls : Array[String],
   discover~ : Bool,
+  until_upgraded~ : Bool,
 ) -> Unit {
   let port : Int32 = @json.from_json(@json.parse(number)) catch { _ => -1 }
   guard port >= 0 && port <= 65535 else {
@@ -236,8 +249,20 @@ async fn serve_command(
     if discover {
       sessions.discover(registry)
     }
-    let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16())
-    let address : Json = { "url": "http://\{listener.local_addr()}" }
+    let listener = @moonback.listen(host="127.0.0.1", port=port.to_uint16()) catch {
+      error => {
+        guard @launchd.holders(port) is [holder, ..] else { raise error }
+        let { finding, fix, } = holder.found(port)
+        return finish(@core.Answer::refuse(Usage, finding, fix))
+      }
+    }
+    // The owner's address: the passkey is of localhost.
+    let address : Json = {
+      "url": "http://\{listener.local_addr()}".replace(
+        old="127.0.0.1",
+        new="localhost",
+      ),
+    }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))
     @async.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => {
@@ -254,9 +279,62 @@ async fn serve_command(
           }
         })
       }
+      // Its end is the swap: launchd starts the version now installed.
+      if until_upgraded {
+        group.spawn_bg(no_wait=true, () => {
+          let next = @launchd.upgraded(
+            @launchd.started(@env.args()[0], @env.get_env_vars()),
+            running="\{@core.binary} \{version}",
+          )
+          @stdio.stderr.write(
+            @utf8.encode(
+              "\{@core.binary} serve: \{version} ends, as \{next} is installed\n",
+            ),
+          )
+          group.return_immediately()
+        })
+      }
       app.serve(listener)
     })
   })
+}
+
+///|
+/// What `doctor` finds: the store's refusal, else what keeps the service
+/// from its address, which is of the default store alone.
+async fn checked(db : String) -> @core.Answer {
+  let store = @service.handle(Doctor, db~)
+  guard store is Doctor(findings~) && db == default_store() else {
+    return store
+  }
+  Doctor(
+    findings=FixedArray::from_array(
+      [..findings, ..@launchd.findings(@env.get_env_vars())],
+    ),
+  )
+}
+
+///|
+/// The store the service serves: where this user's is with no `--db` and
+/// no `MOONLIGHT_DB`.
+fn default_store() -> String {
+  @db.path("", name=@core.binary, env=@env.get_env_vars())
+}
+
+///|
+/// Answers `moonlight service <verb>`.
+async fn service_command(db : String, verb : String) -> @core.Answer {
+  let env = @env.get_env_vars()
+  let program = @env.args()[0]
+  match verb {
+    "show" => @launchd.show(env, program)
+    "remove" => @launchd.remove(env)
+    _ if db != default_store() =>
+      @core.Answer::usage(
+        "the service serves the default store alone, \{default_store()}: leave out --db and MOONLIGHT_DB, or run `\{@core.binary} serve --db \{db} --port 0` for that one",
+      )
+    _ => @launchd.install(env, program)
+  }
 }
 
 ///|

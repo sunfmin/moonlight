@@ -46,6 +46,10 @@ priv struct Live {
   context : String
   discussion : Int32
   copied : Bool
+  /// The notes outlived the session they were made in (ADR 0017): they lie on
+  /// whatever frame the new one shows, until another note freezes it or they
+  /// are captured.
+  adrift : Bool
   /// The target chosen for the next session, or the one this session is
   /// bound to: `ios/iphone`, or "" for none (ADR 0007).
   platform : String
@@ -99,6 +103,7 @@ let no_live : Live = {
   context: "",
   discussion: 0,
   copied: false,
+  adrift: false,
   platform: "",
   runtime: Json::null(),
   targets: [],
@@ -300,7 +305,7 @@ fn live_update(
   // none while the frame is frozen for notes: they would mark pixels the
   // app has left.
   let act = (next : Live, body : Json) => {
-    guard !l.busy && !frozen(l) else { return (s, @cmd.none) }
+    guard idle(l) && !frozen(l) else { return (s, @cmd.none) }
     (
       with_live({ ..next, busy: true, }),
       call(l, "act", body.stringify(), t => Done("act", t), send),
@@ -352,7 +357,11 @@ fn live_update(
       (
         with_live(next),
         @cmd.batch([
-          call(l, "close", "{}", _ => Platform(l.platform), send),
+          if l.id == "" {
+            @cmd.none
+          } else {
+            call(l, "close", "{}", _ => Platform(l.platform), send)
+          },
           discovery(send),
         ]),
       )
@@ -365,10 +374,27 @@ fn live_update(
           @cmd.none,
         )
       }
+      // What the owner wrote in the session before this one is still here,
+      // on the scene this one starts again.
       let l = {
         ..no_live,
         id: opened.id,
         token: opened.token,
+        frame: l.frame,
+        text: l.text,
+        notes: l.notes,
+        adrift: !l.notes.is_empty(),
+        captured: l.captured,
+        context: l.context,
+        discussion: l.discussion,
+        copied: l.copied,
+        sent: l.sent,
+        destination: l.destination,
+        status: if l.notes.is_empty() {
+          ""
+        } else {
+          "场景从头开始了，标注还在：核对位置后再发送"
+        },
         platform: @review.target_key(opened.target),
         runtime: opened.runtime,
         targets: l.targets,
@@ -403,13 +429,26 @@ fn live_update(
         let next = @cmd.delay(send(Lived(Beat(beat))), wait)
         (s, @cmd.batch([read, next]))
       }
+    // An answer to a session already ended says nothing new.
+    Stated(_) if l.id == "" => (s, @cmd.none)
     Stated(body) => {
       let stated = @wire.answer_of(body)
+      // The server has the session no more, as after it was swapped for
+      // another version: what it showed and the notes stay, to go on from
+      // (ADR 0017).
       if stated.ended {
-        return (
-          with_live({ ..no_live, status: stated.error, beat: l.beat, }),
-          @cmd.none,
-        )
+        let next = {
+          ..l,
+          id: "",
+          token: "",
+          status: stated.error,
+          busy: false,
+          queued: false,
+          drawing: None,
+          target: "",
+          chose: true,
+        }
+        return (with_live(next), @cmd.none)
       }
       guard stated.state is Some(state) else {
         return (with_live({ ..l, status: stated.error, }), @cmd.none)
@@ -440,7 +479,7 @@ fn live_update(
         annotation: stated.annotation,
       }
       // A frozen frame stays as the notes were made on it.
-      if frozen(l) {
+      if frozen(l) && !l.adrift {
         return (with_live(next), @cmd.none)
       }
       let fetches = []
@@ -524,7 +563,12 @@ fn live_update(
       guard l.drawing is Some(d) else { return (s, @cmd.none) }
       let note = { ..shaped(d, clamp(x), clamp(y), l.state), token: uuid(), }
       (
-        with_live({ ..l, drawing: None, notes: [..l.notes, note], }),
+        with_live({
+          ..l,
+          drawing: None,
+          notes: [..l.notes, note],
+          adrift: l.adrift && l.id == "",
+        }),
         @cmd.custom_cmd(_ => focus_note(l.notes.length()), kind=AfterRender),
       )
     }
@@ -653,6 +697,7 @@ fn live_update(
         with_live({
           ..l,
           busy: false,
+          adrift: false,
           captured: number("version"),
           discussion: number("discussion"),
           context: markdown,
@@ -668,7 +713,7 @@ fn live_update(
       )
     }
     Pasted(copied) => (with_live({ ..l, copied, }), @cmd.none)
-    Scene(_) if frozen(l) => (s, @cmd.none)
+    Scene(_) if frozen(l) || l.id == "" => (s, @cmd.none)
     Scene(verb) =>
       (
         with_live({ ..l, busy: true, target: "", }),
@@ -676,7 +721,7 @@ fn live_update(
       )
     // The highlight and the count follow the click at once; the session
     // switches now, or once the action running ends.
-    Pick(_) if frozen(l) => (s, @cmd.none)
+    Pick(_) if frozen(l) || l.id == "" => (s, @cmd.none)
     Pick(at) =>
       if l.busy {
         (with_live({ ..l, at, queued: true, }), @cmd.none)
@@ -740,18 +785,39 @@ fn frozen(l : Live) -> Bool {
 }
 
 ///|
+/// Whether the session takes a command now: it goes on, and none is under
+/// way.
+fn idle(l : Live) -> Bool {
+  l.id != "" && !l.busy
+}
+
+///|
+/// Whether the session the page shows has ended, its last frame and the
+/// notes on it still here to go on from.
+fn ended(l : Live) -> Bool {
+  l.id == "" && l.state.scenario != ""
+}
+
+///|
 /// The frame as it goes live again: its capture, context and discussion
 /// were of the frozen frame, once its notes are gone.
 fn thawed(l : Live) -> Live {
   guard l.notes.is_empty() else { return l }
-  { ..l, captured: 0, context: "", discussion: 0, copied: false, }
+  {
+    ..l,
+    captured: 0,
+    context: "",
+    discussion: 0,
+    copied: false,
+    adrift: false,
+  }
 }
 
 ///|
 /// Whether the selection can be handed over: there is one, and nothing
 /// else is under way. Its words are optional.
 fn selected(l : Live) -> Bool {
-  !l.notes.is_empty() && !l.busy && l.drawing is None
+  !l.notes.is_empty() && idle(l) && l.drawing is None
 }
 
 ///|
@@ -815,7 +881,8 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   } else {
     @h.p(class="status", l.status)
   }
-  if l.connected == Some(false) {
+  // Without a provider there is nothing to go on with but unsent notes.
+  if l.connected == Some(false) && !(ended(l) && frozen(l)) {
     return @h.section(class="live", [
       @h.h2("现场"),
       say,
@@ -825,7 +892,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
     ])
   }
-  if l.id == "" {
+  if l.id == "" && !ended(l) {
     return @h.section(class="live", [
       @h.h2("现场"),
       @h.p(
@@ -836,14 +903,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
       platforms(l, send),
       say,
-      @h.button(
-        class="start",
-        disabled=l.busy ||
-          l.connected is None ||
-          (l.platform != "" && !(chosen(l) is Some({ available: true, .. }))),
-        on_click=send(Lived(Start)),
-        "用通行密钥开始",
-      ),
+      sign_in(l, "用通行密钥开始", send),
     ])
   }
   let current = @review.variant_label(l.state.variant)
@@ -915,6 +975,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
     ]),
     say,
+    go_on(l, send),
     @h.div(class="stage", [
       scenes(l, send),
       // The frame pans here, in the browser; the app scrolls from the
@@ -939,13 +1000,13 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.div(class="line", [
           @h.button(
             class="reload",
-            disabled=l.busy || frozen(l),
+            disabled=!idle(l) || frozen(l),
             on_click=send(Lived(Scene("reload"))),
             "重载",
           ),
           @h.button(
             class="reset",
-            disabled=l.busy || frozen(l),
+            disabled=!idle(l) || frozen(l),
             on_click=send(Lived(Scene("reset"))),
             "重置",
           ),
@@ -957,7 +1018,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
             @h.li([
               @h.button(
                 class="control" + active(id == l.target),
-                disabled=l.busy || frozen(l) || c.has("disabled"),
+                disabled=!idle(l) || frozen(l) || c.has("disabled"),
                 on_click=send(Lived(Act(id))),
                 [@h.span(c.label), @h.small(id)],
               ),
@@ -976,18 +1037,51 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
           ),
           @h.button(
             type_="submit",
-            disabled=l.target == "" || l.busy || frozen(l),
+            disabled=l.target == "" || !idle(l) || frozen(l),
             "输入",
           ),
         ]),
         scrolls(l, send),
         @h.button(
           class="export",
+          disabled=l.id == "",
           on_click=send(Lived(Export)),
           "导出录制给 trot-cli",
         ),
       ]),
     ]),
+  ])
+}
+
+///|
+/// The button of the passkey's sign-in, which opens a session once the
+/// target chosen has a host.
+fn sign_in(l : Live, text : String, send : @cmd.Emit[Msg]) -> @h.Html {
+  @h.button(
+    class="start",
+    disabled=l.busy ||
+      l.connected is None ||
+      (l.platform != "" && !(chosen(l) is Some({ available: true, .. }))),
+    on_click=send(Lived(Start)),
+    text,
+  )
+}
+
+///|
+/// How to go on from a session that ended under the page: one sign-in,
+/// back to the same scene.
+fn go_on(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  guard ended(l) else { return @h.fragment([]) }
+  let kept = if l.notes.is_empty() {
+    ""
+  } else {
+    "，没发出的 \{l.notes.length()} 条标注还在"
+  }
+  @h.div(class="resume line", [
+    @h.p(
+      "Moonlight 换了新版本，或提供方重新启动了。继续会回到 \{l.state.scenario} · \{@review.variant_label(l.state.variant)}\{kept}。",
+    ),
+    sign_in(l, "用通行密钥继续", send),
   ])
 }
 
@@ -1108,7 +1202,7 @@ fn scrolls(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.button(
           class~,
           title~,
-          disabled=l.busy || frozen(l),
+          disabled=!idle(l) || frozen(l),
           on_click=send(Lived(Scroll(c.semantic, way))),
           text,
         )
@@ -1125,13 +1219,20 @@ fn scrolls(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
 ///|
 /// The body of the request that opens a session: the chosen row's target,
 /// which carries the opt-in where it needs it (ADR 0008); the chosen key's
-/// target for a row no provider listed; none for none chosen.
+/// target for a row no provider listed; none for none chosen; and the scene
+/// an ended session showed, to start at.
 fn start_body(l : Live) -> Json {
+  let body : Map[String, Json] = Map([])
   match chosen(l) {
-    _ if l.platform == "" => {}
-    Some({ target, .. }) if target is Object(_) => { "target": target }
-    _ => { "target": @review.target_of_key(l.platform) }
+    _ if l.platform == "" => ()
+    Some({ target, .. }) if target is Object(_) => body["target"] = target
+    _ => body["target"] = @review.target_of_key(l.platform)
   }
+  if ended(l) {
+    body["scenario"] = Json::string(l.state.scenario)
+    body["variant"] = l.state.variant
+  }
+  Json::object(body)
 }
 
 ///|
