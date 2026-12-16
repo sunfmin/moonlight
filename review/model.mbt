@@ -330,6 +330,16 @@ pub fn variant_label(variant : Json) -> String {
 }
 
 ///|
+/// The name a link gives the provider's `variant` among its scenario's: its
+/// `id`, or its label where it has none (ADR 0012, 0019).
+pub fn variant_key(variant : Json) -> String {
+  match variant {
+    Object({ "id": String(id), .. }) if id != "" => id
+    _ => variant_label(variant)
+  }
+}
+
+///|
 /// Whether a mark lies on its version: a point, `width` and `height` both
 /// 0, or a box of both, with every edge inside, in fractions from the top
 /// left (ADR 0009).

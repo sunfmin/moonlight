@@ -6,7 +6,11 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|   const location = new URL('http://localhost/' + hash)
   #|   const globals = {
   #|     location,
-  #|     history: {pushState(_, title, url) { location.href = new URL(url, location) }},
+  #|     history: {
+  #|       pushed: 0,
+  #|       pushState(_, title, url) { location.href = new URL(url, location); this.pushed++ },
+  #|       replaceState(_, title, url) { location.href = new URL(url, location) }
+  #|     },
   #|     scrollY: 320,
   #|     setTimeout() {},
   #|     window: {
@@ -36,6 +40,16 @@ extern "js" fn browser(hash : String) -> () -> Unit =
 ///|
 extern "js" fn fragment() -> String =
   #| () => location.hash
+
+///|
+/// The entries pushed to the history since `browser`.
+extern "js" fn entries() -> Int32 =
+  #| () => history.pushed
+
+///|
+/// Moves to an entry of the history, as Back does.
+extern "js" fn go_back(hash : String) -> Unit =
+  #| hash => { location.hash = hash }
 
 ///|
 fn step(model : Model, message : Msg) -> (Model, @cmd.Cmd) {

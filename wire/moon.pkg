@@ -4,4 +4,5 @@
 // package only reads it.
 import {
   "moonbitlang/core/json",
+  "moonbitlang/core/encoding/percent",
 }

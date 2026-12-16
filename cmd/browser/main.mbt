@@ -314,7 +314,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
           return update(s, Open(rows[beside(i, rows.length(), d)].id), send)
         }
         (None, Live) => {
-          let scenes = scenes_in(s.live.variants).map(v => v.id)
+          let scenes = @wire.scenes_in(s.live.variants).map(v => v.id)
           guard scenes.search(s.live.scene()) is Some(i) else {
             return (s, @cmd.none)
           }
@@ -600,6 +600,7 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
     },
     update=(s, m, send) => {
       let (next, cmd) = update(s, m, send)
+      keep_address(s, next, m)
       let (next, fetch) = fetch_originals(next, send)
       (next, @cmd.batch([cmd, fetch]))
     },

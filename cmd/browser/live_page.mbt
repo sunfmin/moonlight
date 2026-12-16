@@ -56,7 +56,7 @@ fn device_name(key : String) -> String {
 /// the notes (ADR 0018).
 fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let l = s.live
-  if l.connected == Some(false) && l.notes.is_empty() {
+  if l.connected == Some(false) && l.notes.is_empty() && l.link is None {
     return @h.section(class="live", [
       @h.h2("现场"),
       status(l),
@@ -124,7 +124,7 @@ fn tree(l : Live, send : @cmd.Emit[Msg]) -> Array[@h.Html] {
       None => []
     }
     let scenes = if shown && !l.variants.is_empty() {
-      scenes_in(l.variants)
+      @wire.scenes_in(l.variants)
     } else {
       known
     }
@@ -446,6 +446,21 @@ fn gate(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   if l.busy {
     return @h.p(class="empty", "正在打开 \{l.app_name}…")
   }
+  if l.link is Some(to) && l.connected is Some(_) && l.waiting() {
+    return @h.div(class="gate", [
+      status(l),
+      @h.p(class="awaited", awaited(l, to)),
+      if l.entered {
+        @h.fragment([])
+      } else {
+        @h.button(
+          class="start",
+          on_click=send(Lived(Start)),
+          "先用通行密钥登录",
+        )
+      },
+    ])
+  }
   let chosen = picked(l) is Some(_)
   let none = l.connected is Some(_) && l.apps.is_empty()
   @h.div(class="gate", [
@@ -664,7 +679,7 @@ fn notes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
 
 ///|
 /// What is needed now and then: the host that draws the frame, the scene
-/// started again, the recording.
+/// started again, the recording, the link to what is shown.
 fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   guard l.id != "" else { return @h.fragment([]) }
   let host = match @review.host_label(l.state.observation) {
@@ -675,6 +690,7 @@ fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       }
     observed => observed
   }
+  let linked = @wire.lasting(l.app)
   let drawn = "目标 \{@review.target_label(l.platform)}　实际宿主 \{host}"
   @h.div(class="host", [
     // All a host says it only approximates can be long: the rest on hover.
@@ -705,6 +721,17 @@ fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
         title="导出录制给 trot-cli",
         on_click=send(Lived(Export)),
         "导出录制",
+      ),
+      @h.button(
+        class="link",
+        disabled=!linked,
+        title=if linked {
+          "复制打开这个画面的链接"
+        } else {
+          "提供方没说它是哪个 App，重启后就认不出来，所以没有链接"
+        },
+        on_click=send(Lived(Link)),
+        "复制链接",
       ),
     ]),
   ])

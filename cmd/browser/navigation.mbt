@@ -126,6 +126,13 @@ fn navigate(
   } else {
     @cmd.none
   }
+  // A link to one scene of 现场, or the history's, is gone to (ADR 0019).
+  let (next, went) = if m is Follow && next.page == Live && next.focus is None {
+    let (live, went) = next.live.follow(read_place(), send)
+    ({ ..next, live, }, went)
+  } else {
+    (next, @cmd.none)
+  }
   // A project's versions are read when it is opened (ADR 0011).
   let query = wanted(next)
   let (next, read) = if m is Navigate(_) {
@@ -135,5 +142,5 @@ fn navigate(
   } else {
     (next, @cmd.none)
   }
-  (next, @cmd.batch([scroll, polls, read]))
+  (next, @cmd.batch([scroll, polls, went, read]))
 }

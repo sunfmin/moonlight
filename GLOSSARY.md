@@ -26,6 +26,7 @@
 - A **context** is the Markdown «复制上下文» puts on the clipboard for the owner's own agent: which frames are marked, where, what each mark hits, and how to draw it and write back.
 - A **discussion** is pinned to a selection on a live capture. The agent appends its **entries**: a summary, a proposal, a decision it records of the owner's words, or a change with its commit. It is never delivered unless forwarded as a note.
 - An **app** is a project and its source repository, as its providers name them: its iOS and its macOS endpoint are one app. A live session opens on one app and stays with it, and its notes are filed under that project.
+- A **link** to a scene is 现场's address naming a **place**: the app, the target, the scenario and the variant. It only shows: opening one acts on nothing.
 - A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.

@@ -1292,3 +1292,72 @@ async test "a session whose provider comes to show another app is refused, not f
     )
   })
 }
+
+///|
+test "a variant is named by its id, or by its label where it has none" {
+  assert_eq(
+    @review.variant_key({ "id": "iphone-es", "locale": "es" }),
+    "iphone-es",
+  )
+  assert_eq(
+    @review.variant_key({ "locale": "es", "width": 393, "height": 852 }),
+    "es 393×852",
+  )
+}
+
+///|
+async test "a place is found among the registered apps, whatever port each is at, and a name none has is refused with those there are" {
+  let tea = app_named("Tea")
+  let bean = app_named("Bean")
+  with_registered(
+    [
+      (stub_of(app=tea, runtimes=[on_mac]), { "app": tea }),
+      (stub_of(app=tea, runtimes=[on_compatible]), { "app": tea }),
+      (stub_of(app=bean, runtimes=[on_mac]), { "app": bean }),
+    ],
+    (_, dir, _) => {
+      let ask = async fn(
+        app : String,
+        target : String,
+        scenario : String,
+        variant : String,
+      ) -> Result[@wire.Place, String] {
+        let sessions = @live.Sessions::new([])
+        sessions.discover(dir)
+        let place = sessions.place(app~, target~, scenario~, variant~) catch {
+          Failed(message~, ..) => return Err(message)
+        }
+        // The session that listed the scenes is gone.
+        assert_true(sessions.map.is_empty())
+        Ok(place)
+      }
+      let place : @wire.Place = {
+        app: "Tea (/apps/Tea)",
+        target: "ios/iphone",
+        scenario: "demo",
+        variant: "en light 1×1",
+      }
+      // Served by the Mac in compatibility mode, as 现场 offers it; what has
+      // one choice alone needs no name.
+      assert_eq(ask("Tea", "ios/iphone", "demo", "en light 1×1"), Ok(place))
+      assert_eq(
+        ask("Tea (/apps/Tea)", "macos/mac", "", ""),
+        Ok({ ..place, target: "macos/mac", }),
+      )
+      for
+        case in [
+          (("Leaf", "", "", ""), "There are: Bean, Tea"),
+          (("Tea", "", "", ""), "It has: ios/iphone, macos/mac"),
+          (("Bean", "ios/iphone", "", ""), "It has: macos/mac"),
+          (("Bean", "", "list", ""), "It has: demo (Demo start)"),
+          (("Bean", "", "", "fr"), "It has: en light 1×1"),
+        ] {
+        let ((app, target, scenario, variant), listed) = case
+        guard ask(app, target, scenario, variant) is Err(why) else {
+          fail("\{app} was found")
+        }
+        assert_true(why.has_suffix(listed), msg=why)
+      }
+    },
+  )
+}

@@ -18,6 +18,7 @@ enum Command {
   Handle
   Serve
   Service
+  Link
   Verdicts
   Request
   Changes
@@ -269,6 +270,40 @@ impl @help.Command for Command with fn help(self) {
           ]),
         ],
       )
+    Link =>
+      @help.CommandHelp::new(
+        "link",
+        group=by_the_agent,
+        text=(
+          #|Print the link that opens 现场 at one scene, for the owner to look at.
+          #|
+          #|Run it whenever you ask the owner to look at a live scene, and give them its `url`: it opens there after their sign-in, with no other step, and the same link works after the app's provider restarts. A link only shows: opening one never acts on the app, sends a note or gives a verdict, and it carries no token.
+          #|
+          #|`moonlight link TodoTide --target ios/iphone --scenario list --variant iphone-6.3-light-en` answers `{"url", "app", "target", "scenario", "variant"}`, each as the link names it. It reads the providers registered on this host now, whether or not a Moonlight runs. Leave out `--target`, `--scenario` or `--variant` to take the only one there is, or to be refused (`no_scene`) with those to choose from: so `moonlight link TodoTide` is the way to learn them.
+          #|
+          #|While the app does not run, the page the link opens waits for it, and opens the scene once it registers. A scenario or variant gone since is said on the page, which shows the first there is.
+        ),
+        args=[
+          @help.Arg::positional(
+            "app",
+            help="The app's name, or its id where two share the name.",
+          ),
+          @help.Arg::option(
+            "target",
+            help="The platform and device, such as `ios/iphone`, `ipados/ipad` or `macos/mac`. One that only an iOS app on a Mac serves, in compatibility mode, counts, as it does in 现场.",
+          ),
+          @help.Arg::option("scenario", help="The scenario's id."),
+          @help.Arg::option(
+            "variant",
+            help="The variant's id, or its label where it has none, such as `en light 390×844`.",
+          ),
+          @help.Arg::option(
+            "port",
+            default="47127",
+            help="The port of the Moonlight to open, for one you serve yourself.",
+          ),
+        ],
+      )
     Verdicts =>
       @help.CommandHelp::new(
         "verdicts",
@@ -409,6 +444,7 @@ fn manual() -> @help.Help[Command] {
       Handle,
       Service,
       Serve,
+      Link,
       Verdicts,
       Request,
       Ingest,
@@ -425,7 +461,7 @@ fn manual() -> @help.Help[Command] {
       (
         #|What the owner sees and does in the browser, for an agent that prepares a review: links to send, what can be compared, and what a verdict asks of them.
         #|
-        #|Link to what to look at, after `http://localhost:47127/`, the service's address: `#version=ID` one version (an ID from ingest or `feedback`), with `&note=ID` one annotation on it; `#page=project/NAME` one project, its current screens and then its flows, and with `&version=ID` one of them opened among the rest; `#page=feedback&notes=1,2` those annotations; `#page=live` 现场. Escape a name as in a URL's query. A link on `127.0.0.1` leads to the same page on `localhost`, where the passkey works.
+        #|Link to what to look at, after `http://localhost:47127/`, the service's address: `#version=ID` one version (an ID from ingest or `feedback`), with `&note=ID` one annotation on it; `#page=project/NAME` one project, its current screens and then its flows, and with `&version=ID` one of them opened among the rest; `#page=feedback&notes=1,2` those annotations; `#page=live` 现场, and one scene of it by the link `moonlight link` prints. Escape a name as in a URL's query. A link on `127.0.0.1` leads to the same page on `localhost`, where the passkey works.
         #|
         #|ArrowLeft and ArrowRight, or the buttons, step from an opened version through those its page lists, except while typing: with `#page=project/NAME` the project's current versions, with `#version=ID` alone the covers of today's projects, so link to the former for several screens. 对照 puts two versions side by side: at first the previous revision of the same subject, then any version of the same project, screen, scenario and variant the owner picks, another host's among them. Screens of different names are never side by side, so to compare an old and a new design ingest both under one screen name, scenario and variant, the old first.
         #|
@@ -572,6 +608,16 @@ async fn main {
             until_upgraded=args.flags.get("until-upgraded").unwrap_or(false),
           )
         Service => return finish(service_command(db, value(args, "verb")))
+        Link =>
+          return finish(
+            link_command(
+              app=value(args, "app"),
+              target=value(args, "target"),
+              scenario=value(args, "scenario"),
+              variant=value(args, "variant"),
+              port=value(args, "port"),
+            ),
+          )
         Verdicts => Verdicts
         Request => {
           let version : Int32? = if value(args, "version") is "" {

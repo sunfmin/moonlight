@@ -339,3 +339,41 @@ fn live_routes(
     Context(frame~, marks=marks.stringify(), session=scene.stringify())
   })
 }
+
+///|
+/// Answers `moonlight link`: the address that opens 现场 at the scene these
+/// name, on the owner's `localhost`, found in the registry alone (ADR 0019).
+async fn link_command(
+  app~ : String,
+  target~ : String,
+  scenario~ : String,
+  variant~ : String,
+  port~ : String,
+) -> @core.Answer {
+  let number : Int32 = @json.from_json(@json.parse(port)) catch { _ => 0 }
+  guard number > 0 && number <= 65535 else {
+    return @core.Answer::usage("port must be 1 to 65535")
+  }
+  let sessions = @live.Sessions::new([])
+  sessions.discover(@live.registry(@env.get_env_vars()))
+  let place = sessions.place(app~, target~, scenario~, variant~) catch {
+    Failed(reason~, message~, ..) => {
+      let fix = match reason {
+        "no-provider" => "start the app's provider, then run it again"
+        "unnamed" => "have the provider register the `app` it shows"
+        _ if reason.has_prefix("no-") =>
+          "run it again with one of those the message lists"
+        _ => "get the app's provider to open a session, then run it again"
+      }
+      return @core.Answer::refuse(NoScene, message, fix)
+    }
+  }
+  let body : Json = {
+    "url": "http://localhost:\{number}/\{place.fragment()}",
+    "app": place.app,
+    "target": place.target,
+    "scenario": place.scenario,
+    "variant": place.variant,
+  }
+  Receipt(body=body.stringify())
+}
