@@ -84,6 +84,12 @@ test "the scenarios' variants are listed one per scenario and variant" {
       "a/A/{\"locale\":\"en\"}", "a/A/{\"locale\":\"zh\"}", "b/B/{\"locale\":\"en\"}",
     ],
   )
+  // A scene listed again keeps the title it came with first.
+  let again = { ..variants[0], title: "A again", }
+  assert_eq(
+    @wire.scenes_in([..variants, again]).map(s => "\{s.id}/\{s.title}"),
+    ["a/A", "b/B"],
+  )
 }
 
 ///|
