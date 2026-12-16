@@ -261,17 +261,8 @@ async fn Sessions::scenes_of(
   if self.scenes.get(provider.base) is Some(known) {
     return known
   }
-  let made = provider.call(Post, "/session", body={
-    "capabilities": { "alwaysMatch": { "moonlight:profile": profile } },
-  })
-  guard made is Object(m) && m.get("sessionId") is Some(String(wire)) else {
-    raise Failed(code="session not created", reason="", message="no session")
-  }
-  defer (@async.protect_from_cancel(() => {
-    ignore(provider.call(Delete, "/session/\{wire}"))
-  }) catch {
-    _ => ()
-  })
+  let (wire, _) = provider.start({ "moonlight:profile": profile })
+  defer (@async.protect_from_cancel(() => provider.end(wire)) catch { _ => () })
   let listed = provider.call(Get, "/session/\{wire}/moonlight/scenarios")
   let scenes : Map[String, Json] = Map([])
   for v in @wire.variants_of(listed) {

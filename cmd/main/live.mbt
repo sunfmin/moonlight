@@ -289,7 +289,7 @@ fn live_routes(
       let answer = @service.handle(made(frozen, given, frame.scene), db~)
       if answer is Receipt(body~) &&
         @wire.parsed(body) is Object({ "version": Number(v, ..), .. }) {
-        frame.captured(v.to_int())
+        frame.version = v.to_int()
         keep()
       }
       render(res, answer)
@@ -319,7 +319,7 @@ fn live_routes(
         error => return failed(res, error)
       }
       if o.get("version") is Some(Number(v, ..)) {
-        frame.captured(v.to_int())
+        frame.version = v.to_int()
       }
       file(frame, given, res, () => ())
     })

@@ -200,14 +200,14 @@ pub fn scenes_of(answer : Json) -> Array[Scenes] {
 }
 
 ///|
-/// What an act did, its ActionRecord: the control it acted on and those it
-/// changed, and the frame it left; or why it did
-/// not, `error` with its `reason`.
+/// What an act did, of its ActionRecord: the control it acted on, whether it
+/// changed any, and the frame it left; or why it did not, `error` with its
+/// `reason`.
 pub(all) struct Acted {
   kind : String
   semantic : String
-  changed : Array[String]
-  state : State
+  changed : Bool
+  frame : Int32
   error : String
   reason : String
 }
@@ -220,8 +220,8 @@ pub fn acted_of(body : String) -> Acted {
   {
     kind: words(field(action, "kind")),
     semantic: words(field(action, "semanticId")),
-    changed: array(field(field(json, "outcome"), "changed")).map(words),
-    state: state_of(field(json, "state")),
+    changed: !array(field(field(json, "outcome"), "changed")).is_empty(),
+    frame: state_of(field(json, "state")).frame,
     error: words(field(json, "error")),
     reason: words(field(json, "reason")),
   }

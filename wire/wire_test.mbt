@@ -161,8 +161,8 @@ test "each app's scenes are named by their titles, and what an action did by its
     "{\"action\":{\"kind\":\"click\",\"semanticId\":\"go\"},\"outcome\":{\"changed\":[\"status\"]},\"state\":{\"frame\":4}}",
   )
   assert_eq(
-    (did.kind, did.semantic, did.changed, did.state.frame),
-    ("click", "go", ["status"], 4),
+    (did.kind, did.semantic, did.changed, did.frame),
+    ("click", "go", true, 4),
   )
   let refused = @wire.acted_of(
     "{\"error\":\"no control\",\"reason\":\"missing-target\"}",

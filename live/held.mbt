@@ -69,12 +69,6 @@ pub async fn Sessions::freeze(
 }
 
 ///|
-/// The live capture made of the frame.
-pub fn Held::captured(self : Held, version : Int32) -> Unit {
-  self.version = version
-}
-
-///|
 /// The frame as text, to keep it past this process; `of` reads it back.
 pub fn Held::text(self : Held) -> String {
   let json : Json = {

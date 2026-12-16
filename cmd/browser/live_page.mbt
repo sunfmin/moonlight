@@ -279,15 +279,14 @@ fn bar(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
   })
   let rest = []
   for i, name in ["", "语言", "字号", "尺寸", "变体"] {
+    guard i > 0 else { continue }
     // An id tells apart only what the others cannot.
-    let told = i < 4 ||
-      (now is Some(n) && rows.filter(r => r[:4] == n[:4]).length() > 1)
-    let options = if i < 4 || now is None {
-      values(i)
+    let options = if i == 4 && now is Some(n) {
+      rows.filter(r => r[:4] == n[:4]).map(r => r[4])
     } else {
-      rows.filter(r => now is Some(n) && r[:4] == n[:4]).map(r => r[4])
+      values(i)
     }
-    guard i > 0 && told && options.length() > 1 else { continue }
+    guard options.length() > 1 else { continue }
     rest.push(
       @h.select(
         class="facet",

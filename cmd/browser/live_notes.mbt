@@ -172,12 +172,15 @@ fn refusal(body : String) -> String {
 /// `l` without the marked frames no note is on any more, let go here and by
 /// the server; with the last of them what was copied goes too.
 fn Live::pruned(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
-  let used = (f : Marked) => {
-    l.notes.iter().any(n => n.frame == f.id) ||
-    (l.drawing is Some(d) && d.frame == f.id)
+  let (marked, gone) = ([], [])
+  for f in l.marked {
+    if l.notes.iter().any(n => n.frame == f.id) ||
+      (l.drawing is Some(d) && d.frame == f.id) {
+      marked.push(f)
+    } else {
+      gone.push(f)
+    }
   }
-  let gone = l.marked.filter(f => !used(f))
-  let marked = l.marked.filter(used)
   let viewing = if marked.iter().any(f => f.id == l.viewing) {
     l.viewing
   } else {

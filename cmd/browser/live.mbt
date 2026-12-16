@@ -518,9 +518,19 @@ fn Live::pick(l : Live, at : Int32, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
   if l.busy {
     return ({ ..l, queued: true, }, seen)
   }
+  l.unqueued(seen, send)
+}
+
+///|
+/// Switches the app to the variant chosen, beside `also`.
+fn Live::unqueued(
+  l : Live,
+  also : @cmd.Cmd,
+  send : @cmd.Emit[Msg],
+) -> (Live, @cmd.Cmd) {
   (
-    { ..l, busy: true, target: "", pressed: "", wheel: None, },
-    @cmd.batch([seen, switch_to(l, send)]),
+    { ..l, queued: false, busy: true, target: "", pressed: "", wheel: None, },
+    @cmd.batch([also, switch_to(l, send)]),
   )
 }
 
@@ -837,11 +847,7 @@ fn live_update(
       }
       // A switch chosen meanwhile starts the scene again.
       if l.queued {
-        let next = { ..l, status, queued: false, target: "", }
-        return (
-          with_live(next),
-          @cmd.batch([refresh(l), switch_to(next, send)]),
-        )
+        return on({ ..l, status, }.unqueued(refresh(l), send))
       }
       let idle = { ..l, busy: false, status, }
       // A switch refused leaves the scene where it was: so does the list.
@@ -944,7 +950,7 @@ fn live_update(
         Some(c) if c.label != "" => c.label
         _ => did.semantic
       }
-      let still = did.changed.is_empty()
+      let still = !did.changed
       let field = control is Some(c) && c.has("textField")
       let pressed = match (did.reason, did.kind) {
         ("missing-target", _) => "这里没有能点的东西"
@@ -970,13 +976,13 @@ fn live_update(
       // A press that names no change did nothing unless the picture after it
       // differs: what is drawn alone is no control's.
       let quiet = click && still && !field && !failed
-      let moved = !failed && did.state.frame != l.pictured
+      let moved = !failed && did.frame != l.pictured
       let l = if quiet && !moved {
         { ..l, pressed: unmoved(pressed), }
       } else {
         { ..l, quiet, }
       }
-      let l = if moved { { ..l, shown: did.state.frame, } } else { l }
+      let l = if moved { { ..l, shown: did.frame, } } else { l }
       let cmds = [
         call(l, "inspect", "", t => Inspected(t), send),
         if moved {
@@ -992,8 +998,7 @@ fn live_update(
       ]
       // A scene chosen meanwhile, else the wheel turned meanwhile.
       if l.queued {
-        let next = { ..l, queued: false, busy: true, target: "", pressed: "", }
-        return (with_live(next), @cmd.batch([..cmds, switch_to(next, send)]))
+        return on(l.unqueued(@cmd.batch(cmds), send))
       }
       let (next, turned) = match l.wheel {
         Some(w) => live_update(with_live({ ..l, wheel: None, }), Turn(w), send)
