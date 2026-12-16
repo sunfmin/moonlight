@@ -40,6 +40,10 @@ pub impl ToJson for Request with fn to_json(self) {
         "flow": flow,
         "note": note,
       }
+    Withdraw(request~, reason~) =>
+      { "command": "withdraw", "request": request, "reason": reason }
+    Retire(versions~, reason~) =>
+      { "command": "retire", "versions": versions, "reason": reason }
     Review(edit~) => { "command": "review", "edit": edit }
     Flows => { "command": "flows" }
     Owner => { "command": "owner" }
@@ -159,6 +163,13 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         project=text(object, "project", path),
         flow=text(object, "flow", path),
         note=text(object, "note", path),
+      )
+    "withdraw" if object.get("request") is Some(Number(request, ..)) =>
+      Withdraw(request=request.to_int(), reason=text(object, "reason", path))
+    "retire" if object.get("versions") is Some(versions) =>
+      Retire(
+        versions=@json.from_json(versions, path~),
+        reason=text(object, "reason", path),
       )
     "review" => Review(edit=text(object, "edit", path))
     "flows" => Flows

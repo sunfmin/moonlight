@@ -255,7 +255,8 @@ fn save(
     // host, or with less evidence, make a version of their own. A live
     // capture is matched only with live captures, so one between two
     // ingests of the same pixels never makes the second a new version; the
-    // revision follows the subject's latest of either.
+    // revision follows the subject's latest of either. A retired subject's
+    // pixels drawn again make a new version, which brings it back.
     let latest = tx.query(
       "SELECT id,revision,digest,eligibility,provenance,max(revision) OVER () FROM history WHERE project=? AND screen=? AND scenario=? AND variant=? AND target=? ORDER BY (eligibility=?)=? DESC,id DESC LIMIT 1",
       [
@@ -271,7 +272,9 @@ fn save(
     let revision = match latest {
       [row] if row.text(2) == digest &&
         row.text(3) == eligibility &&
-        runtime_of(row.text(4)) == runtime_of(observation) => {
+        runtime_of(row.text(4)) == runtime_of(observation) &&
+        retirement(tx, Visual(project~, screen~, scenario~, variant~, target~)) ==
+        "" => {
         versions.push(version(row.int(0), screen, row.int(1), digest))
         continue
       }

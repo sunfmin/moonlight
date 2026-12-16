@@ -63,3 +63,42 @@ async fn bound(
 ) -> @core.Answer {
   @service.handle(Bind(project~, checkout~), db~)
 }
+
+///|
+async test "request --withdraw and retire take back what an agent asked, each with why" {
+  with_store(db => {
+    let exe = binary()
+    let path = db + ".png"
+    @fs.write_binary(path, lake_png())
+    assert_eq(
+      run(["ingest", "Sky", "--shot", "Home=" + path, "--db", db], exe~).0,
+      0,
+    )
+    let store = @db.open(db, migrations=@core.migrations)
+    store.write(dry_run=false, tx => {
+      tx.execute("INSERT INTO requests(subject,note) VALUES('{}','old')", [])
+    })
+    |> ignore
+    store.close()
+    let withdraw = ["request", "--withdraw", "1", "--db", db]
+    let (code, out, _) = run([..withdraw, "--reason", "redrawn"], exe~)
+    assert_eq(code, 0, msg=out)
+    let listed = run(["verdicts", "--db", db], exe~).1
+    assert_true(
+      listed.contains("\"superseded\":\"已撤回：redrawn\""),
+      msg=listed,
+    )
+    assert_eq(run(["request", "--withdraw", "x", "--db", db], exe~).0, 2)
+    let (code, out, _) = run(
+      ["retire", "--version", "1", "--reason", "gone", "--db", db],
+      exe~,
+    )
+    assert_eq(code, 0, msg=out)
+    // Kept with why: the version, a PNG alone, is history already.
+    let kept = run(["db", "export", "--db", db], exe~).1
+    assert_true(
+      kept.contains("\"retirements\"") && kept.contains("\"reason\":\"gone\""),
+      msg=kept,
+    )
+  })
+}

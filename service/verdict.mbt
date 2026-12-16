@@ -128,6 +128,94 @@ async fn request_review(
 }
 
 ///|
+/// Withdraws an agent's request, with why: it is kept, answered superseded,
+/// and asks the owner nothing more. A verdict is never touched.
+fn withdraw(
+  store : @db.Store,
+  request : Int32,
+  reason : String,
+) -> @core.Answer raise {
+  guard reason.trim() != "" else {
+    raise Declined("请用 --reason 说明为何撤回")
+  }
+  writing(store, tx => {
+    guard tx.query(
+        "SELECT coalesce(w.reason,'') FROM requests r LEFT JOIN withdrawals w ON w.request=r.id WHERE r.id=?",
+        [Int(request)],
+      )
+      is [row] else {
+      raise Declined("没有这个请求：\{request}")
+    }
+    guard row.text(0) == "" else {
+      raise Declined("请求 \{request} 已撤回：\{row.text(0)}")
+    }
+    tx.execute("INSERT INTO withdrawals(request,reason) VALUES(?,?)", [
+      Int(request),
+      Text(reason),
+    ])
+    tx.change(
+      kind="withdrawal",
+      id=request.to_string(),
+      from=None,
+      to=Some({ "reason": reason }),
+    )
+  })
+  receipt(true)
+}
+
+///|
+/// Retires the subject of each of `versions`, with why: the app no longer
+/// draws it. Its versions so far leave the wall and stay as history, and
+/// what was asked of it stands superseded; a newer version brings it back.
+/// A verdict is never touched.
+fn retire(
+  store : @db.Store,
+  versions : Array[Int32],
+  reason : String,
+) -> @core.Answer raise {
+  guard reason.trim() != "" else {
+    raise Declined("请用 --reason 说明为何退役")
+  }
+  guard !versions.is_empty() else {
+    raise Declined("请用 --version 指明版本")
+  }
+  writing(store, tx => {
+    for version in versions {
+      guard tx.query(
+          "SELECT project,screen,scenario,variant,target FROM history WHERE id=?",
+          [Int(version)],
+        )
+        is [row] else {
+        raise Declined("没有这个版本：\{version}")
+      }
+      let subject = Visual(
+        project=row.text(0),
+        screen=row.text(1),
+        scenario=row.text(2),
+        variant=row.text(3),
+        target=row.text(4),
+      )
+      let through = newest(tx, subject)
+      let id = tx.query(
+        "INSERT INTO retirements(subject,through,reason) VALUES(?,?,?) RETURNING id",
+        [Text(subject.key()), Int(through), Text(reason)],
+      )[0].int(0)
+      tx.change(
+        kind="retirement",
+        id=id.to_string(),
+        from=None,
+        to=Some({
+          "subject": ToJson::to_json(subject),
+          "through": through,
+          "reason": reason,
+        }),
+      )
+    }
+  })
+  receipt(true)
+}
+
+///|
 /// Every verdict with whether its signature, its owner and its chain verify,
 /// and whether it still covers its subject, with the reason when not; every
 /// request, with why it stands no more, or ""; and the owner, whose key's
@@ -153,19 +241,23 @@ async fn verdicts(store : @db.Store) -> @core.Answer {
   for r in record.requests {
     // A visual request needs only its target; a flow stands only as its
     // ledger and replay hold it now.
-    let superseded = match
-      (Some(Subject::parse(r.subject)) catch { _ => None }) {
-      Some(subject) =>
-        match (Ok(subject.targeted()) catch { Declined(why) => Err(why) }) {
-          Err(why) => why
-          Ok(_) if subject is Flow(..) =>
-            match judged(subject) {
-              Err(why) => why
-              Ok(_) => ""
-            }
-          Ok(_) => ""
-        }
-      None => ""
+    let ended = record.ended(r)
+    let superseded = if ended != "" {
+      ended
+    } else {
+      match (Some(Subject::parse(r.subject)) catch { _ => None }) {
+        Some(subject) =>
+          match (Ok(subject.targeted()) catch { Declined(why) => Err(why) }) {
+            Err(why) => why
+            Ok(_) if subject is Flow(..) =>
+              match judged(subject) {
+                Err(why) => why
+                Ok(_) => ""
+              }
+            Ok(_) => ""
+          }
+        None => ""
+      }
     }
     requests.push({
       "id": r.id,

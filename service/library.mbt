@@ -110,9 +110,17 @@ async fn library(
       )
     }
     // What each subject is now, from its current version, or why it can
-    // take nothing.
+    // take nothing; and its newest version a live capture is not, which
+    // says whether a retirement of it holds.
     let nows : Map[String, Result[Current, String]] = Map([])
+    let newest : Map[String, Int32] = Map([])
     for row in rows {
+      if row.text(4) != @review.live_capture {
+        let key = subject(row).key()
+        if newest.get(key).unwrap_or(0) < row.int(0) {
+          newest[key] = row.int(0)
+        }
+      }
       if row.int(17) == 1 {
         let subject = subject(row)
         nows[subject.key()] = Ok(
@@ -169,6 +177,11 @@ async fn library(
       }
       let subject = subject(row)
       let now = nows.get(subject.key()).unwrap_or(Err(""))
+      let newest = newest.get(subject.key()).unwrap_or(0)
+      let gone = match record.retirements.get(subject.key()) {
+        Some(retirement) => retirement.holds(newest) != ""
+        None => false
+      }
       versions.push({
         id: row.int(0),
         project: row.text(5),
@@ -187,8 +200,10 @@ async fn library(
         target: row.text(16),
         eligibility: row.text(4),
         observation: @review.observation_of(Json::string(row.text(3))),
-        current: row.int(17) == 1 && row.text(4) != @review.live_capture,
-        standing: record.standing(tx, subject, row.int(0), now),
+        current: row.int(17) == 1 &&
+        row.text(4) != @review.live_capture &&
+        !gone,
+        standing: record.standing(tx, subject, row.int(0), now, newest~),
         annotations: notes.get(row.int(0)).unwrap_or([]),
         discussions: discussions.get(row.int(0)).unwrap_or([]),
       })

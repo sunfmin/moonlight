@@ -21,6 +21,7 @@ enum Command {
   Link
   Verdicts
   Request
+  Retire
   Changes
   Db
   Help
@@ -159,7 +160,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. Each version's `discussions` are the selections the owner copied a context of for an agent, each with its entries in order (`moonlight discussion --help`). A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
+        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. Each version's `discussions` are the selections the owner copied a context of for an agent, each with its entries in order (`moonlight discussion --help`). A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), none for a subject retired (`moonlight retire --help`), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
       )
     Handle =>
       @help.CommandHelp::new(
@@ -311,7 +312,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Read the owner's verdicts, each with what it covers and whether it still does, and the agents' requests.
           #|
-          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant", "target"}` or `{"kind": "flow", "project", "flow", "target"}`, a flow's `target` the one its trot-cli ledger binds it to; a subject without `target`, kept before targets, is history and takes no new verdict. A visual subject's `variant` is a label, not the provider's JSON: `--variant` as given for a PNG, else the variant's locale, appearance, `width×height` and `textCategory` joined by spaces, the empty ones left out, then ` · ` and its `id` when it has one, such as `es light 393×852 accessibility3 · iphone-6.3-es`. To match a capture to a verdict, compare that label, not the `id` alone. A visual verdict's `covers` names the version, its digest and the `runtime` that rendered it. A request is `{"id", "subject", "note", "at", "superseded"}`, `superseded` saying why and what to do when its subject can take no verdict, else "". `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. A flow request or verdict counts only while the ledger binds the flow to the subject's target and the flow's last replay record names that target and a device runtime of its family; else a request answers `superseded` and a verdict `current` false, with what to do: bind the flow with `trot-cli explore --target` and replay it on its target's host. `current` is also false once a new version replaces the covered one, the flow's target changes in the ledger, or its steps or script change. `reason` then says which.
+          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant", "target"}` or `{"kind": "flow", "project", "flow", "target"}`, a flow's `target` the one its trot-cli ledger binds it to; a subject without `target`, kept before targets, is history and takes no new verdict. A visual subject's `variant` is a label, not the provider's JSON: `--variant` as given for a PNG, else the variant's locale, appearance, `width×height` and `textCategory` joined by spaces, the empty ones left out, then ` · ` and its `id` when it has one, such as `es light 393×852 accessibility3 · iphone-6.3-es`. To match a capture to a verdict, compare that label, not the `id` alone. A visual verdict's `covers` names the version, its digest and the `runtime` that rendered it. A request is `{"id", "subject", "note", "at", "superseded"}`, `superseded` saying why and what to do when its subject can take no verdict, `已撤回：` and the reason when an agent withdrew it, `已退役：` and the reason when its subject was retired after it (`moonlight retire --help`), else "". `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. A flow request or verdict counts only while the ledger binds the flow to the subject's target and the flow's last replay record names that target and a device runtime of its family; else a request answers `superseded` and a verdict `current` false, with what to do: bind the flow with `trot-cli explore --target` and replay it on its target's host. `current` is also false once a new version replaces the covered one, the flow's target changes in the ledger, or its steps or script change. `reason` then says which.
           #|
           #|Trust a verdict only when `verified` is true and `owner.key` equals the fingerprint you pinned. `verified` means the enrolled owner's passkey signed `evidence.statement` and the chain of `previous` statements holds. `owner.public_key` is the passkey's public key, base64 DER SubjectPublicKeyInfo, and `owner.key` is its SHA-256. The owner sees the same key in the browser, under 反馈, with a button that copies it: pin it there, not from an agent. To check a verdict yourself with the pinned key, verify the ECDSA P-256 SHA-256 `evidence.signature` over the bytes of `evidence.authenticator` followed by SHA-256 of the bytes of `evidence.client`, each base64; with openssl: `base64 -d` the key to `key.der`, the signature to `sig`, write that message to `msg`, then `openssl dgst -sha256 -verify key.der -keyform DER -signature sig msg`. The challenge in `client` must be the base64url SHA-256 of `statement`.
         ),
@@ -320,7 +321,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "request",
         group=by_the_agent,
-        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its trot-cli ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a runtime that satisfies it, on device of its family or in a compatibility mode the target accepts: else it is refused with what to do, `trot-cli explore --target` to bind it and a replay on its target's host. The request names the flow's target.",
+        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its trot-cli ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a runtime that satisfies it, on device of its family or in a compatibility mode the target accepts: else it is refused with what to do, `trot-cli explore --target` to bind it and a replay on its target's host. The request names the flow's target. `--withdraw <id> --reason <why>` takes back a request `verdicts` lists, such as one asked of a screen since redrawn: it is kept, `verdicts` answers it `superseded` with `已撤回：` and the reason, and its subject no longer shows 代理请求认可. A verdict is never touched. To take back every request of a subject the app no longer draws, retire it (`moonlight retire --help`).",
         args=[
           @help.Arg::option("version", help="Version ID from feedback."),
           @help.Arg::option("project", help="Project of the flow, with --flow."),
@@ -329,6 +330,28 @@ impl @help.Command for Command with fn help(self) {
             help="Flow name in the project's trot-cli ledger.",
           ),
           @help.Arg::option("note", help="What changed, for the owner."),
+          @help.Arg::option(
+            "withdraw",
+            help="ID of a request to withdraw, from verdicts, with --reason.",
+          ),
+          @help.Arg::option("reason", help="Why it is withdrawn, kept with it."),
+        ],
+      )
+    Retire =>
+      @help.CommandHelp::new(
+        "retire",
+        group=by_the_agent,
+        text="Retire the subject of each `--version`, a screen in one scenario, variant and target that the app no longer draws, such as one whose variant label changed with the window size or the text size: the new captures are subjects of their own, and the old ones stay on the wall asking the owner until retired. Its versions so far leave the wall (`feedback` answers them `current` false; → no longer steps through them) and stay readable as history, with `standing` `superseded` and the reason after `已退役：`. Each request asked of it before answers `superseded` in `verdicts` with the same reason, and `request` refuses it. An owner's verdict is never removed or changed: a version the owner approved still answers `approved`. A version of the subject ingested or captured after, even of the same pixels, brings it back, open. Retire all at once: `moonlight retire --version 1260 --version 1261 --reason \"Mac 窗口改为 880×560\"`; an unknown ID retires none.",
+        args=[
+          @help.Arg::option(
+            "version",
+            repeatable=true,
+            help="A version ID of the subject to retire, from feedback.",
+          ),
+          @help.Arg::option(
+            "reason",
+            help="Why the app no longer draws it, for the owner.",
+          ),
         ],
       )
     Changes =>
@@ -447,6 +470,7 @@ fn manual() -> @help.Help[Command] {
       Link,
       Verdicts,
       Request,
+      Retire,
       Ingest,
       Doctor,
       Changes,
@@ -465,7 +489,7 @@ fn manual() -> @help.Help[Command] {
         #|
         #|ArrowLeft and ArrowRight, or the buttons, step from an opened version through those its page lists, except while typing: with `#page=project/NAME` the project's current versions, with `#version=ID` alone the covers of today's projects, so link to the former for several screens. 对照 puts two versions side by side: at first the previous revision of the same subject, then any version of the same project, screen, scenario and variant the owner picks, another host's among them. Screens of different names are never side by side, so to compare an old and a new design ingest both under one screen name, scenario and variant, the old first.
         #|
-        #|`moonlight request` shows on the subject itself, as 代理请求认可 with its `--note`; no page lists the requests, so send the links. 认可 approves one version, or one flow on its project's page, and each verdict is a passkey prompt of its own. It is disabled on a version that does not stand for its target (`eligibility` not "", a PNG alone among them) and on a superseded flow. Where only a preference is asked, not an approval, a note pinned on the preferred version records it, and `moonlight feedback` reads it.
+        #|`moonlight request` shows on the subject itself, as 代理请求认可 with its `--note`; no page lists the requests, so send the links. `request --withdraw` takes one back, and `retire` a subject the app no longer draws, off the wall: never a note pinned to say so. 认可 approves one version, or one flow on its project's page, and each verdict is a passkey prompt of its own. It is disabled on a version that does not stand for its target (`eligibility` not "", a PNG alone among them) and on a superseded flow. Where only a preference is asked, not an approval, a note pinned on the preferred version records it, and `moonlight feedback` reads it.
       ),
     ),
   )
@@ -619,6 +643,24 @@ async fn main {
             ),
           )
         Verdicts => Verdicts
+        Request if value(args, "withdraw") != "" =>
+          Withdraw(
+            request=@json.from_json(@json.parse(value(args, "withdraw"))) catch {
+              _ => return finish(@core.Answer::usage("--withdraw takes an ID"))
+            },
+            reason=value(args, "reason"),
+          )
+        Retire => {
+          let versions : Array[Int32] = []
+          for id in args.values.get("version").unwrap_or([]) {
+            versions.push(
+              @json.from_json(@json.parse(id)) catch {
+                _ => return finish(@core.Answer::usage("--version takes an ID"))
+              },
+            )
+          }
+          Retire(versions~, reason=value(args, "reason"))
+        }
         Request => {
           let version : Int32? = if value(args, "version") is "" {
             None
