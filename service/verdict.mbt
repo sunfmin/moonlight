@@ -195,20 +195,16 @@ fn retire(
         variant=row.text(3),
         target=row.text(4),
       )
-      let through = newest(tx, subject)
+      // It holds until a version made after it, of any subject.
       let id = tx.query(
-        "INSERT INTO retirements(subject,through,reason) VALUES(?,?,?) RETURNING id",
-        [Text(subject.key()), Int(through), Text(reason)],
+        "INSERT INTO retirements(subject,through,reason) SELECT ?,max(id),? FROM versions RETURNING id",
+        [Text(subject.key()), Text(reason)],
       )[0].int(0)
       tx.change(
         kind="retirement",
         id=id.to_string(),
         from=None,
-        to=Some({
-          "subject": ToJson::to_json(subject),
-          "through": through,
-          "reason": reason,
-        }),
+        to=Some({ "subject": ToJson::to_json(subject), "reason": reason }),
       )
     }
   })
@@ -241,30 +237,29 @@ async fn verdicts(store : @db.Store) -> @core.Answer {
   for r in record.requests {
     // A visual request needs only its target; a flow stands only as its
     // ledger and replay hold it now.
-    let ended = record.ended(r)
-    let superseded = if ended != "" {
-      ended
-    } else {
-      match (Some(Subject::parse(r.subject)) catch { _ => None }) {
-        Some(subject) =>
-          match (Ok(subject.targeted()) catch { Declined(why) => Err(why) }) {
-            Err(why) => why
-            Ok(_) if subject is Flow(..) =>
-              match judged(subject) {
-                Err(why) => why
-                Ok(_) => ""
-              }
-            Ok(_) => ""
-          }
-        None => ""
-      }
+    let superseded = match
+      (Some(Subject::parse(r.subject)) catch { _ => None }) {
+      Some(subject) =>
+        match (Ok(subject.targeted()) catch { Declined(why) => Err(why) }) {
+          Err(why) => why
+          Ok(_) if subject is Flow(..) =>
+            match judged(subject) {
+              Err(why) => why
+              Ok(_) => ""
+            }
+          Ok(_) => ""
+        }
+      None => ""
     }
     requests.push({
       "id": r.id,
       "subject": r.subject,
       "note": r.note,
       "at": r.at,
-      "superseded": superseded,
+      "superseded": match record.ended(r) {
+        "" => superseded
+        ended => ended
+      },
     })
   }
   let list = []
