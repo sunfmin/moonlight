@@ -92,6 +92,14 @@
       "end": 70,
       "hash": "b8d257ab534bb6d4",
       "reason": "run through the built program by tests/sources.mjs (a second pin on a bound project is delivered as 'appended' to the issue the first created, its comment carrying 'moonlight handle 2 OUTCOME'), against the factorium stand-in and, outside the worker guard, the real tracker"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 537,
+      "end": 649,
+      "hash": "81a7e9e1714967aa",
+      "reason": "run through the built program: main's dispatch of each parsed command to its request, asserted by cmd/main's tests that start the binary (main_wbtest: --version, --help, an unknown command, doctor, changes --since, db export; delivery_wbtest: bind, unbind, annotation, handle, feedback; request_wbtest: request, verdicts; service_wbtest: service and doctor) and by tests/*.mjs on the packaged one (serve, ingest)"
     }
   ],
   "kept_levels": [
