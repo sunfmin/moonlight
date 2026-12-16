@@ -90,6 +90,7 @@ let stale_png : Bytes = @base64.decode(
 async fn stub_provider(stub : Stub) -> @moonback.App {
   let { clicks, scrolls, stale, .. } = stub
   let advanced : Map[String, Int32] = Map([])
+  let selected : Map[String, Json] = Map([])
   let mut next = 0
   let value = (json : Json) => {
     let wrapped : Json = { "value": json }
@@ -145,12 +146,14 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
         "provider": "stub",
         "session": id,
         "scenario": "demo",
-        "variant": {
+        "variant": selected
+        .get(id)
+        .unwrap_or({
           "locale": "en",
           "appearance": "light",
           "width": 1,
           "height": 1,
-        },
+        }),
         "generation": 1,
         "revision": clicks.get(id).unwrap_or(0),
         "frame": clicks.get(id).unwrap_or(0) + advanced.get(id).unwrap_or(0) + 1,
@@ -168,7 +171,17 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
       res.send_json(value(state(req.params["id"].to_owned())))
     })
     ctx.post("/session/:id/moonlight/select", (req, res) => {
-      res.send_json(value(state(req.params["id"].to_owned())))
+      let id = req.params["id"].to_owned()
+      guard req.body.json() is Object(o) &&
+        o.get("scenario") == Some(Json::string("demo")) &&
+        o.get("variant") is Some(variant) else {
+        return res.send_json(
+          value({ "error": "invalid argument", "message": "no such scenario" }),
+          status=400,
+        )
+      }
+      selected[id] = variant
+      res.send_json(value(state(id)))
     })
     ctx.get("/session/:id/moonlight/scenarios", (_, res) => {
       res.send_json(
@@ -637,6 +650,105 @@ async test "notes on one frozen frame make one version of the scene under the ap
 }
 
 ///|
+/// Holds the frame `frame` of the session, and answers its id.
+async fn hold_frame(
+  url : String,
+  id : String,
+  token : String,
+  frame : Int32,
+) -> String {
+  let (code, held) = live_call(url, token, "/live/\{id}/hold", body={
+    "frame": frame,
+  })
+  assert_eq(code, 200, msg=held.stringify())
+  said(held, ["held"])
+}
+
+///|
+async test "a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since" {
+  with_live((url, db, stub) => {
+    stub.app = {
+      "project": "Demo",
+      "origin": "https://example.invalid/demo.git",
+      "root": "",
+    }
+    let (a, token) = open_live(url)
+    // A frame the app has left cannot be held.
+    let (moved, why) = live_call(url, token, "/live/\{a}/hold", body={
+      "frame": 7,
+    })
+    assert_eq((moved, said(why, ["reason"])), (409, "frame-changed"))
+    let held = hold_frame(url, a, token, 1)
+    let dropped = hold_frame(url, a, token, 1)
+    // Holding makes no version.
+    assert_eq(kept_notes(db), ([], []))
+    ignore(
+      live_call(url, token, "/live/\{a}/act", body={
+        "kind": "click",
+        "semanticId": "go",
+      }),
+    )
+    ignore(live_call(url, token, "/live/\{a}/close", body={}))
+    // Another server on the same store, with no session, has it still.
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let next = "http://\{listener.local_addr()}"
+        let context = live_call(next, "", "/held/\{held}/context", body={
+          "marks": [{ "x": 0.5, "y": 0.5, "width": 0, "height": 0, "text": "" }],
+        })
+        assert_eq(context.0, 200, msg=context.1.stringify())
+        assert_true(said(context.1, ["markdown"]).contains("Project: Demo"))
+        // Its notes are filed on the version the context made of it.
+        let (sent, receipt) = live_call(next, "", "/held/\{held}/annotate", body={
+          "notes": [{ "x": 0.25, "y": 0.5, "text": "Lift", "token": "t1" }],
+        })
+        assert_eq(sent, 200, msg=receipt.stringify())
+        let (versions, notes) = kept_notes(db)
+        assert_eq(versions, ["1 Demo Demo start"])
+        assert_eq(notes, ["1 0.25,0.5 0×0 Lift"])
+        // One let go is gone, and an id names no other file.
+        ignore(live_call(next, "", "/held/\{dropped}/release", body={}))
+        for id in [dropped, "..%2Freviews", "x"] {
+          let (code, _) = live_call(next, "", "/held/\{id}/annotate", body={
+            "notes": [],
+          })
+          assert_eq(code, 404, msg=id)
+        }
+        // The owner's alone, it waits for the owner's sign-in.
+        guard @service.held(db, held) is Some(frame) else { fail("held") }
+        @service.keep_held(db, "a1", { ..frame, role: @live.Owner, })
+        let (refused, why) = live_call(next, "", "/held/a1/annotate", body={
+          "notes": [],
+        })
+        assert_eq(refused, 403)
+        assert_true(said(why, ["error"]).contains("登录"))
+      })
+    })
+  })
+}
+
+///|
+async test "at most 64 frames are held, the oldest let go first" {
+  with_live((url, db, stub) => {
+    stub.app = app_named("Demo")
+    let (a, token) = open_live(url)
+    let first = hold_frame(url, a, token, 1)
+    guard @service.held(db, first) is Some(frame) else { fail("held") }
+    // Two of one millisecond have no order between them.
+    @async.sleep(2)
+    let second = @service.hold(db, frame)
+    @async.sleep(2)
+    for _ in 0..<63 {
+      ignore(@service.hold(db, frame))
+    }
+    assert_true(@service.held(db, first) is None)
+    assert_true(@service.held(db, second) is Some(_))
+  })
+}
+
+///|
 /// A Git repository at a new directory under `dir`, its `origin` the app's,
 /// with one commit: the commit's SHA.
 async fn app_repository(root : String) -> String {
@@ -878,6 +990,36 @@ async test "the registry leads only to a loopback provider whose process runs an
 }
 
 ///|
+async test "a session asked for at a scene starts there or at the provider's start saying why" {
+  with_live((url, _, _) => {
+    let dark : Json = {
+      "locale": "en",
+      "appearance": "dark",
+      "width": 1,
+      "height": 1,
+    }
+    for case in [("demo", "dark", ""), ("gone", "light", "no such scenario")] {
+      let (scenario, shown, why) = case
+      let (code, opened) = live_call(url, "", "/live", body={
+        "scenario": scenario,
+        "variant": dark,
+      })
+      assert_eq(code, 200, msg=opened.stringify())
+      guard opened is Object(o) &&
+        o.get("id") is Some(String(id)) &&
+        o.get("token") is Some(String(token)) else {
+        fail("no session")
+      }
+      let (_, state) = live_call(url, token, "/live/\{id}/state")
+      let text = state.stringify()
+      assert_true(text.contains("\"appearance\":\"\{shown}\""), msg=text)
+      assert_eq(text.contains("\"lost\":\"\""), why == "", msg=text)
+      assert_true(text.contains(why), msg=text)
+    }
+  })
+}
+
+///|
 /// The app `project` as a provider names it, its source under /apps.
 fn app_named(project : String, root~ : String = "/apps/\{project}") -> Json {
   { "project": project, "origin": "file://\{root}", "root": root }
@@ -1078,6 +1220,26 @@ async test "an app's iOS and macOS endpoints are one app with three targets, and
       ])
     },
   )
+}
+
+///|
+async test "the owner alone is answered every app's scenes, read without a session of theirs" {
+  let stubs = ["Tea", "Bean"].map(name => {
+    let app = app_named(name)
+    (stub_of(app~, runtimes=[on_mac]), { "app": app })
+  })
+  with_registered(stubs, (url, dir, _) => {
+    let (code, _) = live_call(url, "", "/live/scenes")
+    assert_eq(code, 403)
+    let sessions = @live.Sessions::new([])
+    sessions.discover(dir)
+    let scenes = @wire.scenes_of(sessions.scenes())
+    assert_eq(scenes.map(a => (a.app, a.scenes.map(s => s.title))), [
+      ("Bean (/apps/Bean)", ["Demo start"]),
+      ("Tea (/apps/Tea)", ["Demo start"]),
+    ])
+    assert_true(sessions.map.is_empty())
+  })
 }
 
 ///|

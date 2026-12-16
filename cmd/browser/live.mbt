@@ -1,7 +1,7 @@
 ///|
 /// 现场 as this tab shows it: the owner's live session, the apps and scenes
 /// to go to, and the notes made so far, which outlive the session they were
-/// made in (ADR 0017).
+/// made in (ADR 0018).
 #derive(Eq)
 priv struct Live {
   /// The session, "" for none.
@@ -57,6 +57,8 @@ priv struct Live {
   scenes : Array[@wire.Scenes]?
   /// The scene to show once the session lists its own, "" for its first.
   want : String
+  /// The session goes on from one that ended, at the scene that one showed.
+  back : Bool
   /// The platform the owner chose last, and the facets (`facets`) of the
   /// variant they chose, each "" until they do: both stay as the app or the
   /// scene changes, for one that has them.
@@ -138,6 +140,7 @@ let no_live : Live = {
   find: "",
   scenes: None,
   want: "",
+  back: false,
   device: "",
   wish: ["", "", "", "", ""],
   operating: false,
@@ -159,6 +162,13 @@ let no_live : Live = {
   context: "",
   discussions: [],
   copied: false,
+}
+
+///|
+/// Whether the session the page shows has ended, its last frame still here
+/// to go on from (ADR 0017).
+fn Live::ended(l : Live) -> Bool {
+  l.id == "" && l.state.scenario != ""
 }
 
 ///|
@@ -546,6 +556,7 @@ fn live_update(
         return (s, call(its, "close", "{}", t => Stated(t), send))
       }
       let app : @wire.App = { ..opened.app, targets: [], }
+      let back = l.ended()
       let next = {
         ..l.outside(Some(app), @review.target_key(opened.target)),
         id: opened.id,
@@ -553,6 +564,12 @@ fn live_update(
         runtime: opened.runtime,
         connected: Some(true),
         entered: true,
+        back,
+        wish: if back {
+          facets(l.state.variant)
+        } else {
+          l.wish
+        },
       }
       (
         with_live(next),
@@ -684,9 +701,28 @@ fn live_update(
       }
     Stated(body) => {
       let stated = @wire.answer_of(body)
+      // The server has the session no more, as after it was swapped for
+      // another version, or its provider has gone: what it showed stays, to
+      // go on from, at once if the owner is still signed in once its app
+      // runs (ADR 0017).
       if stated.ended {
-        let next = l.outside(None, l.platform)
-        return (with_live({ ..next, status: stated.error, }), @cmd.none)
+        let next = {
+          ..l,
+          id: "",
+          token: "",
+          controls: [],
+          status: stated.error,
+          busy: false,
+          queued: false,
+          down: None,
+          wheel: None,
+          pressed: "",
+          target: "",
+          drawing: None,
+          asked: false,
+          entered: false,
+        }
+        return on(next.pruned(send))
       }
       guard stated.state is Some(state) else {
         return (with_live({ ..l, status: stated.error, }), @cmd.none)
@@ -747,7 +783,8 @@ fn live_update(
       )
     Listed(body) => {
       let l = { ..l, variants: @wire.variants_of(@wire.parsed(body)), }
-      guard l.want != "" || l.wish.iter().any(w => w != "") else {
+      // Gone on from an ended one, it starts where the server was asked to.
+      guard l.want != "" || (!l.back && l.wish.iter().any(w => w != "")) else {
         return (with_live({ ..l, at: scene_at(l, l.state), }), @cmd.none)
       }
       let has = l.variants.iter().any(v => v.scenario == l.want)
@@ -1055,7 +1092,7 @@ extern "js" fn reveal(css : String) -> Unit =
 /// last, here or before, none while it does not run.
 fn picked(l : Live) -> @wire.App? {
   match l.apps {
-    [one] => Some(one)
+    [one] if !l.ended() => Some(one)
     apps => apps.iter().find_first(a => a.id == l.app)
   }
 }
@@ -1075,7 +1112,8 @@ fn settled(app : @wire.App, device : String) -> String {
 ///|
 /// The body of the request that opens a session: the chosen app, and the
 /// chosen platform's target, which carries the opt-in where it needs it (ADR
-/// 0008); none for none.
+/// 0008); none for none. After an ended session, the scene it showed, to
+/// start at (ADR 0017).
 fn start_body(l : Live) -> Json {
   let body : Map[String, Json] = Map([])
   if picked(l) is Some(app) {
@@ -1086,6 +1124,10 @@ fn start_body(l : Live) -> Json {
         Some({ target, .. }) if target is Object(_) => target
         _ => @review.target_of_key(l.platform)
       }
+    }
+    if l.ended() {
+      body["scenario"] = Json::string(l.state.scenario)
+      body["variant"] = l.state.variant
     }
   }
   Json::object(body)
@@ -1171,7 +1213,7 @@ fn scenes_in(variants : Array[@wire.Variant]) -> Array[@wire.Scene] {
   let scenes : Map[String, @wire.Scene] = Map([])
   for v in variants {
     if !scenes.contains(v.scenario) {
-      scenes[v.scenario] = { id: v.scenario, title: v.title, }
+      scenes[v.scenario] = @wire.Scene::named(v.scenario, v.title)
     }
   }
   scenes.values().collect()

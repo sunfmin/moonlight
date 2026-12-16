@@ -1,7 +1,7 @@
 ///|
 /// A frame of the app the owner marked, as it was then: its picture in this
 /// tab, and `held`, the id the server holds it by until its notes are sent
-/// (ADR 0017), "" while it answers or for `why` it could not.
+/// (ADR 0018), "" while it answers or for `why` it could not.
 #derive(Eq)
 priv struct Marked {
   id : Int32
@@ -40,7 +40,7 @@ extern "js" fn held_call(
   body : String,
 ) -> @js.Promise[String] =
   #| (held, path, body) => fetch('/held/' + held + '/' + path, {method: 'POST', body, headers: {'Content-Type': 'application/json', 'X-Moonlight': 'live'}})
-  #|   .then(async r => r.status === 404 ? JSON.stringify({error: 'Moonlight 重启过，这一帧不在了，请在新画面上重新标注'}) : (await r.text()) || JSON.stringify({error: '请求被拒绝'}))
+  #|   .then(async r => r.status === 404 ? JSON.stringify({error: '这一帧已不在 Moonlight 里，请在新画面上重新标注'}) : (await r.text()) || JSON.stringify({error: '请求被拒绝'}))
   #|   .catch(() => JSON.stringify({error: '连接中断，请再试一次'}))
 
 ///|

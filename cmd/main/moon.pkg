@@ -14,6 +14,7 @@ import {
   "moonlight/service",
   "moonlight/live",
   "moonlight/wire",
+  "moonlight/launchd",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/async/stdio",

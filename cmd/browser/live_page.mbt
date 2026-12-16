@@ -53,7 +53,7 @@ fn device_name(key : String) -> String {
 
 ///|
 /// 现场, the workbench: the apps and their scenes, the picture fitted whole,
-/// the notes (ADR 0017).
+/// the notes (ADR 0018).
 fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let l = s.live
   if l.connected == Some(false) && l.notes.is_empty() {
@@ -82,7 +82,7 @@ fn live_page(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         ..tree(l, send),
       ],
     ),
-    @h.div(class="middle", [bar(l, send), stage(l, send)]),
+    @h.div(class="middle", [bar(l, send), go_on(l, send), stage(l, send)]),
     @h.aside(class="column side", [
       heading(l),
       status(l),
@@ -332,7 +332,7 @@ fn stage(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     Some(f) => (f.picture, f.state)
     None => (l.picture, l.state)
   }
-  if frame is None && l.id == "" {
+  if frame is None && l.id == "" && !l.ended() {
     return @h.div(class="stand", [gate(l, send)])
   }
   guard src != "" else {
@@ -406,6 +406,29 @@ fn stage(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     } else {
       @h.fragment([])
     },
+  ])
+}
+
+///|
+/// How to go on from a session that ended under the page: one sign-in, back
+/// to the same scene (ADR 0017). The notes lie on frames of their own.
+fn go_on(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
+  guard l.ended() else { return @h.fragment([]) }
+  let kept = if l.notes.is_empty() {
+    ""
+  } else {
+    "，没发出的 \{l.notes.length()} 条标注还在"
+  }
+  @h.div(class="resume-session", [
+    @h.p(
+      "Moonlight 换了新版本，或提供方重新启动了。继续会回到 \{l.app_name} · \{l.title()} · \{@review.variant_label(l.state.variant)}\{kept}。",
+    ),
+    @h.button(
+      class="start",
+      disabled=l.busy || picked(l) is None,
+      on_click=send(Lived(Start)),
+      "用通行密钥继续",
+    ),
   ])
 }
 

@@ -239,7 +239,11 @@ html:has(.details[open]) {overflow:hidden}
 .live > p {max-width:620px;line-height:1.6;color:var(--muted)}
 .live .status {color:var(--fg);border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px}
 .live .start,.side button:is(.discard,.deliver,.hand),.type button {border:1px solid var(--rule);border-radius:7px;padding:7px 13px;font-size:13px}
-/* 现场, the workbench (ADR 0017): three columns fill the window under the masthead, each scrolling by itself, so the page never scrolls. */
+.resume-session {flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--rule)}
+.resume-session p {margin:0;flex:1 1 280px;font-size:13px;line-height:1.6;color:var(--muted)}
+.resume-session .start {background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.live .start:disabled {opacity:.4}
+/* 现场, the workbench (ADR 0018): three columns fill the window under the masthead, each scrolling by itself, so the page never scrolls. */
 .live.bench {padding:0;height:calc(100dvh - 84px);display:grid;grid-template-columns:250px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}
 .bench .column {overflow:auto;padding:14px 12px 24px;min-height:0}
 .bench .tree {border-right:1px solid var(--rule)}

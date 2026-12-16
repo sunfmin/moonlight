@@ -156,6 +156,8 @@ pub(all) enum Refusal {
   BadImage
   /// The store keeps its images in SQLite, as releases before 0.1.15 did.
   ImagesInStore
+  /// launchd does not load the service's agent.
+  ServiceNotLoaded
 }
 
 ///|
@@ -169,6 +171,7 @@ pub fn Refusal::all() -> Array[Refusal] {
     InvalidShot,
     BadImage,
     ImagesInStore,
+    ServiceNotLoaded,
   ]
 }
 
@@ -182,6 +185,7 @@ pub impl @help.Table for Refusal with fn code(self) {
     CursorExpired => "cursor_expired"
     BadImage => "bad_image"
     ImagesInStore => "store_has_images"
+    ServiceNotLoaded => "service_not_loaded"
   }
 }
 
@@ -194,13 +198,15 @@ pub impl @help.Table for Refusal with fn help(self) {
     BadStore =>
       "The store (`--db`, `MOONLIGHT_DB`) cannot be opened, read or written: the message names the file and SQLite's reason."
     StoreNewer =>
-      "The store is at a version newer than this binary knows: upgrade `moonlight`; an older binary never writes it. A `moonlight serve` started before the upgrade answers each read 503 with this refusal and says it on its terminal: restart it."
+      "The store is at a version newer than this binary knows: upgrade `moonlight`; an older binary never writes it. A `moonlight serve` started before the upgrade answers each read 503 with this refusal and says it on its terminal: restart it (the service, `moonlight service --help`, restarts itself)."
     CursorExpired =>
       "`changes --since` names a cursor older than the changes the store keeps: read the store whole again, then follow on from the cursor it answers."
     BadImage =>
       "An original image beside the store is missing, or its bytes no longer have the SHA-256 its version records: it is never served or written. The message names the version and the file; restore the file, or ingest the shot again."
     ImagesInStore =>
       "The store keeps its images in SQLite, as releases before 0.1.15 did, and they are not converted: empty its images and versions, or point `--db` at a new store."
+    ServiceNotLoaded =>
+      "launchd did not load the service's agent (`service install`): the message gives its reason."
   }
 }
 
@@ -273,6 +279,7 @@ pub fn Refusal::exit_code(
     CursorExpired => ExitCode::new(5)
     BadImage => ExitCode::new(7)
     ImagesInStore => ExitCode::new(8)
+    ServiceNotLoaded => ExitCode::new(9)
   }
 }
 

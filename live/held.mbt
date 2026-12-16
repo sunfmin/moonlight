@@ -1,8 +1,9 @@
 ///|
 /// A frame of a live session as it was when the owner marked it, to be kept
 /// as a version when what was made on it is sent, though the app has moved on
-/// or its session ended since (ADR 0017). It lives in this process alone.
-pub struct Held {
+/// or its session ended since (ADR 0018). It is no version: `service`'s `hold`
+/// keeps it beside the store until it is released.
+pub(all) struct Held {
   /// Whose session it is of: the owner's also needs the owner's browser.
   role : Role
   app : App
@@ -18,11 +19,6 @@ pub struct Held {
   /// The live capture made of it, 0 before one: it is captured once.
   mut version : Int32
 }
-
-///|
-/// How many frames are held at most: past it the oldest goes, left by a
-/// browser that was closed on its notes.
-let holding : Int32 = 64
 
 ///|
 /// The frame the owner marked, `frame`, as the session shows it. Refused for
@@ -73,36 +69,55 @@ pub async fn Sessions::freeze(
 }
 
 ///|
-/// Holds the frame `frame` of the session (`freeze`), and answers the id
-/// that names it, as hard to guess as a session's token.
-pub async fn Sessions::hold(
-  self : Sessions,
-  session : Session,
-  frame : Int32,
-) -> String raise Failed {
-  let held = self.freeze(session, frame)
-  let id = token()
-  self.held[id] = held
-  if self.held.length() > holding && self.held.keys().next() is Some(oldest) {
-    self.held.remove(oldest)
-  }
-  id
-}
-
-///|
-/// The frame held as `id`.
-pub fn Sessions::held(self : Sessions, id : String) -> Held? {
-  self.held.get(id)
-}
-
-///|
-/// Lets the frame held as `id` go.
-pub fn Sessions::release(self : Sessions, id : String) -> Unit {
-  self.held.remove(id)
-}
-
-///|
 /// The live capture made of the frame.
 pub fn Held::captured(self : Held, version : Int32) -> Unit {
   self.version = version
+}
+
+///|
+/// The frame as text, to keep it past this process; `of` reads it back.
+pub fn Held::text(self : Held) -> String {
+  let json : Json = {
+    "owner": self.role is Owner,
+    "app": {
+      "project": self.app.project,
+      "origin": self.app.origin,
+      "root": self.app.root,
+    },
+    "png": @base64.encode(self.png),
+    "state": self.state,
+    "digest": self.digest,
+    "screen": self.screen,
+    "latest": self.latest,
+    "scene": self.scene,
+    "version": self.version,
+  }
+  json.stringify()
+}
+
+///|
+/// The frame `text` keeps, none for text that is not one.
+pub fn Held::of(text : String) -> Held? {
+  guard @wire.parsed(text)
+    is Object(
+      {
+        "owner": owner,
+        "app": app,
+        "png": String(png),
+        "state": state,
+        "digest": String(digest),
+        "screen": String(screen),
+        "latest": latest,
+        "scene": scene,
+        "version": Number(version, ..),
+        ..
+      },
+    ) &&
+    App::of(Some(app)) is Some(app) else {
+    return None
+  }
+  let role : Role = if owner is True { Owner } else { Agent }
+  let png = @base64.decode(png) catch { _ => return None }
+  let version = version.to_int()
+  Some({ role, app, png, state, digest, screen, latest, scene, version, })
 }

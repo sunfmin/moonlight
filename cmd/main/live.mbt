@@ -79,12 +79,14 @@ fn live_routes(
     }
     let role = sign_ins.role(owner_cookie(req))
     // The target the session is bound to, `{"platform", "deviceFamily"}`,
-    // or none (ADR 0007), and the app it is opened on, its name or id
-    // (ADR 0016).
+    // or none (ADR 0007), the app it is opened on, its name or id (ADR
+    // 0016), and where it starts, `scenario` and `variant` (ADR 0017).
     let body = req.body.json() catch { _ => Json::null() }
-    let target = match body {
-      Object(o) => o.get("target").unwrap_or(Json::null())
-      _ => Json::null()
+    let asked = (key : String) => {
+      match body {
+        Object(o) => o.get(key).unwrap_or(Json::null())
+        _ => Json::null()
+      }
     }
     let app = match body {
       Object({ "app"? : Some(String(app)), .. }) => app
@@ -100,7 +102,13 @@ fn live_routes(
         )
       _ => ""
     }
-    let session = sessions.open(role, app~, target~) catch {
+    let session = sessions.open(
+      role,
+      app~,
+      target=asked("target"),
+      scenario=if asked("scenario") is String(id) { id } else { "" },
+      variant=asked("variant"),
+    ) catch {
       error => return failed(res, error)
     }
     res.send_json(
@@ -211,12 +219,21 @@ fn live_routes(
   })
   // Holds the frame the owner marks, `{"frame"}`, as it is now: what is made
   // on it can be sent though the app has moved on, or the session ended, since
-  // (ADR 0017).
+  // (ADR 0018).
   write("/live/:id/hold", (s, body) => {
     guard body is Object({ "frame": Number(frame, ..), .. }) else {
       raise Failed(code="invalid argument", reason="", message="name the frame")
     }
-    { "held": sessions.hold(s, frame.to_int()) }
+    let frozen = sessions.freeze(s, frame.to_int())
+    let id = @service.hold(db, frozen) catch {
+      error =>
+        raise Failed(
+          code="unknown error",
+          reason="",
+          message="这一帧没能留下：\{error}",
+        )
+    }
+    { "held": id }
   })
   let held = (
     path : String,
@@ -226,15 +243,21 @@ fn live_routes(
       guard req.headers.get("x-moonlight") == Some("live") else {
         return res.send_void(status=403)
       }
-      match sessions.held(req.params["id"].to_owned()) {
-        Some(frame) if sign_ins.admits(frame.role, owner_cookie(req)) =>
-          answer(frame, req, res)
-        _ => res.send_void(status=404)
+      guard @service.held(db, req.params["id"].to_owned()) is Some(frame) else {
+        return res.send_void(status=404)
       }
+      // The sign-in ended with the server before this one (ADR 0017).
+      guard sign_ins.admits(frame.role, owner_cookie(req)) else {
+        return res.send_json(
+          { "error": "先用通行密钥登录，再发一次" },
+          status=403,
+        )
+      }
+      answer(frame, req, res)
     })
   }
   held("release", (_, req, res) => {
-    sessions.release(req.params["id"].to_owned())
+    @service.release(db, req.params["id"].to_owned())
     res.send_json({ "released": true }, headers={ "Cache-Control": "no-store" })
   })
   // What is made on a marked frame, posted as `{key: …}` of a frame held, or
@@ -250,6 +273,7 @@ fn live_routes(
       frame : @live.Held,
       given : Json,
       res : @moonback.Responder,
+      keep : async () -> Unit,
     ) -> Unit {
       let frozen : @core.Frozen = {
         project: frame.app.project,
@@ -266,6 +290,7 @@ fn live_routes(
       if answer is Receipt(body~) &&
         @wire.parsed(body) is Object({ "version": Number(v, ..), .. }) {
         frame.captured(v.to_int())
+        keep()
       }
       render(res, answer)
     }
@@ -274,7 +299,10 @@ fn live_routes(
       guard body is Object(o) && o.get(key) is Some(given) else {
         return res.send_void(status=400)
       }
-      file(frame, given, res)
+      // Captured once, whatever is made on it next.
+      file(frame, given, res, () => {
+        @service.keep_held(db, req.params["id"].to_owned(), frame)
+      })
     })
     ctx.post("/live/:id/" + path, (req, res) => {
       guard req.headers.get("x-moonlight") == Some("live") else {
@@ -293,7 +321,7 @@ fn live_routes(
       if o.get("version") is Some(Number(v, ..)) {
         frame.captured(v.to_int())
       }
-      file(frame, given, res)
+      file(frame, given, res, () => ())
     })
   }
   // The notes made on a frame, `"notes": [{"x", "y", "width", "height",

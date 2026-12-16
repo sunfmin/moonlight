@@ -183,13 +183,18 @@ pub(all) struct Scene {
 }
 
 ///|
+/// The scene `id`, called by its title, or by its id where it has none.
+pub fn Scene::named(id : String, title : String) -> Scene {
+  { id, title: if title == "" { id } else { title }, }
+}
+
+///|
 /// The scenes of every app of `/live/scenes`.
 pub fn scenes_of(answer : Json) -> Array[Scenes] {
   array(field(answer, "apps")).map(app => {
     app: words(field(app, "id")),
     scenes: array(field(app, "scenarios")).map(s => {
-      id: words(field(s, "id")),
-      title: words(field(s, "title")),
+      Scene::named(words(field(s, "id")), words(field(s, "title")))
     }),
   })
 }

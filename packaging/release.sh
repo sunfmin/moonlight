@@ -173,6 +173,14 @@ toolchain() {
     . scripts/moon-path
 }
 
+# scratch: makes a new directory in $TMPDIR, and prints it. A bare `mktemp`
+# on macOS makes it in the user's own whatever $TMPDIR says, where a killed
+# run's stays.
+scratch() {
+    base=${TMPDIR:-/tmp}
+    mktemp -d "${base%/}/$NAME-release.$$.XXXXXXXX"
+}
+
 # bundle <warren>: `warren build --bundle` of cmd/main into dist/. warren
 # builds in /tmp/warren-bundle.<its pid>.<random> (moonbitlang/async's
 # tmpdir, which reads no TMPDIR on macOS or Linux) and removes it when it
@@ -458,7 +466,7 @@ agent)
     ;;
 dry)
     [ $# -le 2 ] || usage
-    tmp=$(mktemp -d)
+    tmp=$(scratch)
     trap 'rm -rf "$tmp"' EXIT
     out=${2:-$tmp/dist}
     build "" "$out"
@@ -483,7 +491,7 @@ limit=${RELEASE_WAIT_LIMIT:-2400}
 lost=
 
 # Built here first: a tag goes out only on a commit that builds at its version.
-tmp=$(mktemp -d)
+tmp=$(scratch)
 trap finish EXIT
 build "${tag#v}" "$tmp/dist"
 before=$(latest_run "$tag")

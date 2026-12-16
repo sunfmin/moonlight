@@ -500,6 +500,51 @@ test "notes stay across scenes and apps, each on the picture it was made on, and
 }
 
 ///|
+test "a session ended under the page keeps its frame and unsent notes, and one sign-in goes back to the same scene with them" {
+  let noted = noted(looking(), "Lift the title", "h1")
+  let gone : LiveMsg = Stated("{\"error\":\"会话已结束\",\"ended\":true}")
+  // A poll still under way says nothing new.
+  let lost = after(noted, [
+    Of("live-1", gone),
+    Of("live-1", Stated("{\"error\":\"连接中断\"}")),
+  ])
+  assert_eq(lost.live.status, "会话已结束")
+  let page = html(lost)
+  for
+    said in [
+      "Lift the title", "blob:live-1-3", "用通行密钥继续", "1 条标注还在",
+      "回到 Tea · Sign in · en light 390×844",
+    ] {
+    assert_true(page.contains(said), msg=page)
+  }
+  // Nothing reaches a session that is not there; the words go on.
+  assert_false(after(lost, [Renew("reload")]).live.busy)
+  let more = after(lost, [Write(0, "Lift the title 8 points")])
+  // Another app, alone running, never stands in for the one it showed.
+  let other = after(more, [listing([("Bean", ["ios/iphone"])]), Known(false)])
+  assert_true(html(other).contains("class=\"start\" disabled"))
+  let running = after(more, [listing([("Tea", ["ios/iphone"])]), Known(false)])
+  assert_false(html(running).contains("class=\"start\" disabled"))
+  assert_eq(start_body(running.live), {
+    "app": "Tea (/Tea)",
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+    "scenario": "sign-in",
+    "variant": lost.live.state.variant,
+  })
+  // Gone on, the note is still on the picture it was made on, and is sent
+  // with no more to check; the scene asked for is not chosen again.
+  let back = arrived(after(running, [Start]), "live-9")
+  assert_false(back.live.busy)
+  assert_false(html(back).contains("用通行密钥继续"))
+  assert_eq(back.live.notes.map(n => n.text), ["Lift the title 8 points"])
+  assert_true(back.live.ready())
+  assert_true(html(after(back, [Return(0)])).contains("blob:live-1-3"))
+  // An owner still signed in, as when its provider alone restarted, is
+  // taken back with no press.
+  assert_true(after(running, [Known(true)]).live.busy)
+}
+
+///|
 test "发反馈 files every frame's notes, and what cannot be sent stays with why" {
   let tea = noted(looking(), "Lift the title", "h1")
   let bean = arrived(after(tea, [App("Bean (/Bean)", "")]), "live-2")
