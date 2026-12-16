@@ -891,7 +891,7 @@ fn live_update(
       let note = { ..shaped(d, x, y, frame.state), token: uuid(), }
       let next = { ..l, drawing: None, notes: [..l.notes, note], }
       (
-        with_live({ ..next, context: "", copied: false, sent: [], }),
+        with_live({ ..next, context: "", copied: false, }),
         then(() => reveal(".notes2 li:last-child textarea")),
       )
     }

@@ -402,6 +402,17 @@ async test "in 标注 nothing reaches the app, and in 操作 App nothing makes a
 }
 
 ///|
+async test "a frame is let go when its last note is dropped, and not before" {
+  let m = after(noted(looking(), "Lift", "h1"), [
+    Press(0.1, 0.1),
+    Release(0.1, 0.1),
+  ])
+  assert_eq(asked(m, [Drop(0)]), [])
+  assert_eq(asked(m, [Drop(0), Drop(0)]), ["/held/h1/release"])
+  assert_eq(asked(m, [Discard]), ["/held/h1/release"])
+}
+
+///|
 test "a press says what it hit, that it hit nothing, or that nothing changed" {
   let m = after(looking(), [Operate(true)])
   let record = (id : String, changed : Array[Json], frame : Int32) => {
