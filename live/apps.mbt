@@ -153,26 +153,28 @@ async fn Sessions::choose(
     )
   }
   // The first provider of each app that serves the target.
-  let serving = []
-  for app in apps {
+  let serving = apps.filter_map(app => {
     let provider = if target is Null {
       app.providers.get(0)
     } else {
-      runtimes
+      app
+      .runtimes(runtimes)
       .iter()
-      .find_first(r => app.id == r.0.app_id() && @review.satisfies(r.1, target))
+      .find_first(r => @review.satisfies(r.1, target))
       .map(r => r.0)
     }
-    if provider is Some(p) {
-      serving.push((app, p))
-    }
-  }
+    provider.map(p => (app, p))
+  })
   match serving {
     [(_, provider)] => provider
     [] =>
       match apps {
         [app] if asked != "" =>
-          raise unavailable(key, app.runtimes(runtimes), app=app.name)
+          raise unavailable(
+            key,
+            app.runtimes(runtimes).map(r => r.1),
+            app=app.name,
+          )
         _ => raise unavailable(key, runtimes.map(r => r.1))
       }
     several => {
@@ -194,8 +196,8 @@ async fn Sessions::choose(
 fn Running::runtimes(
   self : Running,
   all : Array[(Provider, Json)],
-) -> Array[Json] {
-  all.filter(r => r.0.app_id() == self.id).map(r => r.1)
+) -> Array[(Provider, Json)] {
+  all.filter(r => r.0.app_id() == self.id)
 }
 
 ///|

@@ -808,7 +808,7 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   assert_false(page.contains("class=\"start\""), msg=page)
   // A provider that starts later offers it, its target chosen, with no
   // reload of the page; an answer lost on the way changes nothing.
-  let some = answered(none, {
+  let one : Json = {
     "connected": true,
     "apps": [
       {
@@ -817,7 +817,8 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
         "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
       },
     ],
-  })
+  }
+  let some = answered(none, one)
   for s in [some, answered(some, Json::null())] {
     assert_eq(s.live.platform, "ios/iphone")
     assert_true(html(s).contains("用通行密钥开始"))
@@ -825,16 +826,7 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
   }
   // The owner's choice of no target holds as the targets are read again.
   let (unbound, _) = update(some, Lived(Platform("")), send)
-  let again = answered(unbound, {
-    "connected": true,
-    "apps": [
-      {
-        "id": "Tea",
-        "name": "Tea",
-        "targets": [{ "key": "ios/iphone", "label": "iOS", "available": true }],
-      },
-    ],
-  })
+  let again = answered(unbound, one)
   assert_eq(again.live.platform, "")
   // The last provider gone ends the session: why stays beside how to start one.
   let opened : Json = { "id": "live-1", "token": "t" }

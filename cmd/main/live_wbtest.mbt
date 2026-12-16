@@ -436,20 +436,12 @@ async test "a session for a target opens only on a device of that target, and ke
     })
     guard answer is Object(a) else { fail(answer.stringify()) }
     assert_eq((switched, a.get("reason")), (409, Some("target-switch")))
-    let (_, listed) = live_call(url, "", "/live/targets")
-    guard listed is Object(l) &&
-      l.get("apps") is Some([Object(app)]) &&
-      app.get("targets") is Some(Array(targets)) else {
-      fail(listed.stringify())
-    }
-    let available = targets.filter_map(t => {
-      match t {
-        Object(t) if t.get("available") is Some(True) =>
-          t.get("key").map(k => k.stringify())
-        _ => None
-      }
-    })
-    assert_eq(available, ["\"macos/mac\"", "\"ios/ipad\""])
+    let rows = listed_targets(url, "/live/targets")
+    let available = [
+      for key, row in rows if row is Object(r) &&
+      r.get("available") is Some(True) => key
+    ]
+    assert_eq(available, ["macos/mac", "ios/ipad"])
   })
 }
 
@@ -785,6 +777,29 @@ async fn pid_of(script : String) -> Double {
 }
 
 ///|
+/// Writes the registry file at `path` of a stub at `url`, the process `pid`,
+/// with `fields` beside or in place of what every one says.
+async fn register_stub(
+  path : String,
+  url : String,
+  pid : Double,
+  fields : Map[String, Json],
+) -> Unit {
+  let file : Map[String, Json] = {
+    "url": Json::string(url),
+    "pid": Json::number(pid),
+    "profile": "1.3",
+    "provider": "stub",
+    "runtimes": [],
+    "started": "2026-12-15T00:00:00Z",
+  }
+  for key, value in fields {
+    file[key] = value
+  }
+  @fs.write_text(path, Json::object(file).stringify())
+}
+
+///|
 async test "the registry leads only to a loopback provider whose process runs and whose status agrees, and one that leaves ends its sessions" {
   @scratch.with_dir("registry", dir => {
     let stub = stub_provider(stub_of())
@@ -794,18 +809,7 @@ async test "the registry leads only to a loopback provider whose process runs an
     // This process's pid, and one whose process has ended.
     let (runs, gone) = (pid_of("echo $PPID"), pid_of("echo $$"))
     let register = async fn(fields : Map[String, Json], name : String) -> Unit {
-      let file : Map[String, Json] = {
-        "url": Json::string(url),
-        "pid": Json::number(runs),
-        "profile": "1.3",
-        "provider": "stub",
-        "runtimes": [],
-        "started": "2026-12-15T00:00:00Z",
-      }
-      for key, value in fields {
-        file[key] = value
-      }
-      @fs.write_text("\{dir}/\{name}", Json::object(file).stringify())
+      register_stub("\{dir}/\{name}", url, runs, fields)
     }
     let connected = async fn(sessions : @live.Sessions) -> Bool {
       sessions.discover(dir)
@@ -894,18 +898,12 @@ async fn with_registered(
         for i, stub in stubs {
           let provider = stub_provider(stub.0)
           let upstream = @moonback.listen(host="127.0.0.1", port=0)
-          let file : Map[String, Json] = {
-            "url": Json::string("http://\{upstream.local_addr()}"),
-            "pid": Json::number(runs),
-            "profile": "1.3",
-            "provider": "stub",
-            "runtimes": Json::array(stub.0.runtimes),
-            "started": "2026-12-16T00:00:00Z",
-          }
-          for key, value in stub.1 {
-            file[key] = value
-          }
-          @fs.write_text("\{dir}/\{i}.json", Json::object(file).stringify())
+          register_stub(
+            "\{dir}/\{i}.json",
+            "http://\{upstream.local_addr()}",
+            runs,
+            stub.1,
+          )
           group.spawn_bg(no_wait=true, () => provider.serve(upstream))
         }
         let sessions = @live.Sessions::new([])

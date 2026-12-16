@@ -152,10 +152,10 @@ pub struct Session {
   /// The runtime the provider answered it renders on, `null` when unknown.
   mut runtime : Json
   /// The profile version the provider serves the session at, "" when it
-  /// said none, and the app it shows, `null` before profile 1.4: its
+  /// said none, and the app it shows, none before profile 1.4: its
   /// project and source, which a note is filed under (ADR 0009).
   mut served : String
-  mut app : Json
+  mut app : App?
   /// Whether the provider serves the profile's Capture (feature binding).
   mut binding : Bool
   /// The latest SceneState seen of the session, which a capture is judged
@@ -232,7 +232,7 @@ pub async fn Sessions::open(
     target,
     runtime: Json::null(),
     served: "",
-    app: Json::null(),
+    app: None,
     binding: false,
     latest: Json::null(),
     wire: "",
@@ -286,13 +286,12 @@ async fn Sessions::connect(
   }
   // The app it was opened for, or showed before a reconnection: another at
   // the same port is not followed.
-  let was = if App::of(Some(session.app)) is Some(app) {
-    Some(app)
-  } else {
-    session.provider.app
+  let was = match session.app {
+    None => session.provider.app
+    known => known
   }
-  let shown = answered.get("moonlight:app")
-  if App::of(shown) is Some(now) {
+  let shown = App::of(answered.get("moonlight:app"))
+  if shown is Some(now) {
     self.learn(session.provider.base, now)
     if was is Some(was) && was.id() != now.id() {
       ignore(
@@ -307,7 +306,7 @@ async fn Sessions::connect(
       )
     }
   }
-  session.app = shown.unwrap_or(Json::null())
+  session.app = shown
   session.binding = answered.get("moonlight:features") is Some(Array(fs)) &&
     fs.contains(Json::string("binding"))
   session.wire = wire
@@ -521,7 +520,7 @@ pub let annotating_profile : String = "1.4"
 /// The app the session shows, or why it cannot be annotated: a provider
 /// older than profile 1.4 does not name it (ADR 0009).
 pub fn Session::shown_app(self : Session) -> App raise Failed {
-  match App::of(Some(self.app)) {
+  match self.app {
     Some(app) => app
     None => {
       let served = if self.served == "" { "未知" } else { self.served }
@@ -608,11 +607,12 @@ pub async fn Sessions::targets(
   let apps = self
     .apps()
     .map(app => {
-      let its = runtimes.filter(r => r.0.app_id() == app.id)
       let row : Json = {
         "id": app.id,
         "name": app.name,
-        "targets": Json::array(targets_of(app.name, its, accept)),
+        "targets": Json::array(
+          targets_of(app.name, app.runtimes(runtimes), accept),
+        ),
       }
       row
     })
