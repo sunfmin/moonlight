@@ -1,0 +1,10 @@
+{
+  "tree": "a0a3a5ada6c414fd6fb756e38428d4b1992fb049+a7790caa75780503",
+  "lines": 1060,
+  "serves": "moonlight#60",
+  "considered": "The old live page (cmd/browser/live.mbt: console lists of controls and scrolls, platform and app selects, frozen-frame notes) is deleted for this one. Reused: the annotate and context requests and Sessions::freeze for held frames, Images' atomic write and directory, wire's variants and answers, the variant labels of review, the studio's pins.",
+  "reviewer": "codex:01a27f50-771b-7662-91ae-3cbabc8862ea:default",
+  "author": "claude-code:e469191c-80ed-5cf3-a745-50ac8738dd1f:opus",
+  "cut": "In live/apps.mbt, reuse the provider session creation and teardown from live/live.mbt for catalogue probes, keeping those sessions out of the live-session map. In cmd/browser/live.mbt, share the queued scene-switch path between Done and Acted. In cmd/browser/live_page.mbt, filter ID variants by the other four facets once and use the resulting option count to decide whether to show the selector. In cmd/browser/live_notes.mbt, split retained and released frames in one pass through marked. In wire/wire.mbt and cmd/browser/live.mbt, decode only the frame number and whether any controls changed for Acted, and update wire/wire_test.mbt to assert those values. In live/held.mbt and cmd/main/live.mbt, remove Held::captured and assign the already-public mutable version field directly.",
+  "answer": "Made all six: Provider::start and Provider::end serve live sessions and the catalogue; Live::unqueued is the one path of a queued switch; the id variants are filtered once; marked frames are split in one pass; Acted carries whether anything changed and the frame number; Held::captured is gone."
+}

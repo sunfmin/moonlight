@@ -143,3 +143,29 @@ test "a live route's answer says its session, state, loss and error" {
   assert_eq((ended.error, ended.ended), ("over", true))
   assert_eq(@wire.answer_of("not json").error, "")
 }
+
+///|
+test "each app's scenes are named by their titles, and what an action did by its record or its refusal" {
+  let scenes = @wire.scenes_of({
+    "apps": [
+      {
+        "id": "Tea (/tea)",
+        "scenarios": [{ "id": "shelf", "title": "Shelf" }, { "id": "bare" }],
+      },
+    ],
+  })
+  assert_eq(scenes.map(a => (a.app, a.scenes.map(s => (s.id, s.title)))), [
+    ("Tea (/tea)", [("shelf", "Shelf"), ("bare", "bare")]),
+  ])
+  let did = @wire.acted_of(
+    "{\"action\":{\"kind\":\"click\",\"semanticId\":\"go\"},\"outcome\":{\"changed\":[\"status\"]},\"state\":{\"frame\":4}}",
+  )
+  assert_eq(
+    (did.kind, did.semantic, did.changed, did.frame),
+    ("click", "go", true, 4),
+  )
+  let refused = @wire.acted_of(
+    "{\"error\":\"no control\",\"reason\":\"missing-target\"}",
+  )
+  assert_eq((refused.error, refused.reason), ("no control", "missing-target"))
+}

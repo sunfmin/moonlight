@@ -16,7 +16,7 @@ body {font:15px/1.5 -apple-system,"PingFang SC",sans-serif;-webkit-font-smoothin
 button,input {font:inherit;background:none;border:0;color:inherit;padding:0}
 button {cursor:pointer;touch-action:manipulation}
 button:disabled {opacity:.35;cursor:default}
-button:focus-visible,input:focus-visible {outline:2px solid var(--positive);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid var(--positive);outline-offset:2px}
 img {display:block;max-width:100%;max-height:100%}
 time,small,.line,.tabs {color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 .line,.mast,.brand,.mode,nav,.date,.tabs,.spread,.steps,.tools,.thumb {display:flex;align-items:center}
@@ -72,7 +72,7 @@ h1 {font:normal clamp(36px,4.8vw,78px)/1.16 var(--book);letter-spacing:-.035em;c
 .rail,.notes,.canvas {overflow:auto}
 .rail {padding:12px}
 .thumb {width:100%;height:94px;gap:12px;text-align:left;padding:8px;border-radius:6px;font-size:13px}
-.thumb.active,.pick.active {background:var(--soft)}
+.thumb.active {background:var(--soft)}
 .thumb img {max-width:42%}
 .canvas {background:var(--soft);display:flex;gap:18px;padding:26px}
 .plate {flex:1;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;min-width:0}
@@ -234,65 +234,100 @@ html:has(.details[open]) {overflow:hidden}
 .flow li small {margin-left:12px}
 .flow .verdict {color:var(--muted)}
 .live {padding:0 var(--margin) 72px}
-.live > h2,.live > .line h2 {font:600 21px var(--book);letter-spacing:.14em;margin:0}
-.live > .line,.live > h2 {border-bottom:1px solid;padding:28px 0 14px}
+.live > h2 {font:600 21px var(--book);letter-spacing:.14em;margin:0}
+.live > h2 {border-bottom:1px solid;padding:28px 0 14px}
 .live > p {max-width:620px;line-height:1.6;color:var(--muted)}
 .live .status {color:var(--fg);border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px}
-.live .start,.console .export,.console form button,.console .line button {border:1px solid var(--rule);border-radius:4px;padding:7px 14px;font-size:13px}
-.resume {display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;padding:0 0 4px 12px}
-.resume p {margin:0;max-width:620px;font-size:13px;line-height:1.6;color:var(--muted)}
-.resume .start {background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.resume .start:disabled {opacity:.4}
-.stage {display:grid;grid-template-columns:200px minmax(0,1fr) 300px;gap:28px;margin-top:24px;align-items:start}
-.scene {background:var(--soft);overflow:auto;max-height:calc(100vh - 220px);padding:28px;display:grid;justify-items:center}
-/* The frame only takes notes: a press never reaches the app, so a finger draws rather than pans it. Frozen, it says so with the sand rule. */
-.screen {position:relative;cursor:crosshair;box-shadow:0 10px 30px #0002;background:var(--bg);touch-action:none;user-select:none}
+.live .start,.side button:is(.discard,.deliver,.hand),.type button {border:1px solid var(--rule);border-radius:7px;padding:7px 13px;font-size:13px}
+.resume-session {flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--rule)}
+.resume-session p {margin:0;flex:1 1 280px;font-size:13px;line-height:1.6;color:var(--muted)}
+.resume-session .start {background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.live .start:disabled {opacity:.4}
+/* 现场, the workbench (ADR 0018): three columns fill the window under the masthead, each scrolling by itself, so the page never scrolls. */
+.live.bench {padding:0;height:calc(100dvh - 84px);display:grid;grid-template-columns:250px minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}
+.bench .column {overflow:auto;padding:14px 12px 24px;min-height:0}
+.bench .tree {border-right:1px solid var(--rule)}
+.bench .side {border-left:1px solid var(--rule);padding:18px;display:flex;flex-direction:column;gap:14px}
+.find {width:100%;background:var(--soft);border-radius:8px;padding:8px 11px;font-size:14px;margin-bottom:10px}
+.app-row {display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 8px;border-radius:7px;font-size:14px}
+.app-row .name {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-row small {font-size:11px;white-space:nowrap}
+.app-row .mark {flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:24%;color:#fff;font:700 12px/1 -apple-system,sans-serif}
+.tint0 {background:#27634b}.tint1 {background:#4a5a80}.tint2 {background:#7a5a3c}.tint3 {background:#5d4a78}.tint4 {background:#3a666b}.tint5 {background:#6b4a55}
+.scenes {margin:2px 0 10px 20px;border-left:1px solid var(--rule);padding-left:8px}
+.scene {display:block;width:100%;text-align:left;font-size:13px;color:var(--muted);padding:5px 9px;border-radius:6px}
+.scene.active {background:var(--soft);color:var(--fg)}
+@media(hover:hover){.app-row:hover {background:var(--soft)}.scene:hover {color:var(--fg)}}
+.middle {display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--soft)}
+.choices {flex:none;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--rule)}
+.choices .keys {margin-left:auto;font-size:12px}
+.segments {display:inline-flex;background:var(--soft);border-radius:8px;padding:3px;gap:2px}
+.segments button {padding:4px 11px;border-radius:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+.segments button.active {background:var(--bg);color:var(--fg);box-shadow:0 1px 3px #0002}
+.facet {font:inherit;font-size:13px;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:5px 6px;max-width:130px}
+/* The frame is fitted whole in what is left, whichever side binds. */
+.stand {flex:1;min-height:0;margin:20px 20px 52px;display:grid;place-items:center;position:relative;container-type:size}
+.screen {position:relative;width:min(100cqw,100cqh*var(--ratio));aspect-ratio:var(--ratio);cursor:crosshair;box-shadow:0 8px 30px #0003;background:var(--bg);touch-action:none;user-select:none}
+.screen img {width:100%;height:100%;max-width:none;max-height:none}
+.screen.operating {cursor:pointer}
+.screen.busy {opacity:.6}
+/* A marked frame, no longer the app's own, wears the sand rule. */
 .screen.active {outline:3px solid var(--sand);outline-offset:4px}
 .screen .pin {width:24px;height:24px;font-size:12px}
-.console .annotate {display:grid;gap:10px;border-bottom:1px solid var(--rule);padding-bottom:16px}
-.annotate .hint {margin:0;color:var(--muted);font-size:13px;line-height:1.6}
-.annotate ol {list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.annotate li {display:flex;align-items:center;gap:8px}
-.annotate li b {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:white;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
-.annotate .drop {color:var(--muted);padding:2px 6px;font-size:16px}
-.annotate .line {justify-content:flex-end;gap:8px}
+/* Under the picture, in room always kept for it: it covers nothing to note, and the picture stays where it is. */
+.frozen {position:absolute;bottom:-42px;margin:0;display:flex;gap:12px;background:var(--fg);color:var(--bg);border-radius:9px;padding:5px 12px;font-size:13px;box-shadow:0 4px 18px #0003}
+.frozen .resume {text-decoration:underline;text-underline-offset:3px}
+.stand .empty {padding:0;margin:0}
+.gate {max-width:360px;text-align:center;font-size:14px;line-height:1.7}
+.gate p {margin:0 0 14px}
+.gate .status {text-align:left;overflow-wrap:anywhere}
+.gate .choose {color:var(--muted)}
+.gate .start {background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.identity .app-name {font-size:15px}
+.identity .title {margin:2px 0}
+.identity .pressed {margin:8px 0 0;font-size:13px;color:var(--positive)}
+.side .status {margin:0}
+.type {display:flex;gap:8px}
+.type input {flex:1;width:0;min-width:0;background:var(--soft);border-radius:7px;padding:7px 9px;font-size:14px}
+.annotate {display:grid;gap:12px}
+.annotate p {margin:0}
+.annotate .hint,.tree .hint {color:var(--muted);font-size:13px;line-height:1.7}
+.marked-notes {list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.marked-notes li {display:flex;gap:9px;align-items:flex-start}
+.marked-notes li>div {flex:1;min-width:0}
+.marked-notes .number {flex:none;width:22px;height:22px;border-radius:50%;background:#cc481d;color:#fff;display:grid;place-items:center;font:bold 12px/1 -apple-system,sans-serif}
+.marked-notes textarea {display:block;width:100%;font:inherit;font-size:14px;line-height:1.45;color:inherit;background:var(--soft);border:0;border-radius:7px;padding:7px 9px;resize:none;field-sizing:content;min-height:56px}
+.marked-notes textarea:focus-visible {outline:2px solid var(--positive);outline-offset:1px}
+.marked-notes .place {display:block;margin-top:4px;font-size:12px}
+.marked-notes .refused {margin-top:5px;border-left:2px solid var(--sand);padding-left:8px;font-size:13px;line-height:1.5}
+.marked-notes .drop {color:var(--muted);padding:2px 4px;font-size:16px}
+.annotate .line {gap:8px;flex-wrap:wrap;justify-content:flex-start}
 .annotate .hand {background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.annotate .deliver,.annotate .discard {border-color:var(--rule)}
-.annotate .hand:disabled,.annotate .deliver:disabled {opacity:.4}
-.annotate .copied {margin:0;display:grid;gap:2px;border-left:2px solid var(--positive);padding-left:10px}
+.annotate .copied {display:grid;gap:2px;border-left:2px solid var(--positive);padding-left:10px}
 .annotate .copied strong {color:var(--positive);font-size:14px}
 .annotate .context {display:block;max-height:140px;overflow:auto;padding:8px;background:var(--soft);font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;user-select:all}
-.annotate .sent {margin:0;display:grid;gap:2px}
+.annotate .sent {display:grid;gap:2px}
 .annotate .sent .view {justify-self:start;color:var(--positive);font-weight:600;font-size:14px;text-align:left}
-.scrolls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-.scrolls li {display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--rule)}
-.scrolls li>span {flex:1;min-width:0;display:flex;justify-content:space-between;gap:12px}
-.scrolls button {border:1px solid var(--rule);border-radius:4px;width:30px;height:28px}
-.scrolls button:disabled,.control:disabled {opacity:.4}
-.screen img {max-width:none;max-height:none;image-rendering:pixelated;height:auto}
-.console {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;position:sticky;top:24px}
-.controls {list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
-.control {width:100%;display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule);text-align:left}
-.control.active {color:var(--positive)}
-.console form {display:flex;gap:8px}
-.console input {flex:1;width:0;min-width:0;border-bottom:1px solid var(--rule);padding:6px 0;font-size:14px}
-.console .export {justify-self:start}
-.live .line h2 {white-space:nowrap}
-.live .rail {position:sticky;top:24px;max-height:calc(100vh - 48px);padding:0}
-.scenario small {display:block;padding:12px 8px 4px;color:var(--fg);font-weight:600}
-.pick {display:block;width:100%;text-align:left;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--muted)}
-.pick.active {color:var(--fg)}
-@media(max-width:940px){.stage {grid-template-columns:150px minmax(0,1fr) 228px;gap:20px}}
-/* Narrow, the live stage folds as the studio's desk does: the scene first, the rail under it, its rows wrapping so none is hidden past the edge. */
+.side .host {margin-top:auto;border-top:1px solid var(--rule);padding-top:12px;display:grid;gap:8px;line-height:1.5}
+.side .host small {font-size:12px}
+.side .host .drawn {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.side .host .line {justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.side .host button {border:0;color:var(--muted);padding:2px 0;margin-right:8px;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:1180px){.live.bench {grid-template-columns:200px minmax(0,1fr) 250px}.bench .side {padding:14px}}
+@media(max-width:1400px){.choices .keys {display:none}}
+/* Narrow, the bench folds as the studio's desk does: the picture first, the apps under it, then the notes, and the page scrolls. */
 @media(max-width:720px){
- .stage {display:flex;flex-direction:column;align-items:stretch;gap:14px}
- .scene {order:-1;max-height:54dvh;padding:16px}
- .console {position:static}
- .screen,.screen img {max-width:100%}
- .live .rail {position:static;max-height:none;padding:6px 0;flex-wrap:wrap}
- .rail .scenario {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
- .rail .scenario small {padding:0 4px 0 10px}
- .pick {width:auto}
+ .live.bench {display:flex;flex-direction:column;height:auto}
+ .middle {order:-1}
+ .choices {padding:8px 12px}
+ .stand {flex:none;height:54dvh;margin:16px 16px 52px}
+ .bench .column {overflow:visible;padding:12px 16px;border:0}
+ .bench .tree {border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:4px}
+ .app-row {width:auto}
+ .app-row small {display:none}
+ .scenes {flex-basis:100%;margin:0;border:0;padding:0;display:flex;overflow-x:auto;gap:4px}
+ .scene {width:auto;flex:none}
+ .bench .side {padding-bottom:calc(40px + env(safe-area-inset-bottom))}
 }
 .owner {border-top:1px solid var(--rule);margin-top:40px;padding-top:22px}
 .owner h2 {font:normal 21px var(--book);margin-bottom:8px}
@@ -306,11 +341,7 @@ html:has(.details[open]) {overflow:hidden}
 .against {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
 .against button {padding:3px 8px;font-size:13px;border-radius:4px;border:1px solid var(--rule)}
 .against .active {background:var(--soft)}
-.platforms {display:grid;gap:10px;max-width:620px;margin:14px 0}
-.platforms select {font:inherit;font-size:14px;color:inherit;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:8px}
 .live .remedy {border-left:2px solid var(--sand);padding:2px 0 2px 10px;font-size:13px;color:var(--fg);line-height:1.6}
-.live > .host {gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--rule)}
-.live .leave {border:1px solid var(--rule);border-radius:4px;padding:5px 12px;font-size:13px;margin-left:auto}
 /* Discussions (ADR 0010): drawn dashed in blue, told apart from notes. */
 .box.discussion {border:2px dashed #3d5a99;background:#3d5a9912}
 .box.discussion .pin,.pin.discussion {background:#3d5a99}

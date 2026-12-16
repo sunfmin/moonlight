@@ -167,6 +167,67 @@ fn app_of(app : Json) -> App {
 }
 
 ///|
+/// The scenes of one app, by its id, as `/live/scenes` lists them.
+#derive(Eq)
+pub(all) struct Scenes {
+  app : String
+  scenes : Array[Scene]
+}
+
+///|
+/// A scene of an app: its scenario's id and its title.
+#derive(Eq)
+pub(all) struct Scene {
+  id : String
+  title : String
+}
+
+///|
+/// The scene `id`, called by its title, or by its id where it has none.
+pub fn Scene::named(id : String, title : String) -> Scene {
+  { id, title: if title == "" { id } else { title }, }
+}
+
+///|
+/// The scenes of every app of `/live/scenes`.
+pub fn scenes_of(answer : Json) -> Array[Scenes] {
+  array(field(answer, "apps")).map(app => {
+    app: words(field(app, "id")),
+    scenes: array(field(app, "scenarios")).map(s => {
+      Scene::named(words(field(s, "id")), words(field(s, "title")))
+    }),
+  })
+}
+
+///|
+/// What an act did, of its ActionRecord: the control it acted on, whether it
+/// changed any, and the frame it left; or why it did not, `error` with its
+/// `reason`.
+pub(all) struct Acted {
+  kind : String
+  semantic : String
+  changed : Bool
+  frame : Int32
+  error : String
+  reason : String
+}
+
+///|
+/// The ActionRecord, or the refusal, in `body`.
+pub fn acted_of(body : String) -> Acted {
+  let json = parsed(body)
+  let action = field(json, "action")
+  {
+    kind: words(field(action, "kind")),
+    semantic: words(field(action, "semanticId")),
+    changed: !array(field(field(json, "outcome"), "changed")).is_empty(),
+    frame: state_of(field(json, "state")).frame,
+    error: words(field(json, "error")),
+    reason: words(field(json, "reason")),
+  }
+}
+
+///|
 /// A target a session can be opened for, as `/live/targets` lists it: its
 /// key and label, the target to open it with (the opt-in included where a
 /// compatibility runtime serves it), and the runtime that serves it or why

@@ -178,12 +178,14 @@ pub struct Sessions {
   /// Those found, by their url.
   priv mut found : Map[String, Found]
   map : Map[String, Session]
+  /// The scenes of each provider asked for them, by its url.
+  priv scenes : Map[String, Json]
   mut next : Int32
 }
 
 ///|
 pub fn Sessions::new(given : Array[Provider]) -> Sessions {
-  { given, found: Map([]), map: Map([]), next: 1, }
+  { given, found: Map([]), map: Map([]), scenes: Map([]), next: 1, }
 }
 
 ///|
@@ -259,6 +261,34 @@ pub async fn Sessions::open(
 }
 
 ///|
+/// Starts a session of the provider with these capabilities: its id there,
+/// and the capabilities it answers.
+async fn Provider::start(
+  self : Provider,
+  capabilities : Json,
+) -> (String, Map[String, Json]) raise Failed {
+  let made = self.call(Post, "/session", body={
+    "capabilities": { "alwaysMatch": capabilities },
+  })
+  guard made is Object(m) && m.get("sessionId") is Some(String(wire)) else {
+    raise Failed(code="session not created", reason="", message="no session")
+  }
+  let answered = match m.get("capabilities") {
+    Some(Object(c)) => c
+    _ => Map([])
+  }
+  (wire, answered)
+}
+
+///|
+/// Ends the provider's session `wire`, if it still answers.
+async fn Provider::end(self : Provider, wire : String) -> Unit noraise {
+  ignore(self.call(Delete, "/session/\{wire}")) catch {
+    _ => ()
+  }
+}
+
+///|
 /// Starts the provider session behind `session`, and selects what it showed
 /// before when it is a reconnection.
 async fn Sessions::connect(
@@ -277,19 +307,10 @@ async fn Sessions::connect(
   if !(session.target is Null) {
     capabilities["moonlight:target"] = session.target
   }
-  let made = session.provider.call(Post, "/session", body={
-    "capabilities": { "alwaysMatch": Json::object(capabilities) },
-  }) catch {
+  let (wire, answered) = session.provider.start(Json::object(capabilities)) catch {
     Failed(reason="target-unavailable" | "version-skew", ..) =>
       raise unavailable(@review.target_key(session.target), [])
     e => raise e
-  }
-  guard made is Object(m) && m.get("sessionId") is Some(String(wire)) else {
-    raise Failed(code="session not created", reason="", message="no session")
-  }
-  let answered = match m.get("capabilities") {
-    Some(Object(c)) => c
-    _ => Map([])
   }
   session.runtime = answered.get("moonlight:runtime").unwrap_or(Json::null())
   session.served = match answered.get("moonlight:profile") {
@@ -306,11 +327,7 @@ async fn Sessions::connect(
   if shown is Some(now) {
     self.learn(session.provider.base, now)
     if was is Some(was) && was.id() != now.id() {
-      ignore(
-        session.provider.call(Delete, "/session/\{wire}") catch {
-          _ => Json::null()
-        },
-      )
+      session.provider.end(wire)
       raise Failed(
         code="session not created",
         reason="app-changed",
@@ -326,11 +343,7 @@ async fn Sessions::connect(
   // used: the session would stand for nothing it shows.
   if !(session.target is Null) &&
     !@review.satisfies(session.runtime, session.target) {
-    ignore(
-      session.provider.call(Delete, "/session/\{wire}") catch {
-        _ => Json::null()
-      },
-    )
+    session.provider.end(wire)
     raise unavailable(@review.target_key(session.target), [session.runtime])
   }
   if session.scenario != "" {
@@ -552,38 +565,6 @@ pub fn Session::annotation(self : Session) -> String {
     Failed(message~, ..) => return message
   }
   ""
-}
-
-///|
-/// The frame the owner annotated, `frame`, to keep as a version: the app it
-/// is of (refused for a provider that names none), its PNG,
-/// SceneState and digest as `capture` takes them, and the title of the
-/// scene it shows, the screen it is filed as. Refused when the app has
-/// moved on to another frame since, as the notes would then mark pixels
-/// nobody saw.
-pub async fn Sessions::freeze(
-  self : Sessions,
-  session : Session,
-  frame : Int32,
-) -> (App, Bytes, Json, String, String) raise Failed {
-  let app = session.shown_app()
-  let (png, state, digest) = self.capture(session)
-  let shown = @wire.state_of(state)
-  guard shown.frame == frame else {
-    raise Failed(
-      code="unknown error",
-      reason="frame-changed",
-      message="标注之后画面变了（第 \{frame} 帧 → 第 \{shown.frame} 帧），请在新画面上重新标注",
-    )
-  }
-  let screen = match
-    @wire.variants_of(self.scenarios(session))
-    .iter()
-    .find_first(v => v.scenario == shown.scenario && v.title != "") {
-    Some(v) => v.title
-    None => shown.scenario
-  }
-  (app, png, state, digest, screen)
 }
 
 ///|
@@ -1031,11 +1012,7 @@ pub async fn Sessions::close(
   session : Session,
 ) -> Unit noraise {
   self.map.remove(session.id)
-  ignore(
-    session.provider.call(Delete, "/session/\{session.wire}") catch {
-      _ => Json::null()
-    },
-  )
+  session.provider.end(session.wire)
 }
 
 ///|

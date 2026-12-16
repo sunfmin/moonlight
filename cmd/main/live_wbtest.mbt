@@ -650,6 +650,105 @@ async test "notes on one frozen frame make one version of the scene under the ap
 }
 
 ///|
+/// Holds the frame `frame` of the session, and answers its id.
+async fn hold_frame(
+  url : String,
+  id : String,
+  token : String,
+  frame : Int32,
+) -> String {
+  let (code, held) = live_call(url, token, "/live/\{id}/hold", body={
+    "frame": frame,
+  })
+  assert_eq(code, 200, msg=held.stringify())
+  said(held, ["held"])
+}
+
+///|
+async test "a frame held is filed as it was marked, though the app moved on, its session closed and the server was swapped since" {
+  with_live((url, db, stub) => {
+    stub.app = {
+      "project": "Demo",
+      "origin": "https://example.invalid/demo.git",
+      "root": "",
+    }
+    let (a, token) = open_live(url)
+    // A frame the app has left cannot be held.
+    let (moved, why) = live_call(url, token, "/live/\{a}/hold", body={
+      "frame": 7,
+    })
+    assert_eq((moved, said(why, ["reason"])), (409, "frame-changed"))
+    let held = hold_frame(url, a, token, 1)
+    let dropped = hold_frame(url, a, token, 1)
+    // Holding makes no version.
+    assert_eq(kept_notes(db), ([], []))
+    ignore(
+      live_call(url, token, "/live/\{a}/act", body={
+        "kind": "click",
+        "semanticId": "go",
+      }),
+    )
+    ignore(live_call(url, token, "/live/\{a}/close", body={}))
+    // Another server on the same store, with no session, has it still.
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let next = "http://\{listener.local_addr()}"
+        let context = live_call(next, "", "/held/\{held}/context", body={
+          "marks": [{ "x": 0.5, "y": 0.5, "width": 0, "height": 0, "text": "" }],
+        })
+        assert_eq(context.0, 200, msg=context.1.stringify())
+        assert_true(said(context.1, ["markdown"]).contains("Project: Demo"))
+        // Its notes are filed on the version the context made of it.
+        let (sent, receipt) = live_call(next, "", "/held/\{held}/annotate", body={
+          "notes": [{ "x": 0.25, "y": 0.5, "text": "Lift", "token": "t1" }],
+        })
+        assert_eq(sent, 200, msg=receipt.stringify())
+        let (versions, notes) = kept_notes(db)
+        assert_eq(versions, ["1 Demo Demo start"])
+        assert_eq(notes, ["1 0.25,0.5 0×0 Lift"])
+        // One let go is gone, and an id names no other file.
+        ignore(live_call(next, "", "/held/\{dropped}/release", body={}))
+        for id in [dropped, "..%2Freviews", "x"] {
+          let (code, _) = live_call(next, "", "/held/\{id}/annotate", body={
+            "notes": [],
+          })
+          assert_eq(code, 404, msg=id)
+        }
+        // The owner's alone, it waits for the owner's sign-in.
+        guard @service.held(db, held) is Some(frame) else { fail("held") }
+        @service.keep_held(db, "a1", { ..frame, role: @live.Owner, })
+        let (refused, why) = live_call(next, "", "/held/a1/annotate", body={
+          "notes": [],
+        })
+        assert_eq(refused, 403)
+        assert_true(said(why, ["error"]).contains("登录"))
+      })
+    })
+  })
+}
+
+///|
+async test "at most 64 frames are held, the oldest let go first" {
+  with_live((url, db, stub) => {
+    stub.app = app_named("Demo")
+    let (a, token) = open_live(url)
+    let first = hold_frame(url, a, token, 1)
+    guard @service.held(db, first) is Some(frame) else { fail("held") }
+    // Two of one millisecond have no order between them.
+    @async.sleep(2)
+    let second = @service.hold(db, frame)
+    @async.sleep(2)
+    for _ in 0..<63 {
+      ignore(@service.hold(db, frame))
+    }
+    assert_true(@service.held(db, first) is None)
+    assert_true(@service.held(db, second) is Some(_))
+  })
+}
+
+///|
 /// A Git repository at a new directory under `dir`, its `origin` the app's,
 /// with one commit: the commit's SHA.
 async fn app_repository(root : String) -> String {
@@ -1121,6 +1220,26 @@ async test "an app's iOS and macOS endpoints are one app with three targets, and
       ])
     },
   )
+}
+
+///|
+async test "the owner alone is answered every app's scenes, read without a session of theirs" {
+  let stubs = ["Tea", "Bean"].map(name => {
+    let app = app_named(name)
+    (stub_of(app~, runtimes=[on_mac]), { "app": app })
+  })
+  with_registered(stubs, (url, dir, _) => {
+    let (code, _) = live_call(url, "", "/live/scenes")
+    assert_eq(code, 403)
+    let sessions = @live.Sessions::new([])
+    sessions.discover(dir)
+    let scenes = @wire.scenes_of(sessions.scenes())
+    assert_eq(scenes.map(a => (a.app, a.scenes.map(s => s.title))), [
+      ("Bean (/apps/Bean)", ["Demo start"]),
+      ("Tea (/apps/Tea)", ["Demo start"]),
+    ])
+    assert_true(sessions.map.is_empty())
+  })
 }
 
 ///|

@@ -1,6 +1,6 @@
 # Keep one service at http://localhost:47127, and swap it at each upgrade
 
-Accepted 2026-12-16. Amends [0006](0006-live-control.md) where a session's end on restart changes. Felix: live review must have one address that always works. A server was started by hand in a terminal tab on any port, so its address died with the tab, and an upgrade left the old version running.
+Accepted 2026-12-16. Amends [0006](0006-live-control.md) where a session's end on restart changes. Amended by [0018](0018-live-workbench.md): a kept note stays on its own frame. Felix: live review must have one address that always works. A server was started by hand in a terminal tab on any port, so its address died with the tab, and an upgrade left the old version running.
 
 ## The address
 
