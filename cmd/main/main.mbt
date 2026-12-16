@@ -384,7 +384,7 @@ fn manual() -> @help.Help[Command] {
       #|
       #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
       #|
-      #|While it runs, a command may keep a directory `moonlight-<name>.<pid>.<random>` in the system's temporary directory (`/tmp` on macOS), `<pid>` its own, and removes it as it ends; so do Moonlight's own tests. One whose process has ended was left by a killed run and is safe to delete. `warren-bundle.<pid>.<random>` there is from a build of Moonlight, not from using it.
+      #|While it runs, a command may keep a directory `moonlight-<name>.<pid>.<random>` in `$TMPDIR` (`/tmp` where that names no directory), `<pid>` its own, and removes it as it ends; so do Moonlight's own tests. One whose process has ended was left by a killed run and is safe to delete. `warren-bundle.<pid>.<random>` in `/tmp` is from a build of Moonlight, not from using it.
       #|
       #|Commands answer one JSON object on stdout. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
