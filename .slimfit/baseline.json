@@ -124,6 +124,14 @@
       "end": 126,
       "hash": "9c807fb40aa6fb7e",
       "reason": "run through the built program by tests/sources.mjs (a master repository registers with base master and the web-cli role; a refused add answers 注册失败 and the next start repairs it; an interrupted add is found registered) and cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins (a checkout on another base is refused)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/tracker.mbt",
+      "start": 138,
+      "end": 172,
+      "hash": "80277f2586e9f843",
+      "reason": "run through the built program by tests/delivery.mjs and tests/sources.mjs, against the factorium stand-in and, outside the worker guard, the real tracker: a first note is filed as one issue its notes follow, and one refused maybe_duplicate beside an issue a worker filed is filed again telling it apart (with no --distinct-from, delivery.mjs fails)"
     }
   ],
   "kept_levels": [
