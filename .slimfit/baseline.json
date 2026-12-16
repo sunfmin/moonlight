@@ -108,6 +108,14 @@
       "end": 336,
       "hash": "d7df5ef819af0c64",
       "reason": "run through the built program: serve's start, its address line, a provider it refuses and a port another process holds by tests/live.mjs; its end at an upgrade, and no end without --until-upgraded, by tests/swap.mjs; a store it cannot serve by server_wbtest::serve on a store that still keeps images in SQLite says so and does not start; doctor and service of the default store alone by service_wbtest"
+    },
+    {
+      "suite": "moonbit",
+      "file": "launchd/launchd.mbt",
+      "start": 255,
+      "end": 337,
+      "hash": "6b77af7ffcce7546",
+      "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
     }
   ],
   "kept_levels": [
