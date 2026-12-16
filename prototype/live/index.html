@@ -20,7 +20,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .ico{flex:none;display:grid;place-items:center;border-radius:24%;color:#fff;font-weight:700;width:26px;height:26px;font-size:12px}
 #switch{position:fixed;z-index:99;bottom:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:#ffd84d;color:#1b1b1b;border-radius:99px;box-shadow:0 6px 24px #0006;font-size:13px;font-weight:600;white-space:nowrap}
 #switch button{padding:9px 15px;font-size:15px}#switch span{padding:0 4px}
-#toast{position:fixed;z-index:98;top:72px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:9px;font-size:13px;max-width:80vw;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
+#toast{position:fixed;z-index:98;top:122px;left:50%;transform:translateX(-50%);background:#212521;color:#fff;border:1px solid #ffffff30;box-shadow:0 6px 24px #0005;padding:9px 16px;border-radius:9px;font-size:13px;max-width:80vw;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
 /* A */
 .A{flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1fr) 300px}
 .A>*{min-height:0;overflow:auto}.A aside{padding:14px 12px 70px}.A .left{border-right:1px solid var(--rule)}.A .right{border-left:1px solid var(--rule);padding:16px 18px 70px}
@@ -132,7 +132,7 @@ function bubble(){$('.bub')?.remove();if(S.variant!=='C'||S.edit==null||!notes[S
 async function act(x,y){const f=$('.fr');f.classList.add('busy');const b={app:S.app,platform:S.plat,scenario:S.scene,variant:pick(cur()).id,reset:!S.live};if(x!=null)Object.assign(b,{x,y});
  const r=await fetch('/act',{method:'POST',headers:{'X-Prototype':'live'},body:JSON.stringify(b)}).then(r=>r.json()).catch(e=>({error:String(e)}));f.classList.remove('busy');
  if(r.error){toast(/locked/.test(r.error)?'Studio 锁着屏：iPhone / iPad 的 App 开不了，现在只能看已存的画面。Mac 的可以操作。':'没成：'+r.error.slice(0,140));return}
- if(!r.hit)toast('这里没有能点的东西');S.live=r.png;S.hit=r.hit;draw()}
+ if(!r.hit)toast('这里没有能点的东西');else if(!r.changed)toast(`点中了「${r.hit}」，但 App 没反应`);S.live=r.png;S.hit=r.hit;draw()}
 function wire(){
  $$('[data-app]').forEach(e=>e.onclick=()=>{const o={app:e.dataset.app,op:S.op};if(e.dataset.scene){o.scene=e.dataset.scene;if(!scenes(o.app,S.plat).some(s=>s.id===o.scene))o.plat=plats(o.app).find(p=>scenes(o.app,p).some(s=>s.id===o.scene))}else if(o.app!==S.app)o.scene=null;go(o)});
  $$('[data-scene]:not([data-app])').forEach(e=>e.onclick=()=>go({scene:e.dataset.scene}));

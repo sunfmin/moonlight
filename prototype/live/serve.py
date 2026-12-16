@@ -136,14 +136,14 @@ class H(BaseHTTPRequestHandler):
         try:
             with lock:
                 v = variant(b["app"], b["platform"], b["scenario"], b["variant"])
-                select(b["app"], b["platform"], b["scenario"], v, b.get("reset", False)); hit = ""
+                select(b["app"], b["platform"], b["scenario"], v, b.get("reset", False)); hit = ""; before = shot()
                 if "x" in b:
                     i = s("/moonlight/inspect"); bd = i["state"]["observation"]["bounds"]
                     x, y = b["x"] * bd["width"], b["y"] * bd["height"]
                     c = [c for c in i["controls"] if c["rect"]["x"] <= x <= c["rect"]["x"] + c["rect"]["width"] and c["rect"]["y"] <= y <= c["rect"]["y"] + c["rect"]["height"]]
                     c.sort(key=lambda c: ("button" not in c["traits"], c["rect"]["width"] * c["rect"]["height"]))
                     if c: hit = c[0]["label"] or c[0]["semanticId"]; s(f"/element/{c[0]['element']}/click", "POST", {})
-                self.send({"hit": hit, "png": "data:image/png;base64," + base64.b64encode(shot()).decode()})
+                after = shot(); self.send({"hit": hit, "changed": after != before, "png": "data:image/png;base64," + base64.b64encode(after).decode()})
         except Exception as e:
             self.send({"error": str(e)[:300]}, code=500)
 
