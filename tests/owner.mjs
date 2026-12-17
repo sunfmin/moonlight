@@ -205,6 +205,7 @@ async function owner(t) {
   await page.setViewportSize({width:1280,height:844})
   await apps(t,page,manifest)
   console.log('Owner notes across two live apps, filed and copied together, passed')
+  await strangers(t,page)
   await page.close()
   return manifest
 }
@@ -631,4 +632,67 @@ async function links(t,page,{running,shown,both,nonces}) {
   assert.match(await page.innerText('.live .status'),/已经没有链接里的场景 harvest/)
   await both('gone')
   console.log('Links to one scene: opened, reloaded, gone back from, waited for and gone, passed')
+}
+
+// Two apps that share no scene, as Felix had them on 2026-12-17: the owner goes from one to
+// the other across a session that ended as its provider was replaced, and a
+// reload. Each opens at its own first scene, and nothing is said of a scene.
+async function strangers(t,page) {
+  await t.stop()
+  const state=t.env.XDG_STATE_HOME
+  const beans=[['list-loaded','豆子列表'],['brew','冲煮记录']]
+  const habits=[['list','习惯'],['streak','连续打卡']]
+  const running=[await registeredApp('BeanLog',REFERENCE_HOSTS,state,beans),
+    await registeredApp('HabitStreaks',REFERENCE_HOSTS,state,habits)]
+  const said=[]
+  page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname==='/live')said.push(r.postData())})
+  try {
+    await t.start({provider:false})
+    const app=name=>page.locator('.app-row').filter({hasText:name})
+    const status=()=>page.innerText('.live .status').catch(()=>'')
+    const shown=async(name,title)=>{
+      await page.waitForFunction(([name,title])=>
+        document.querySelector('.identity .app-name')?.textContent===name &&
+        document.querySelector('.identity .title')?.textContent===title &&
+        document.querySelector('.screen:not(.busy) img'),[name,title]).catch(async e=>{throw new Error(e.message+'\n'+await page.innerText('body'))})
+      assert.doesNotMatch(await status(),/回不到|没有[^，]*场景|no scenario/,`${name}: ${await status()}`)
+    }
+    await page.goto('about:blank')
+    await page.goto(t.url+'/#page=live')
+    await app('BeanLog').click()
+    await page.click('.live .start:not([disabled])')
+    await shown('BeanLog','豆子列表')
+    // BeanLog's provider is replaced, as tide-xcode's upgrade does: its
+    // session ends, and goes on once it is back.
+    await running.shift().close()
+    await page.waitForFunction(()=>document.querySelectorAll('.app-row').length===1)
+    running.push(await registeredApp('BeanLog',REFERENCE_HOSTS,state,beans))
+    await shown('BeanLog','豆子列表')
+    await app('HabitStreaks').click()
+    await shown('HabitStreaks','习惯')
+    await page.reload()
+    await shown('HabitStreaks','习惯')
+    // The same, the provider gone while another app is chosen.
+    await running.shift().close()
+    await page.waitForFunction(()=>document.querySelectorAll('.app-row').length===1)
+    await app('BeanLog').click()
+    await shown('BeanLog','豆子列表')
+    running.push(await registeredApp('HabitStreaks',REFERENCE_HOSTS,state,habits))
+    await page.reload()
+    await shown('BeanLog','豆子列表')
+    await app('HabitStreaks').click()
+    await shown('HabitStreaks','习惯')
+    // A link to a scene the app has not says so, once, and shows its first.
+    await page.goto('about:blank')
+    await page.goto(`${t.url}/#page=live&app=${encodeURIComponent('HabitStreaks (https://example.invalid/HabitStreaks.git)')}&scenario=list-loaded`)
+    await page.waitForFunction(()=>/已经没有链接里的场景 list-loaded/.test(document.querySelector('.live .status')?.textContent))
+    assert.equal(await page.innerText('.identity .title'),'习惯')
+    await app('BeanLog').click()
+    await shown('BeanLog','豆子列表')
+    const asked=said.map(b=>JSON.parse(b||'{}')).filter(b=>b.scenario)
+    assert(asked.every(b=>(b.app.startsWith('BeanLog')?beans:habits).some(([id])=>id===b.scenario)),JSON.stringify(said))
+    console.log('Two apps that share no scene, across an ended session and a reload, passed')
+  } finally {
+    await Promise.all(running.map(r=>r.close()))
+  }
 }
