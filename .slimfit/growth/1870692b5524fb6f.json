@@ -1,0 +1,10 @@
+{
+  "tree": "ef45f7eb7ae5eb8ff52e75a8daf4d028d4d12346+d1fba762150c532c",
+  "lines": 605,
+  "serves": "moonlight#70",
+  "considered": "Reusing the single-verdict propose/decide path for the group (kept: Propose/Decide now dispatch on the body, so no new routes for signing); reusing Kept verification for members (done: one in_group check beside the existing signature and chain); keeping pending in page memory instead of a table (rejected: a 45-item review must survive a reload and be visible to agents)",
+  "reviewer": "codex:01a28382-fca3-7cf1-b2c2-209c3edbedcb:default",
+  "author": "claude-code:d8220a71-3174-5f6f-bec0-1f20170f1cd0:opus",
+  "cut": "In service/pending.mbt, use DELETE … RETURNING statement in unpend, reuse the parsed statement fields in pending through Member validation, and keep propose_group’s stale entries as tuples until formatting the refusal or JSON response. In cmd/browser/signing.mbt and cmd/browser/main.mbt, share one POST command for adding and removing pending decisions, passing just the route and body. In cmd/browser/verdicts.mbt, share the ✓ icon and tool call across pending and ordinary verdict states.",
+  "answer": "Made every cut, in ef45f7e: unpend uses DELETE … RETURNING; pending reads subject, decision and covers through Member; propose_group keeps stale as (id, name, reason) tuples until the answer; one pending_post command serves /pending and /pending/remove; verdict_tool makes one ✓ tool call for every standing. Tests green after: service 45/45, browser 73/73, owner.mjs."
+}
