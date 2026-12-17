@@ -853,3 +853,31 @@ test "待签名 lists each decision with its picture and count, a stale one mark
   let empty = html({ ..gallery, page: Signing, })
   assert_true(empty.contains("没有待签名的决定"), msg=empty)
 }
+
+///|
+test "the press is off while nothing stands or a signing is in flight, and pressing it starts one" {
+  let stale = waiting_current(stale="新版本 r2 取代了认可的 r1")
+  let press = (m : Model) => {
+    let page = html({ ..m, page: Signing, })
+    guard page.split("<button class=\"press\"").collect() is [_, after] else {
+      fail("no press in \{page}")
+    }
+    guard after.split(">").collect() is [tag, ..] else { fail("no tag") }
+    tag.to_owned()
+  }
+  assert_true(press({ ..gallery, pending: [stale], }).contains("disabled"))
+  assert_true(
+    press({ ..gallery, pending: [waiting_current()], signing: true, }).contains(
+      "disabled",
+    ),
+  )
+  assert_false(
+    press({ ..gallery, pending: [waiting_current()], }).contains("disabled"),
+  )
+  let (sealing, _) = step({ ..gallery, pending: [waiting_current()], }, Seal)
+  assert_true(sealing.signing)
+  // The ✓'s take-out names the decision on its own subject, not another's.
+  let other = { ..waiting_current(), id: 9, subject: Json::string("other"), }
+  let m = { ..gallery, pending: [other, waiting_current()], }
+  assert_eq(waiting_on(m, current.subject()).map(w => w.id), Some(7))
+}

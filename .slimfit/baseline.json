@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14253,
-      "test_lines": 7473,
-      "tests": 154,
+      "prod_lines": 14858,
+      "test_lines": 7903,
+      "tests": 162,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 3114,
+      "covered_lines": 3259,
       "uncovered_lines": 195
     }
   },
@@ -95,14 +95,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "cmd/main/server.mbt",
-      "start": 212,
-      "end": 336,
-      "hash": "d7df5ef819af0c64",
-      "reason": "run through the built program: serve's start, its address line, a provider it refuses and a port another process holds by tests/live.mjs; its end at an upgrade, and no end without --until-upgraded, by tests/swap.mjs; a store it cannot serve by server_wbtest::serve on a store that still keeps images in SQLite says so and does not start; doctor and service of the default store alone by service_wbtest"
-    },
-    {
-      "suite": "moonbit",
       "file": "launchd/launchd.mbt",
       "start": 255,
       "end": 337,
@@ -167,8 +159,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 838,
-      "test_seconds": 7.101
+      "uncovered_lines": 853,
+      "test_seconds": 24.545
     }
   }
 }

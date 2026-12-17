@@ -1,0 +1,40 @@
+{
+  "tree": "ce263837392cc23faf4190d4f6942d6f20f8169b+d3f70d39d89d59a5",
+  "picker": "codex:01a28526-399e-7133-acdd-9895cd8e2100:default",
+  "author": "claude-code:7a93942b-764d-53d9-91cf-63bdf28a16fe:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/signing.mbt:51:46: replace == with != in waiting_on [m-5fb2b182ad321b9c]",
+        "why": "The studio test checks the removal tooltip, while the end-to-end test removes from the queue, leaving the studio button’s choice of pending ID untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/signing.mbt:181:29: replace || with && in signing_page [m-c3dddedd93350e87]",
+        "why": "The tests check the empty message and sign a nonempty queue without asserting that the press is disabled when every item is stale or a signing request is in flight.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/pending.mbt:22:25: replace && with || in group_members [m-77660a742f7d785d]",
+        "why": "The group tests exercise valid group shapes and altered member contents, leaving the parser’s rejection of empty member lists and extra fields unchecked.",
+        "outcome": "unviable",
+        "first_outcome": "unviable"
+      },
+      {
+        "name": "service/pending.mbt:246:8: replace !shown.iter().any(s => s.0 == id.to_int()) with true in propose_group [m-c1505d03b2983eb4]",
+        "why": "The proposal tests send distinct IDs, so they would miss a repeated ID producing duplicate entries in the statement offered for signing.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/subject.mbt:598:12: replace n.to_int() == version with true in Record::standing [m-3dae8df3ca7129ea]",
+        "why": "The tests check pending status on the chosen revision and staleness in the queue, leaving open whether a replacement revision incorrectly inherits that pending status.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 676
+}
