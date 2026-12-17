@@ -386,6 +386,9 @@ priv struct Kept {
   /// The statement's fields.
   fields : Map[String, Json]
   assertion : Assertion
+  /// The group statement its assertion signed, "" when it signed `text`
+  /// itself (ADR 0005).
+  signed : String
   at : String
   mut verified : Bool
 }
@@ -440,6 +443,9 @@ priv struct Record {
   requests : Array[Asked]
   /// The latest retirement of each subject, by its key.
   retirements : Map[String, Retirement]
+  /// The statement of each subject's pending decision, by its key: never a
+  /// verdict.
+  pending : Map[String, Map[String, Json]]
 }
 
 ///|
@@ -451,7 +457,7 @@ async fn record(
   store : @db.Store,
   kind~ : String = "",
 ) -> Record raise @db.StoreError {
-  let (verdicts, keys, requests, retirements) = store.read(tx => {
+  let (verdicts, keys, requests, retirements, pending) = store.read(tx => {
     let keys : Map[String, Bytes] = Map([])
     for row in tx.query("SELECT credential,key FROM owners", []) {
       keys[row.text(0)] = row.blob(1)
@@ -459,7 +465,7 @@ async fn record(
     let verdicts : Array[Kept] = []
     for
       row in tx.query(
-        "SELECT id,subject,statement,credential,authenticator,client,signature,at FROM verdicts ORDER BY id",
+        "SELECT id,subject,statement,credential,authenticator,client,signature,at,signed FROM verdicts ORDER BY id",
         [],
       ) {
       let text = row.text(2)
@@ -477,6 +483,7 @@ async fn record(
           client: row.blob(5),
           signature: row.blob(6),
         },
+        signed: row.text(8),
         at: row.text(7),
         verified: false,
       })
@@ -498,28 +505,56 @@ async fn record(
         withdrawn: r.text(4),
       })
     }
-    (verdicts, keys, requests, retirements(tx))
+    let pending : Map[String, Map[String, Json]] = Map([])
+    for row in tx.query("SELECT subject,statement FROM pending", []) {
+      if (@json.parse(row.text(1)) catch { _ => Json::null() }) is Object(o) {
+        pending[row.text(0)] = o
+      }
+    }
+    (verdicts, keys, requests, retirements(tx), pending)
   })
   let chain : Map[String, String] = Map([])
+  // Each assertion checked once: a group's signs each of its members.
+  let checked : Map[String, Bool] = Map([])
   for v in verdicts {
     let wanted = kind == "" ||
       (
         v.fields.get("subject") is Some(Object(s)) &&
         s.get("kind") == Some(Json::string(kind))
       )
+    // A statement of a verdict, about the subject the row is kept under,
+    // signed itself or listed in the group signed.
+    let stated = v.fields.get("moonlight") == Some(Json::string("verdict/1")) &&
+      v.fields.get("subject").map(s => s.stringify()) == Some(v.key) &&
+      (v.signed == "" || in_group(v.signed, v.text))
+    let message = if v.signed == "" { v.text } else { v.signed }
     let signed = match keys.get(v.assertion.credential) {
-      Some(owner) if wanted =>
-        v.assertion.verifies(owner, v.text) catch {
-          _ => false
+      Some(owner) if wanted && stated => {
+        let a = v.assertion
+        let once = [
+          a.credential,
+          @base64.encode(a.authenticator),
+          @base64.encode(a.client),
+          @base64.encode(a.signature),
+          message,
+        ].join("\n")
+        match checked.get(once) {
+          Some(ok) => ok
+          None => {
+            let ok = a.verifies(owner, message) catch { _ => false }
+            checked[once] = ok
+            ok
+          }
         }
+      }
       _ => false
     }
     let chained = v.fields.get("previous") ==
       Some(Json::string(chain.get(v.key).unwrap_or("")))
-    chain[v.key] = hex(@crypto.sha256(@utf8.encode(v.text)))
+    chain[v.key] = digest(v.text)
     v.verified = signed && chained
   }
-  { verdicts, requests, retirements, }
+  { verdicts, requests, retirements, pending, }
 }
 
 ///|
@@ -554,6 +589,18 @@ fn Record::standing(
     return Superseded(why)
   }
   let key = subject.key()
+  // A decision waiting for the passkey is shown as such, never as a verdict:
+  // a visual one only beside the version it decided.
+  if self.pending.get(key) is Some(p) &&
+    p.get("decision") is Some(String(decision)) {
+    match p.get("covers") {
+      Some(Object(o)) if o.get("version") is Some(Number(n, ..)) =>
+        if n.to_int() == version {
+          return Pending(decision)
+        }
+      _ => return Pending(decision)
+    }
+  }
   let gone = gone(self.retirements, key)
   let latest = self.verdicts
     .iter()

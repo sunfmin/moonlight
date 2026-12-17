@@ -52,10 +52,19 @@ pub(all) enum Request {
   Owner
   /// `POST /owner`: the owner's enrollment, its JSON as text.
   Enroll(registration~ : String)
-  /// `POST /verdict/propose`: the statement to sign, asked for as JSON text.
+  /// `POST /verdict/propose`: the statement to sign, asked for as JSON text:
+  /// one subject's, or the group's of the pending decisions a page lists.
   Propose(proposal~ : String)
-  /// `POST /verdict`: a signed statement, its JSON as text.
+  /// `POST /verdict`: a signed statement, its JSON as text: one subject's,
+  /// or a group's with the statements of its members.
   Decide(verdict~ : String)
+  /// `GET /pending`: the owner's decisions waiting for the passkey.
+  Pending
+  /// `POST /pending`: the owner's decision on one subject, its JSON as text,
+  /// kept pending: never a verdict until signed.
+  Pend(choice~ : String)
+  /// `POST /pending/remove`: a pending decision taken out, by its ID.
+  Unpend(id~ : Int32)
   /// `GET /image/<digest>`: an original PNG, verified; with `thumbnail`,
   /// `GET /thumb/<digest>`: its preview, made when missing (ADR 0011).
   Image(digest~ : String, thumbnail~ : Bool)

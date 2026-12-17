@@ -51,6 +51,9 @@ pub impl ToJson for Request with fn to_json(self) {
       { "command": "enroll", "registration": registration }
     Propose(proposal~) => { "command": "propose", "proposal": proposal }
     Decide(verdict~) => { "command": "decide", "verdict": verdict }
+    Pending => { "command": "pending" }
+    Pend(choice~) => { "command": "pend", "choice": choice }
+    Unpend(id~) => { "command": "unpend", "id": id }
     Image(digest~, thumbnail~) =>
       { "command": "image", "digest": digest, "thumbnail": thumbnail }
     Library(project~, version~) =>
@@ -177,6 +180,10 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     "enroll" => Enroll(registration=text(object, "registration", path))
     "propose" => Propose(proposal=text(object, "proposal", path))
     "decide" => Decide(verdict=text(object, "verdict", path))
+    "pending" => Pending
+    "pend" => Pend(choice=text(object, "choice", path))
+    "unpend" if object.get("id") is Some(Number(id, ..)) =>
+      Unpend(id=id.to_int())
     "image" =>
       Image(
         digest=text(object, "digest", path),

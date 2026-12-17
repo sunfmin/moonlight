@@ -196,6 +196,17 @@ async fn serve(
       owner("/owner", registration => Enroll(registration~))
       owner("/verdict/propose", proposal => Propose(proposal~))
       owner("/verdict", verdict => Decide(verdict~))
+      // The owner's decisions wait here, each made alone, until one press
+      // signs those the page lists (ADR 0005).
+      ctx.get("/pending", (req, res) => render_polled(req, res, ask(Pending)))
+      owner("/pending", choice => Pend(choice~))
+      owner("/pending/remove", body => {
+        let id = match (@json.parse(body) catch { _ => Json::null() }) {
+          Object(o) if o.get("id") is Some(Number(n, ..)) => n.to_int()
+          _ => 0
+        }
+        Unpend(id~)
+      })
       live_routes(ctx, db, sessions, @service.SignIns::new())
       // The URL is the digest: both answers are immutable.
       for route in [("/image/:digest", false), ("/thumb/:digest", true)] {

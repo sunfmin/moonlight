@@ -176,6 +176,9 @@ pub(all) enum Standing {
   Approved(String)
   /// The owner approved it before it changed: why, and since when.
   Reopened(String)
+  /// The owner decided it, `approve` or `reopen`, and the decision waits
+  /// for the passkey: not a verdict until signed (ADR 0005).
+  Pending(String)
   /// No verdict can be given about it, and requests about it are kept as
   /// history: why, and what to do (`evidence_required`).
   Superseded(String)
@@ -183,14 +186,16 @@ pub(all) enum Standing {
 
 ///|
 /// A standing as answers carry it: `{"state": "open" | "requested" |
-/// "approved" | "reopened" | "superseded"}`, with the request's `note`, the
-/// approval's `at`, or why it was reopened or superseded, `reason`.
+/// "approved" | "reopened" | "pending" | "superseded"}`, with the request's
+/// `note`, the approval's `at`, the pending `decision`, or why it was
+/// reopened or superseded, `reason`.
 pub impl ToJson for Standing with fn to_json(self) {
   match self {
     Open => { "state": "open" }
     Requested(note) => { "state": "requested", "note": note }
     Approved(at) => { "state": "approved", "at": at }
     Reopened(reason) => { "state": "reopened", "reason": reason }
+    Pending(decision) => { "state": "pending", "decision": decision }
     Superseded(reason) => { "state": "superseded", "reason": reason }
   }
 }
@@ -211,6 +216,7 @@ pub impl @json.FromJson for Standing with fn from_json(json, path) {
     "requested" => Requested(text(o, "note"))
     "approved" => Approved(text(o, "at"))
     "reopened" => Reopened(text(o, "reason"))
+    "pending" => Pending(text(o, "decision"))
     "superseded" => Superseded(text(o, "reason"))
     _ => raise @json.JsonDecodeError((path, "unknown standing \{state}"))
   }

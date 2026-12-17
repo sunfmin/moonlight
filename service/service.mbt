@@ -81,6 +81,12 @@ async fn answer(
     Enroll(registration~) => enroll(store, body(registration))
     Propose(proposal~) => propose(store, db, body(proposal))
     Decide(verdict~) => decide(store, body(verdict))
+    Pending => {
+      let answer : Json = { "pending": Json::array(pending(store)) }
+      Receipt(body=answer.stringify())
+    }
+    Pend(choice~) => pend(store, db, body(choice))
+    Unpend(id~) => unpend(store, id)
     Image(digest~, thumbnail~) => image(store, db, digest, thumbnail~)
     SignInChallenge(nonce~) => sign_in_challenge(store, nonce)
     SignIn(nonce~, assertion~) => sign_in(store, nonce, body(assertion))
