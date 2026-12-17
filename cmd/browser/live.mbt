@@ -59,8 +59,10 @@ priv struct Live {
   want : String
   /// Where the link opened leads, until the page is there.
   link : @wire.Place?
-  /// The session goes on from one that ended, at the scene that one showed.
-  back : Bool
+  /// The scene of the session that ended, which this one was asked to go
+  /// on at: its id, its title and its variant; none for a session opened
+  /// afresh.
+  back : @wire.Variant?
   /// The platform the owner chose last, and the facets (`facets`) of the
   /// variant they chose, each "" until they do: both stay as the app or the
   /// scene changes, for one that has them.
@@ -143,7 +145,7 @@ let no_live : Live = {
   scenes: None,
   want: "",
   link: None,
-  back: false,
+  back: None,
   device: "",
   wish: ["", "", "", "", ""],
   operating: false,
@@ -499,7 +501,15 @@ fn Live::go(
     let (next, cmd) = { ..l, viewing: 0, }.pick(at, send)
     return (next, @cmd.batch([keep, cmd]))
   }
-  let next = { ..l.outside(Some(app), platform), want, link: None, viewing: 0, }
+  // An open under way, a sign-in's among it, is of the app left: it is not
+  // waited for any more.
+  let next = {
+    ..l.outside(Some(app), platform),
+    want,
+    link: None,
+    viewing: 0,
+    round: l.round + 1,
+  }
   let (next, cmd) = l.leave(next, send)
   (next, @cmd.batch([keep, cmd]))
 }
@@ -621,19 +631,44 @@ fn live_update(
     Entered(round, entered, body) => {
       let opened = @wire.answer_of(body)
       let its = { ..no_live, id: opened.id, token: opened.token, }
-      guard opened.id != "" && opened.token != "" else {
-        guard round == l.round else { return (s, @cmd.none) }
+      let made = opened.id != "" && opened.token != ""
+      // The owner went elsewhere while it opened: it is never shown. Where
+      // it signed them in, the app chosen since opens now, at its own first
+      // scene (moonlight#68).
+      guard round == l.round else {
+        let close = if made {
+          call(its, "close", "{}", t => Stated(t), send)
+        } else {
+          @cmd.none
+        }
+        guard entered &&
+          !l.entered &&
+          l.id == "" &&
+          !l.busy &&
+          picked(l) is Some(_) &&
+          !l.waiting() else {
+          return (s, close)
+        }
+        let (next, cmd) = { ..l, entered: true, }.enter(send, fresh=true)
+        return (with_live(next), @cmd.batch([close, cmd]))
+      }
+      guard made else {
         return (
           with_live({ ..l, busy: false, entered, status: opened.error, }),
           @cmd.none,
         )
       }
-      // The owner went elsewhere while it opened.
-      guard round == l.round else {
-        return (s, call(its, "close", "{}", t => Stated(t), send))
-      }
       let app : @wire.App = { ..opened.app, targets: [], }
-      let back = l.ended()
+      let back : @wire.Variant? = if l.ended() {
+        let title = l.variants
+          .iter()
+          .find_first(v => v.scenario == l.state.scenario && v.title != "")
+          .map(v => v.title)
+          .unwrap_or(l.state.scenario)
+        Some({ scenario: l.state.scenario, title, variant: l.state.variant, })
+      } else {
+        None
+      }
       let next = {
         ..l.outside(Some(app), @review.target_key(opened.target)),
         id: opened.id,
@@ -642,10 +677,9 @@ fn live_update(
         connected: Some(true),
         entered,
         back,
-        wish: if back {
-          facets(l.state.variant)
-        } else {
-          l.wish
+        wish: match back {
+          Some(v) => facets(v.variant)
+          None => l.wish
         },
       }
       (
@@ -824,7 +858,13 @@ fn live_update(
       guard stated.state is Some(state) else {
         return (with_live({ ..l, status: stated.error, }), @cmd.none)
       }
-      let lost = stated.lost
+      // The scene gone on at is gone from the app: said in the owner's words,
+      // by its title, never in the provider's.
+      let lost = match l.back {
+        Some(v) if stated.lost != "" && state.scenario != v.scenario =>
+          "\{l.app_name} 已经没有「\{v.title}」这个场景，先显示第一个"
+        _ => stated.lost
+      }
       let changed = transition(l.state, state)
       let status = if lost != "" {
         lost
@@ -885,7 +925,7 @@ fn live_update(
         return on({ ..l, at: scene_at(l, l.state), }.settle(send))
       }
       // Gone on from an ended one, it starts where the server was asked to.
-      guard l.want != "" || (!l.back && l.wish.iter().any(w => w != "")) else {
+      guard l.want != "" || (l.back is None && l.wish.iter().any(w => w != "")) else {
         return (with_live({ ..l, at: scene_at(l, l.state), }), @cmd.none)
       }
       let has = l.variants.iter().any(v => v.scenario == l.want)

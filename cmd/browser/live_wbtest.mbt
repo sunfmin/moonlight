@@ -963,3 +963,75 @@ async test "while its app is waited for, the page only signs the owner in" {
   assert_eq(live_open("", None, fresh=false), (true, ""))
   assert_eq(requested_after_microtasks().wait(), "/live")
 }
+
+///|
+/// Tea's session, ended under the page with both apps running, the owner
+/// signed out by a swap (ADR 0017).
+fn ended_on_tea() -> Model {
+  after(looking(), [
+    Of("live-1", Stated("{\"error\":\"会话已结束\",\"ended\":true}")),
+    listing([("Bean", ["ios/iphone"]), ("Tea", ["ios/iphone"])]),
+    Known(false),
+  ])
+}
+
+///|
+test "another app chosen while the sign-in runs drops the one left and opens the one chosen, at its first scene" {
+  // The step of moonlight#68: the button signs in and opens Tea at the scene
+  // it showed; the owner picks Bean while the passkey is asked. That open
+  // answered later took the page back to Tea, at Tea's scene.
+  let signing = after(ended_on_tea(), [Start])
+  assert_true(
+    start_body(signing.live) is Object({ "scenario": String("sign-in"), .. }),
+  )
+  let chosen = after(signing, [App("Bean (/Bean)", "")])
+  let late = after(chosen, [
+    Entered(signing.live.round, true, opened("live-2", "Tea", "ios/iphone")),
+  ])
+  assert_eq((late.live.id, late.live.app_name), ("", "Bean"))
+  // Signed in by it, the page opens the app chosen, and asks it for no scene.
+  assert_true(late.live.entered && late.live.busy)
+  assert_eq(start_body(late.live), {
+    "app": "Bean (/Bean)",
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  })
+  let bean = arrived(late, "live-3")
+  assert_eq(
+    (bean.live.id, bean.live.app_name, bean.live.status),
+    ("live-3", "Bean", ""),
+  )
+}
+
+///|
+test "a scene gone on from that the app has no more is said once, by its title, in the owner's words" {
+  let back = after(ended_on_tea(), [
+    Start,
+    Entered(
+      ended_on_tea().live.round + 1,
+      true,
+      opened("live-2", "Tea", "ios/iphone"),
+    ),
+  ])
+  let lost : Json = {
+    "state": {
+      "scenario": "inbox",
+      "variant": variant("light"),
+      "generation": 1,
+      "frame": 1,
+    },
+    "lost": "回不到之前的场景 sign-in（no scenario sign-in），从头开始",
+    "annotation": "",
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  }
+  let said = after(back, [Of("live-2", Stated(lost.stringify()))])
+  assert_eq(
+    said.live.status,
+    "Tea 已经没有「Sign in」这个场景，先显示第一个",
+  )
+  // Once: the next state says nothing of it.
+  let again = after(said, [Of("live-2", stated("inbox", variant("light"), 2))])
+  assert_eq(
+    again.live.status,
+    "Tea 已经没有「Sign in」这个场景，先显示第一个",
+  )
+}
