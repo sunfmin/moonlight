@@ -303,7 +303,7 @@ export function schema3(t) {
     DROP TABLE entries; DROP TABLE discussions;
     ALTER TABLE annotations DROP COLUMN width; ALTER TABLE annotations DROP COLUMN height;
     ALTER TABLE versions DROP COLUMN target; ALTER TABLE versions DROP COLUMN eligibility;
-    DROP TABLE withdrawals; DROP TABLE retirements;
+    DROP TABLE pending; DROP TABLE withdrawals; DROP TABLE retirements;
     DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;
     ALTER TABLE versions DROP COLUMN scenario; ALTER TABLE versions DROP COLUMN variant;
     ALTER TABLE versions DROP COLUMN source; ALTER TABLE versions DROP COLUMN provenance;
