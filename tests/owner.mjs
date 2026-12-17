@@ -204,8 +204,6 @@ async function owner(t) {
   await page.waitForSelector('.owner .copy:text-is("已复制")')
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first.owner.public_key)
   console.log('Owner public key shown and copied passed')
-  await group(t,page,capture)
-  console.log('Owner decisions made one by one, signed by one press, passed')
   await live(page,{url:local,cli,capture,images:manifest})
   console.log('Owner live session on the reference provider, capture and isolation passed')
   await fits(page,local)
@@ -214,6 +212,11 @@ async function owner(t) {
   await apps(t,page,manifest)
   console.log('Owner notes across two live apps, filed and copied together, passed')
   await strangers(t,page)
+  // Last, so the projects and verdicts it adds leave the pictures above as
+  // they were.
+  await page.setViewportSize({width:1280,height:844})
+  await group(t,page,capture)
+  console.log('Owner decisions made one by one, signed by one press, passed')
   await page.close()
   return manifest
 }

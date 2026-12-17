@@ -46,6 +46,7 @@ fn in_group(group : String, text : String) -> Bool {
 /// One statement of a verdict, as `chosen` makes it: the decision on its
 /// subject, what it covers and the statement before it on that subject.
 priv struct Member {
+  decision : String
   subject : Subject
   covers : Json
   previous : String
@@ -57,13 +58,13 @@ fn Member::parse(text : String) -> Member raise Declined {
   let statement = @json.parse(text) catch { _ => Json::null() }
   guard statement is Object(statement) &&
     statement.get("moonlight") == Some("verdict/1") &&
-    statement.get("decision") is Some(String("approve" | "reopen")) &&
+    statement.get("decision") is Some(String("approve" | "reopen" as decision)) &&
     statement.get("subject") is Some(subject) &&
     statement.get("covers") is Some(covers) &&
     statement.get("previous") is Some(String(previous)) else {
     raise Declined("认可内容无效")
   }
-  { subject: Subject::parse(subject), covers, previous, text, }
+  { decision, subject: Subject::parse(subject), covers, previous, text, }
 }
 
 ///|
@@ -174,11 +175,12 @@ async fn pend(store : @db.Store, db : String, json : Json) -> @core.Answer {
 /// Takes the pending decision `id` out: nothing is signed of it.
 fn unpend(store : @db.Store, id : Int32) -> @core.Answer raise {
   writing(store, tx => {
-    guard tx.query("SELECT statement FROM pending WHERE id=?", [Int(id)])
+    guard tx.query("DELETE FROM pending WHERE id=? RETURNING statement", [
+        Int(id),
+      ])
       is [row] else {
       raise Declined("没有这个待签的决定：\{id}")
     }
-    tx.execute("DELETE FROM pending WHERE id=?", [Int(id)])
     tx.change(
       kind="pending",
       id=id.to_string(),
@@ -203,28 +205,23 @@ async fn pending(store : @db.Store) -> Array[Json] {
   let list : Array[Json] = []
   for row in rows {
     let (id, text, at) = row
-    let fields = match (@json.parse(text) catch { _ => Json::null() }) {
-      Object(o) => o
-      _ => Map([])
-    }
-    let field = (key : String) => fields.get(key).unwrap_or(Json::null())
-    let (name, stale) = match (Some(Member::parse(text)) catch { _ => None }) {
-      Some(one) => {
-        let now = present(store, one.subject)
-        (one.subject.name(), reading(store, tx => one.stale(tx, now)))
-      }
-      None => ("", "认可内容无效")
-    }
-    list.push({
+    let item : Map[String, Json] = {
       "id": id,
-      "subject": field("subject"),
-      "name": name,
-      "decision": field("decision"),
-      "covers": field("covers"),
       "sha256": digest(text),
       "at": at,
-      "stale": stale,
-    })
+    }
+    match (Some(Member::parse(text)) catch { _ => None }) {
+      Some(one) => {
+        let now = present(store, one.subject)
+        item["subject"] = ToJson::to_json(one.subject)
+        item["name"] = Json::string(one.subject.name())
+        item["decision"] = Json::string(one.decision)
+        item["covers"] = one.covers
+        item["stale"] = Json::string(reading(store, tx => one.stale(tx, now)))
+      }
+      None => item["stale"] = "认可内容无效"
+    }
+    list.push(Json::object(item))
   }
   list
 }
@@ -251,9 +248,9 @@ async fn propose_group(store : @db.Store, json : Json) -> @core.Answer {
     }
   }
   let members : Array[Member] = []
-  let stale : Array[Json] = []
+  let stale : Array[(Int32, String, String)] = []
   let left = (id : Int32, name : String, reason : String) => {
-    stale.push({ "id": id, "name": name, "reason": reason })
+    stale.push((id, name, reason))
   }
   for item in shown {
     let (id, sha) = item
@@ -285,16 +282,7 @@ async fn propose_group(store : @db.Store, json : Json) -> @core.Answer {
   guard !members.is_empty() else {
     raise Declined(
       "没有可签名的决定：" +
-      stale
-      .map(s => {
-        guard s is Object(o) &&
-          o.get("name") is Some(String(name)) &&
-          o.get("reason") is Some(String(reason)) else {
-          return ""
-        }
-        "\{name}（\{reason}）"
-      })
-      .join("；"),
+      stale.map(s => "\{s.1}（\{s.2}）").join("；"),
     )
   }
   let group : Json = {
@@ -304,7 +292,9 @@ async fn propose_group(store : @db.Store, json : Json) -> @core.Answer {
   reading(store, tx => {
     to_sign(tx, group.stringify(), {
       "members": members.map(m => Json::string(m.text)),
-      "stale": Json::array(stale),
+      "stale": Json::array(
+        stale.map(s => ({ "id": s.0, "name": s.1, "reason": s.2 } : Json)),
+      ),
     })
   })
 }

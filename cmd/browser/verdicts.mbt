@@ -107,33 +107,36 @@ fn verdict_tool(
   eligible~ : Bool = true,
 ) -> @h.Html {
   let approved = standing is Approved(_)
-  if standing is Pending(_) {
-    let waiting = waiting_on(s, subject)
-    return tool(
-      "approve pending",
-      "取出待签的决定",
-      "M4 12L10 18L20 6",
-      match waiting {
-        Some(w) => send(Unpend(w.id))
-        None => @cmd.none
-      },
-      disabled=s.signing || waiting is None,
-    )
-  }
   // A version that cannot stand for its target is history: nothing to sign.
   let closed = !eligible || standing is Superseded(_)
+  let decide = if approved { "reopen" } else { "approve" }
+  let (class, label, action, disabled) = match
+    (standing, waiting_on(s, subject)) {
+    (Pending(_), waiting) =>
+      (
+        " pending",
+        "取出待签的决定",
+        waiting.map(w => send(Unpend(w.id))).unwrap_or(@cmd.none),
+        waiting is None,
+      )
+    _ =>
+      (
+        active(approved),
+        if approved {
+          "撤回认可"
+        } else {
+          "认可"
+        },
+        send(Decide(target(subject, id), decide)),
+        closed && !approved,
+      )
+  }
   tool(
-    "approve" + active(approved),
-    if approved {
-      "撤回认可"
-    } else {
-      "认可"
-    },
+    "approve" + class,
+    label,
     "M4 12L10 18L20 6",
-    send(
-      Decide(target(subject, id), if approved { "reopen" } else { "approve" }),
-    ),
-    disabled=s.signing || (closed && !approved),
+    action,
+    disabled=s.signing || disabled,
   )
 }
 

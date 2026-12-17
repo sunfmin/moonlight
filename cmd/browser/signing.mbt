@@ -69,21 +69,16 @@ extern "js" fn owner_post(path : String, body : String) -> @js.Promise[String] =
   #|   .catch(() => '本地服务没有应答')
 
 ///|
-/// The owner's decision, `approve` or `reopen`, on the subject `target`
-/// names, kept pending: no passkey prompt rises for it.
-fn pend(target : String, decision : String, send : @cmd.Emit[Msg]) -> @cmd.Cmd {
+/// Posts `body` as the owner to `path`, `/pending` to keep a decision
+/// pending (no passkey prompt rises for it) or `/pending/remove` to take
+/// one out; then `Decided` with why not, or "".
+fn pending_post(
+  path : String,
+  body : String,
+  send : @cmd.Emit[Msg],
+) -> @cmd.Cmd {
   @cmd.perform(why => send(Decided(why)), () => {
-    owner_post("/pending", proposal(target, decision)).wait() catch {
-      _ => "本地服务没有应答"
-    }
-  })
-}
-
-///|
-/// Takes the pending decision `id` out: nothing of it is signed.
-fn unpend(id : Int32, send : @cmd.Emit[Msg]) -> @cmd.Cmd {
-  @cmd.perform(why => send(Decided(why)), () => {
-    owner_post("/pending/remove", ({ "id": id } : Json).stringify()).wait() catch {
+    owner_post(path, body).wait() catch {
       _ => "本地服务没有应答"
     }
   })

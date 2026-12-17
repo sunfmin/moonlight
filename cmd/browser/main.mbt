@@ -297,13 +297,19 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       if s.signing {
         return (s, @cmd.none)
       }
-      return ({ ..s, signing: true, error: "", }, pend(subject, decision, send))
+      return (
+        { ..s, signing: true, error: "", },
+        pending_post("/pending", proposal(subject, decision), send),
+      )
     }
     Unpend(id) => {
       if s.signing {
         return (s, @cmd.none)
       }
-      return ({ ..s, signing: true, error: "", }, unpend(id, send))
+      return (
+        { ..s, signing: true, error: "", },
+        pending_post("/pending/remove", ({ "id": id } : Json).stringify(), send),
+      )
     }
     // The press signs the list as the owner sees it now, and only it.
     Seal => {
