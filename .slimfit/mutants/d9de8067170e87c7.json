@@ -1,0 +1,40 @@
+{
+  "tree": "01681d5ff6dcc52c68666f81130dc833202bd11b+ab5c5f3566f40081",
+  "picker": "codex:01a2816d-f784-75c3-8e89-028e86cfc449:default",
+  "author": "claude-code:f1a03d5d-4c08-51f8-9b57-7659a89356e4:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/browser/live.mbt:511:20: replace + with - in Live::go [m-afae21139ab8fb67]",
+        "why": "A decrement still invalidates the immediately preceding reply, but it can reuse an older round while that reply is pending.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/live.mbt:634:34: replace && with || in live_update [m-c13744ad29c92c72]",
+        "why": "A reply with only an ID or only a token would be accepted, a boundary the shown success replies leave open.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:639:24: replace made with false in live_update [m-1ff27fd3735c9b33]",
+        "why": "The old session would stay open on the server even though the page correctly hides it and opens the chosen app.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:648:32: replace && with || in live_update [m-2cd9055d5ca2bb6a]",
+        "why": "A late reply could start another open while the chosen app is still waiting for its provider, which the walk's scene checks could miss.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/live.mbt:864:38: replace && with || in live_update [m-7f66c469ea7cc7aa]",
+        "why": "A routine poll could emit the missing-scene notice again after a fallback while preserving the status the repeat-poll test expects.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 47
+}
