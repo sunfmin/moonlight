@@ -1037,3 +1037,74 @@ test "a scene gone on from that the app has no more is said once, by its title, 
     "Tea 已经没有「Sign in」这个场景，先显示第一个",
   )
 }
+
+///|
+test "an open answered without its token opens no session" {
+  let signing = after(ended_on_tea(), [Start])
+  let json : Json = {
+    "id": "live-2",
+    "token": "",
+    "app": { "id": "Tea (/Tea)", "name": "Tea" },
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  }
+  let answered = after(signing, [
+    Entered(signing.live.round, true, json.stringify()),
+  ])
+  assert_eq((answered.live.id, answered.live.busy), ("", false))
+}
+
+///|
+async test "an open answered for an app left is closed, and the one chosen is not opened before the owner signs in" {
+  let signing = after(ended_on_tea(), [Start])
+  let chosen = after(signing, [App("Bean (/Bean)", "")])
+  let late = Entered(
+    signing.live.round,
+    false,
+    opened("live-2", "Tea", "ios/iphone"),
+  )
+  assert_eq(asked(chosen, [late]), ["/live/live-2/close"])
+  let waiting = after(chosen, [late])
+  assert_eq(
+    (waiting.live.id, waiting.live.round, waiting.live.busy),
+    ("", chosen.live.round, chosen.live.busy),
+  )
+}
+
+///|
+test "after a scene gone on from is said, a reload of the scene shown is said in its place" {
+  let back = after(ended_on_tea(), [
+    Start,
+    Entered(
+      ended_on_tea().live.round + 1,
+      true,
+      opened("live-2", "Tea", "ios/iphone"),
+    ),
+  ])
+  let lost : Json = {
+    "state": {
+      "scenario": "inbox",
+      "variant": variant("light"),
+      "generation": 1,
+      "frame": 1,
+    },
+    "lost": "回不到之前的场景 sign-in（no scenario sign-in），从头开始",
+    "annotation": "",
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  }
+  let reloaded : Json = {
+    "state": {
+      "scenario": "inbox",
+      "variant": variant("light"),
+      "generation": 2,
+      "frame": 2,
+    },
+    "lost": "",
+    "annotation": "",
+    "target": { "platform": "ios", "deviceFamily": "iphone" },
+  }
+  let said = after(back, [
+    Of("live-2", Stated(lost.stringify())),
+    Of("live-2", Stated(reloaded.stringify())),
+  ])
+  assert_eq(said.live.status, "App 重载了这个场景")
+}
