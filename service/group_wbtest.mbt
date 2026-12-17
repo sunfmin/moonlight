@@ -383,3 +383,29 @@ async test "a consumer checks one member of a group alone with openssl, as `verd
     assert_eq(c.get("challenge"), Some(Json::string(challenge(field("group")))))
   })
 }
+
+///|
+async test "a decision listed twice is signed once, and a newer version of its subject does not wait" {
+  with_dir((dir, db) => {
+    ignore(enrolled(db, Passkey::new(dir, "owner").enrollment(db)))
+    screens(db, dir, ["en"])
+    ignore(pended(db, approve(1)))
+    guard shown(waiting(db)) is Array([item]) else { fail("no pending") }
+    let asked = grouped(db, Json::array([item, item]))
+    guard asked.get("members") is Some(Array(members)) else { fail("members") }
+    assert_eq(members.length(), 1)
+    // A new version of `en`: the decision covers r1 alone.
+    ignore(shot(db, dir, png(b'\x01'), variant="en"))
+    guard received(db, Library(project="Sky", version=0)) is Object(library) &&
+      library.get("versions") is Some(Array(versions)) else {
+      fail("no library")
+    }
+    let pending = versions.filter(v => {
+      v is Object(o) &&
+      o.get("standing") is Some(Object(s)) &&
+      s.get("state") == Some(Json::string("pending"))
+    })
+    assert_eq(versions.length(), 2)
+    assert_eq(pending.length(), 1)
+  })
+}

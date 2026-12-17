@@ -1,0 +1,34 @@
+{
+  "tip": "ce263837392cc23faf4190d4f6942d6f20f8169b",
+  "from": "ac9906dafcc6051f578b8c5e1c6fe7b5dbd72f33",
+  "pool": 125,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/pending.mbt:62:47: replace && with || in Member::parse [m-79099d53782466d7]",
+        "outcome": "unviable",
+        "at": "62:47"
+      },
+      {
+        "name": "cmd/browser/main.mbt:321:25: replace true with false in update [m-34522f806b7f892b]",
+        "outcome": "survived",
+        "at": "321:25"
+      },
+      {
+        "name": "cmd/browser/list.mbt:55:25: replace + with - in mast [m-5a71f0cea98962a5]",
+        "outcome": "killed",
+        "at": "55:25"
+      },
+      {
+        "name": "service/pending.mbt:349:23: replace > with < in decide_group [m-0b93642955fc7d59]",
+        "outcome": "killed",
+        "at": "349:23"
+      },
+      {
+        "name": "cmd/browser/signing.mbt:133:10: replace w.stale == \"\" with true in waiting_item [m-96533645de3d4f54]",
+        "outcome": "killed",
+        "at": "133:10"
+      }
+    ]
+  }
+}
