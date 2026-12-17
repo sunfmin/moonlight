@@ -634,7 +634,7 @@ fn live_update(
       let made = opened.id != "" && opened.token != ""
       // The owner went elsewhere while it opened: it is never shown. Where
       // it signed them in, the app chosen since opens now, at its own first
-      // scene (moonlight#68).
+      // scene, never at the one the app left showed.
       guard round == l.round else {
         let close = if made {
           call(its, "close", "{}", t => Stated(t), send)

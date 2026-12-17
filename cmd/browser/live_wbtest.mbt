@@ -977,9 +977,11 @@ fn ended_on_tea() -> Model {
 
 ///|
 test "another app chosen while the sign-in runs drops the one left and opens the one chosen, at its first scene" {
-  // The step of moonlight#68: the button signs in and opens Tea at the scene
-  // it showed; the owner picks Bean while the passkey is asked. That open
-  // answered later took the page back to Tea, at Tea's scene.
+  // Felix, 2026-12-17, 现场 with eleven apps live: "no scenario list-loaded
+  // 有一堆的 APP 没有这个". One step that kept an app's scene past a choice
+  // of another: the button signs in and opens Tea at the scene it showed;
+  // the owner picks Bean while the passkey is asked. That open, answered
+  // later, took the page back to Tea, at Tea's scene.
   let signing = after(ended_on_tea(), [Start])
   assert_true(
     start_body(signing.live) is Object({ "scenario": String("sign-in"), .. }),

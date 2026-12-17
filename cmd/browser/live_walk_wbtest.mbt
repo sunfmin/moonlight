@@ -10,7 +10,7 @@ let walked : Map[String, Array[String]] = {
 /// an app or a scene chosen, a platform, a sign-in, the apps' providers
 /// coming and going, sessions opened late, polled and ended under the page.
 /// No open asks an app for another app's scene, and none the owner left
-/// for another app is shown (moonlight#68).
+/// for another app is shown.
 test "walks between two apps that share no scene ask each only for its own" {
   let names = ["Bean", "Tea"]
   let mut seed = 68

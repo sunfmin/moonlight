@@ -634,7 +634,7 @@ async function links(t,page,{running,shown,both,nonces}) {
   console.log('Links to one scene: opened, reloaded, gone back from, waited for and gone, passed')
 }
 
-// Two apps that share no scene (moonlight#68): the owner goes from one to
+// Two apps that share no scene, as Felix had them on 2026-12-17: the owner goes from one to
 // the other across a session that ended as its provider was replaced, and a
 // reload. Each opens at its own first scene, and nothing is said of a scene.
 async function strangers(t,page) {
