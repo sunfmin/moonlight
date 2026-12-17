@@ -654,6 +654,15 @@ async test "an equal image with a changed route or outcome reopens only the flow
       ("approve", true, true, ""),
       ("approve", true, false, "动作或预期结果变了"),
     ])
+    // The flow, approved with no version, stands reopened with why.
+    guard flows_of(db) is Object(listing) &&
+      listing.get("flows") is Some(Array([Object(save)])) else {
+      fail("no flows")
+    }
+    assert_eq(
+      save.get("standing"),
+      Some({ "state": "reopened", "reason": "动作或预期结果变了" }),
+    )
     // A changed route reopens it too, with its own reason.
     @fs.write_text(
       definition,

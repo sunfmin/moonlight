@@ -71,7 +71,19 @@ async test "request --withdraw and retire take back what an agent asked, each wi
     let path = db + ".png"
     @fs.write_binary(path, lake_png())
     assert_eq(
-      run(["ingest", "Sky", "--shot", "Home=" + path, "--db", db], exe~).0,
+      run(
+        [
+          "ingest",
+          "Sky",
+          "--shot",
+          "Home=" + path,
+          "--shot",
+          "Settings=" + path,
+          "--db",
+          db,
+        ],
+        exe~,
+      ).0,
       0,
     )
     let store = @db.open(db, migrations=@core.migrations)
@@ -90,15 +102,16 @@ async test "request --withdraw and retire take back what an agent asked, each wi
     )
     assert_eq(run(["request", "--withdraw", "x", "--db", db], exe~).0, 2)
     let (code, out, _) = run(
-      ["retire", "--version", "1", "--reason", "gone", "--db", db],
+      [
+        "retire", "--version", "1", "--version", "2", "--reason", "gone", "--db",
+        db,
+      ],
       exe~,
     )
     assert_eq(code, 0, msg=out)
-    // Kept with why: the version, a PNG alone, is history already.
+    // Kept with why, one for each: the version, a PNG alone, is history
+    // already.
     let kept = run(["db", "export", "--db", db], exe~).1
-    assert_true(
-      kept.contains("\"retirements\"") && kept.contains("\"reason\":\"gone\""),
-      msg=kept,
-    )
+    assert_eq(kept.split("\"reason\":\"gone\"").count() - 1, 2, msg=kept)
   })
 }

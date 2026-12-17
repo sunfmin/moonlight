@@ -1,0 +1,34 @@
+{
+  "tip": "a94c1a1ab6bee017ba78867d746bfc9f84ff8381",
+  "from": "e03bf1857191ec2409df215bd014e4e9c8a9e6ed",
+  "pool": 33,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "service/subject.mbt:569:19: replace stale != \"\" && gone == \"\" with false in Record::standing [m-40b51f56b46eff34]",
+        "outcome": "killed",
+        "at": "569:19"
+      },
+      {
+        "name": "service/verdict.mbt:163:11: replace true with false in withdraw [m-416b7c645e8cf600]",
+        "outcome": "killed",
+        "at": "163:11"
+      },
+      {
+        "name": "service/subject.mbt:577:6: replace gone != \"\" with true in Record::standing [m-eb7b34260039926f]",
+        "outcome": "killed",
+        "at": "577:6"
+      },
+      {
+        "name": "service/subject.mbt:584:64: replace == with != in Record::standing [m-b7e8da91108b2f73]",
+        "outcome": "killed",
+        "at": "584:64"
+      },
+      {
+        "name": "service/verdict.mbt:200:11: replace true with false in retire [m-42f43651779c116f]",
+        "outcome": "killed",
+        "at": "200:11"
+      }
+    ]
+  }
+}
