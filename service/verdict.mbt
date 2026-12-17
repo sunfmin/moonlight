@@ -13,10 +13,14 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
 }
 
 ///|
-/// The statement the owner signs to approve or reopen a subject as it is now:
+/// The statement of the owner's decision on a subject as it is now:
 /// `{"decision": "approve" | "reopen", "version": id}` or with `project` and
-/// `flow`. Answers it with its WebAuthn challenge and the owner's credential.
-async fn propose(store : @db.Store, db : String, json : Json) -> @core.Answer {
+/// `flow`, as the browser asks it; with the subject it is about.
+async fn chosen(
+  store : @db.Store,
+  db : String,
+  json : Json,
+) -> (Subject, String) {
   guard json is Object(o) &&
     o.get("decision") is Some(String("approve" | "reopen" as decision)) else {
     raise Declined("认可决定无效")
@@ -48,56 +52,45 @@ async fn propose(store : @db.Store, db : String, json : Json) -> @core.Answer {
       "source": current.source,
       "previous": previous(tx, subject),
     }
-    to_sign(tx, statement.stringify(), {})
+    (subject, statement.stringify())
   })
 }
 
 ///|
-/// Records an owner's verdict: the statement `propose` answered, signed by
-/// the enrolled owner's passkey. A statement about a subject that changed
-/// since, or after another verdict on it, is refused as stale.
+/// What the owner signs: one subject's statement (`chosen`), or with
+/// `members` the group of the pending decisions the page lists
+/// (`propose_group`). Answers it with its WebAuthn challenge and the owner's
+/// credential.
+async fn propose(store : @db.Store, db : String, json : Json) -> @core.Answer {
+  if json is Object(o) && o.get("members") is Some(members) {
+    return propose_group(store, members)
+  }
+  let (_, statement) = chosen(store, db, json)
+  reading(store, tx => to_sign(tx, statement, {}))
+}
+
+///|
+/// Records an owner's verdict: a statement `propose` answered, signed by
+/// the enrolled owner's passkey; for a group, each member, but one that is
+/// stale (`decide_group`). A statement about a subject that changed since,
+/// or after another verdict on it, is refused as stale.
 async fn decide(store : @db.Store, json : Json) -> @core.Answer {
   guard json is Object(o) && o.get("statement") is Some(String(text)) else {
     raise Declined("invalid verdict")
   }
   let assertion = Assertion::from_json(json)
-  let statement = @json.parse(text) catch { _ => Json::null() }
-  guard statement is Object(statement) &&
-    statement.get("moonlight") == Some("verdict/1") &&
-    statement.get("decision") is Some(String("approve" | "reopen")) &&
-    statement.get("subject") is Some(subject) &&
-    statement.get("covers") is Some(covers) &&
-    statement.get("previous") is Some(String(signed_previous)) else {
-    raise Declined("认可内容无效")
+  if (@json.parse(text) catch { _ => Json::null() }) is Object(statement) &&
+    statement.get("moonlight") == Some(Json::string(group_kind)) {
+    return decide_group(store, text, assertion, o.get("members"))
   }
-  let subject = Subject::parse(subject)
+  let one = Member::parse(text)
   assertion.check(owner_key(store, assertion), text)
-  let current = now(store, subject)
+  let current = now(store, one.subject)
   writing(store, tx => {
-    let stale = reason(tx, covers, current.covers)
+    let stale = one.stale(tx, Ok(current))
     guard stale == "" else { raise Declined("已过时：\{stale}") }
-    guard previous(tx, subject) == signed_previous else {
-      raise Declined("已过时：期间有新的认可")
-    }
-    let id = tx.query(
-      "INSERT INTO verdicts(subject,statement,credential,authenticator,client,signature) VALUES(?,?,?,?,?,?) RETURNING id",
-      [
-        Text(subject.key()),
-        Text(text),
-        Text(assertion.credential),
-        Blob(assertion.authenticator),
-        Blob(assertion.client),
-        Blob(assertion.signature),
-      ],
-    )[0].int(0)
-    tx.change(
-      kind="verdict",
-      id=id.to_string(),
-      from=None,
-      to=Some(@json.parse(text)),
-    )
+    one.record(tx, assertion, "")
   })
-  |> ignore
   receipt(true)
 }
 
@@ -203,8 +196,8 @@ fn retire(
 ///|
 /// Every verdict with whether its signature, its owner and its chain verify,
 /// and whether it still covers its subject, with the reason when not; every
-/// request, with why it stands no more, or ""; and the owner, whose key's
-/// fingerprint a consumer pins.
+/// request, with why it stands no more, or ""; every pending decision, never
+/// a verdict; and the owner, whose key's fingerprint a consumer pins.
 async fn verdicts(store : @db.Store) -> @core.Answer {
   let record = record(store)
   // What each subject is now, or why it can take nothing, read once.
@@ -213,10 +206,7 @@ async fn verdicts(store : @db.Store) -> @core.Answer {
     match currents.get(subject.key()) {
       Some(current) => current
       None => {
-        let current : Result[Current, String] = Ok(now(store, subject)) catch {
-          Declined(why) => Err(why)
-          _ => Err("无法读取当前内容")
-        }
+        let current = present(store, subject)
         currents[subject.key()] = current
         current
       }
@@ -280,6 +270,7 @@ async fn verdicts(store : @db.Store) -> @core.Answer {
           "reason": stale,
           "evidence": {
             "statement": v.text,
+            "group": v.signed,
             "credential": v.assertion.credential,
             "authenticator": @base64.encode(v.assertion.authenticator),
             "client": @base64.encode(v.assertion.client),
@@ -289,7 +280,12 @@ async fn verdicts(store : @db.Store) -> @core.Answer {
     )
   }
   let owner = reading(store, tx => owner(tx))
-  let answer : Json = { "owner": owner, "verdicts": list, "requests": requests }
+  let answer : Json = {
+    "owner": owner,
+    "verdicts": list,
+    "requests": requests,
+    "pending": Json::array(pending(store)),
+  }
   Receipt(body=answer.stringify())
 }
 

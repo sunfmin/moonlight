@@ -100,8 +100,12 @@ async function owner(t) {
   assert.match(await page.innerText('.flows'),/Edit the trail[\s\S]*editor · draft[\s\S]*Save[\s\S]*editor · saved/)
   await page.locator('.print').first().click()
   await page.waitForSelector('.verdict.open')
-  // The owner enrolls once and approves: two ceremonies of their passkey.
+  // The owner decides: no passkey prompt, and a decision waiting for it is
+  // no verdict. The press enrolls once and signs: two ceremonies.
   await page.click('.tools .approve')
+  await page.waitForSelector('.notes .verdict.pending',polled)
+  assert.deepEqual([verdicts().verdicts.length,verdicts().pending.length],[0,1])
+  await seal(page)
   await page.waitForSelector('.verdict.approved',polled)
   const first=verdicts()
   assert.match(first.owner.key,/^[0-9a-f]{64}$/)
@@ -127,6 +131,8 @@ async function owner(t) {
   await page.click('.back')
   await page.waitForSelector('.flows')
   await page.click('.flows .approve')
+  await page.waitForSelector('.flows .verdict.pending',polled)
+  await seal(page)
   await page.waitForSelector('.flows .verdict.approved',polled)
   const ridge=cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Ridge')
   assert(cli('request','--version',String(ridge.id),'--note','Spacing adjusted').changed)
@@ -206,8 +212,79 @@ async function owner(t) {
   await apps(t,page,manifest)
   console.log('Owner notes across two live apps, filed and copied together, passed')
   await strangers(t,page)
+  // Last, so the projects and verdicts it adds leave the pictures above as
+  // they were.
+  await page.setViewportSize({width:1280,height:844})
+  await group(t,page,capture)
+  console.log('Owner decisions made one by one, signed by one press, passed')
   await page.close()
   return manifest
+}
+
+// Signs what waits under 待签名, as the owner does: one press, then back.
+async function seal(page) {
+  await page.click('.verdict.pending .go')
+  await page.waitForSelector('.signing .queue')
+  await page.click('.seal .press')
+  await page.waitForSelector('.signing .empty',polled)
+  await page.goBack()
+}
+
+// TodoTide's review asks for 45 subjects: the owner opens and decides each
+// alone, then one press signs them all. What an agent slips into the list,
+// and a subject that changed after its ✓, are in plain view before the
+// press; the press signs neither.
+async function group(t,page,capture) {
+  const {url:local,cli,images}=t
+  const shots={}
+  for(let i=1;i<=46;i++)shots[`Step ${String(i).padStart(2,'0')}=s${i}.json`]=captured(images[i%3])
+  const made=ingest(t,'Tide',shots).versions
+  assert.equal(made.length,46)
+  for(const v of made) {
+    await page.goto(`${local}/#page=project%2FTide&version=${v.id}`)
+    await page.waitForSelector('.notes .verdict.open',polled)
+    await page.click('.tools .approve')
+    await page.waitForSelector('.notes .verdict.pending',polled)
+  }
+  assert.match(await page.innerText('.notes .verdict'),/已决定认可，等待通行密钥：签名前不算认可/)
+  await steady(t,page,'.notes .verdict.pending')
+  await capture('studio','pending')
+  const signed=()=>cli('verdicts').verdicts.filter(v=>v.subject.project==='Tide')
+  assert.equal(signed().length,0)
+  // The last one changes after its ✓; an agent writes a decision the owner
+  // never made, as the store's routes let anyone on this host.
+  const late=made[45]
+  ingest(t,'Tide',{[`${late.screen}=late.json`]:captured(images[2])})
+  const ridge=cli('feedback').versions.find(v=>v.project==='Atlas'&&v.screen==='Ridge')
+  const slipped=await page.request.post(local+'/pending',{data:{decision:'approve',version:ridge.id},
+    headers:{'X-Moonlight':'owner'}})
+  assert.equal(slipped.status(),200)
+  await page.click('.verdict.pending .go')
+  await page.waitForSelector('.signing .waiting.stale',polled)
+  await page.waitForFunction(()=>document.querySelectorAll('.signing .waiting').length===47,null,polled)
+  assert.equal(await page.innerText('.seal .press'),'用通行密钥签名 46 项')
+  assert.match(await page.innerText('.waiting.stale'),/Step 46[\s\S]*已过时，不会签名：新版本/)
+  assert.match(await page.innerText('.signing .waiting:last-child'),/Atlas · Ridge/)
+  await capture('signing','queue')
+  // The owner takes out what they did not decide, in view at the list's end.
+  await page.locator('.signing .waiting').filter({hasText:'Atlas · Ridge'}).locator('.take').click()
+  await page.waitForFunction(()=>document.querySelectorAll('.signing .waiting').length===46,null,polled)
+  assert.equal(await page.innerText('.seal .press'),'用通行密钥签名 45 项')
+  await page.evaluate(()=>scrollTo(0,document.body.scrollHeight))
+  await capture('signing','end')
+  await page.click('.seal .press')
+  await page.waitForSelector('.signing .outcome',polled)
+  assert.match(await page.innerText('.signing .outcome'),/已签名 45 项，现在是主人的认可；已过时，没有签：Tide · Step 46 .*（新版本 r2 取代了认可的 r1）/)
+  await page.waitForFunction(()=>document.querySelectorAll('.signing .waiting').length===1,null,polled)
+  const verdicts=signed()
+  assert.equal(verdicts.length,45)
+  assert(verdicts.every(v=>v.verified&&v.current&&v.decision==='approve'))
+  // One press: one assertion, over the group each verdict names.
+  assert.equal(new Set(verdicts.map(v=>v.evidence.signature)).size,1)
+  assert(verdicts.every(v=>v.evidence.group===verdicts[0].evidence.group))
+  assert.equal(JSON.parse(verdicts[0].evidence.group).members.length,45)
+  assert(!cli('verdicts').verdicts.some(v=>v.subject.screen==='Ridge'))
+  await capture('signing','signed')
 }
 
 // The owner's live session: signed in with the passkey, it drives the

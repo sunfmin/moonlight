@@ -83,6 +83,7 @@ fn studio(
           Projects => "← 项目"
           Wall(_) => "← 展览"
           Live => "← 现场"
+          Signing => "← 待签名"
         },
       ),
       @h.div(class="tools", [
@@ -153,7 +154,7 @@ fn studio(
         },
         @h.time(stamp(v.submitted)),
         provenance(v),
-        verdict_note(v.standing, scope(v), legacy=v.approved),
+        verdict_note(v.standing, scope(v), send, legacy=v.approved),
         if history.length() == 1 {
           @h.p("第一个版本")
         } else {

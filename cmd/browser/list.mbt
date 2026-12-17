@@ -51,6 +51,18 @@ fn mast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
         on_click=send(Navigate(Live)),
         "现场",
       ),
+      @h.button(
+        class="pending" + active(s.page == Signing),
+        on_click=send(Navigate(Signing)),
+        [
+          @h.span("待签名"),
+          if s.pending.is_empty() {
+            @h.fragment([])
+          } else {
+            @h.span(class="badge", s.pending.length().to_string())
+          },
+        ],
+      ),
     ]),
     @h.button(class="mode", title="切换外观", on_click=send(Mode), [
       @h.span(label),

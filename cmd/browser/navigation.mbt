@@ -7,6 +7,7 @@ fn key(page : Page) -> String {
     Projects => "projects"
     Wall(project) => "project/" + project
     Live => "live"
+    Signing => "signing"
   }
 }
 
@@ -51,6 +52,7 @@ fn read_location(s : Model) -> Model {
     "stars" => Stars
     "feedback" => Feedback
     "live" => Live
+    "signing" => Signing
     p if p.strip_prefix("project/") is Some(name) => Wall(name.to_owned())
     _ => Today
   }

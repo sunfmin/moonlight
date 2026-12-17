@@ -32,5 +32,6 @@
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.
 - The **owner key** is the one passkey the owner enrolled. A verdict is its signature over a **statement** of what the verdict covers.
+- A **pending** decision is one the owner made on one subject with ✓, waiting under 待签名 for the passkey: never a verdict. One press signs a **group** statement listing the SHA-256 of each pending statement the page showed, and each becomes a verdict.
 - A live session's **token** opens that session alone. The owner's session also needs the owner's **sign-in**, a passkey signature over a one-time nonce.
 - A **recording** is a live session's actions as the profile's ActionRecords, handed to trot-cli. Moonlight keeps none.

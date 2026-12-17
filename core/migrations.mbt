@@ -116,4 +116,14 @@ pub let migrations : Array[String] = [
     #|  through INTEGER NOT NULL, reason TEXT NOT NULL,
     #|  at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
   ),
+  // The owner decides each subject alone, and one passkey press signs the
+  // decisions pending (ADR 0005): a pending decision is its statement, one
+  // per subject, never a verdict. A verdict signed in a group keeps the
+  // group statement its assertion signed, `signed`, '' for one that signed
+  // its own statement.
+  (
+    #|CREATE TABLE pending(id INTEGER PRIMARY KEY, subject TEXT NOT NULL UNIQUE,
+    #|  statement TEXT NOT NULL, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+    #|ALTER TABLE verdicts ADD COLUMN signed TEXT NOT NULL DEFAULT '';
+  ),
 ]
