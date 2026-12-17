@@ -322,3 +322,64 @@ async test "a decision never signed is no verdict, and a sign-in's assertion rec
     assert_true(text(decided(db, sign_in)).contains("认可内容无效"))
   })
 }
+
+///|
+async test "a consumer checks one member of a group alone with openssl, as `verdicts --help` says" {
+  with_dir((dir, db) => {
+    let owner = Passkey::new(dir, "owner")
+    ignore(enrolled(db, owner.enrollment(db)))
+    screens(db, dir, ["en", "zh"])
+    for i in 1..<=2 {
+      ignore(pended(db, approve(i)))
+    }
+    ignore(decided(db, owner.seal(grouped(db, shown(waiting(db))))))
+    guard judged(db) is Receipt(body~) &&
+      @json.parse(body) is Object(o) &&
+      o.get("owner") is Some(Object(who)) &&
+      who.get("public_key") is Some(String(key)) &&
+      o.get("verdicts") is Some(Array([_, Object(v)])) &&
+      v.get("evidence") is Some(Object(evidence)) else {
+      fail("no verdicts")
+    }
+    let field = (name : String) => {
+      guard evidence.get(name) is Some(String(value)) else { panic() }
+      value
+    }
+    let check = dir + "/check"
+    @fs.mkdir(check)
+    @fs.write_text(check + "/key.b64", key)
+    for name in ["signature", "authenticator", "client"] {
+      @fs.write_text(check + "/" + name + ".b64", field(name))
+    }
+    @fs.write_text(check + "/statement", field("statement"))
+    // The steps of the help, (1) and (4), in a shell.
+    let ran = @process.run(
+      "/bin/sh",
+      [
+        "-c",
+        (
+          #|set -e; cd "$1"
+          #|base64 -d < key.b64 > key.der; base64 -d < signature.b64 > sig
+          #|base64 -d < authenticator.b64 > auth; base64 -d < client.b64 > client
+          #|cat auth > msg; openssl dgst -sha256 -binary client >> msg
+          #|openssl dgst -sha256 -verify key.der -keyform DER -signature sig msg
+          #|openssl dgst -sha256 -r < statement
+        ),
+        "sh",
+        check,
+      ],
+      stdout=Collect,
+      stderr=Collect,
+    )
+    let out = ran.stdout_text()
+    assert_true(out.contains("Verified OK"), msg=out + ran.stderr_text())
+    // The statement's SHA-256 is a member of the group, and the challenge
+    // is the group's.
+    let listed = out.split("\n").nth(1).unwrap().split(" ").next().unwrap()
+    assert_true(group_members(field("group")).contains(listed.to_owned()))
+    guard @json.parse(@utf8.decode(decode(field("client")))) is Object(c) else {
+      fail("no client")
+    }
+    assert_eq(c.get("challenge"), Some(Json::string(challenge(field("group")))))
+  })
+}

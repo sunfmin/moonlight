@@ -217,7 +217,7 @@ html:has(.details[open]) {overflow:hidden}
 @media(max-width:470px){
  .brand span:last-child {display:none}
  .brand,.mode {min-height:44px}
- nav {gap:clamp(12px,5vw,23px);white-space:nowrap}
+ nav {gap:clamp(10px,3.2vw,23px);white-space:nowrap}
  .toast {font-size:13px;gap:12px;padding:2px 12px}
 }
 /* The owner's verdicts: a quiet rule beside the words, green once approved, sand when reopened. Orange stays the pins'. */
@@ -361,3 +361,28 @@ html:has(.details[open]) {overflow:hidden}
 .record .session {display:block;word-break:break-all}
 .talks {margin-top:36px}
 .talks h2 {font:normal 21px var(--book);margin-bottom:8px}
+/* 待签名 (ADR 0005): each decision in plain view as a mounted card, the press below them all. A pending decision is drawn dashed, never in the approval's solid green. */
+.notes .verdict.pending,.flow .verdict.pending {border-left:2px dashed var(--positive);color:var(--fg)}
+.tool.pending {color:var(--positive);outline:1.5px dashed var(--positive);outline-offset:-3px}
+.signing {padding:0 var(--margin)}
+.signing > h2 {font:600 21px var(--book);letter-spacing:.14em;border-bottom:1px solid;padding:28px 0 14px}
+.signing > p {max-width:620px;line-height:1.6;color:var(--muted)}
+.signing .empty {padding:12vh 0}
+.queue {list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:28px 22px}
+.waiting {display:grid;grid-template-rows:auto 1fr auto;gap:8px;font-size:13px;min-width:0}
+.waiting .mount {background:var(--mount);height:210px;padding:16px;display:flex;align-items:center;justify-content:center;width:100%;overflow:hidden}
+.waiting .mount img {max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;box-shadow:0 1px 3px #0002}
+.waiting .mount.flow {background:var(--blue);flex-direction:column;align-items:flex-start;justify-content:flex-start;text-align:left}
+.waiting .mount.flow ol {margin:6px 0 0;padding-left:18px;color:var(--fg)}
+.waiting .what strong {display:block;color:var(--positive);font-weight:600}
+.waiting .what span {color:var(--fg)}
+.waiting .what p {margin:4px 0 0;border-left:2px dashed var(--sand);padding-left:8px;color:var(--fg)}
+.waiting.stale .mount {opacity:.45}
+.waiting.stale .what strong {color:var(--muted);text-decoration:line-through}
+.waiting .take {justify-self:start;color:var(--muted);border-bottom:1px solid var(--rule)}
+.waiting .take:enabled:hover {color:var(--fg)}
+.seal {position:sticky;bottom:0;display:flex;justify-content:flex-end;align-items:center;gap:22px;margin-top:40px;padding:16px 0 20px;border-top:1px solid;background:var(--bg);font-size:13px;color:var(--muted)}
+.signing .outcome {border-left:2px solid var(--positive);padding:2px 0 2px 10px;margin:32px 0 0;font-size:13px;color:var(--fg);max-width:820px}
+.seal .press {padding:10px 20px;border-radius:22px;background:var(--positive);color:var(--bg);font-weight:600;font-size:15px}
+nav .pending .badge {background:var(--fg)}
+.verdict.pending .go {margin-left:8px;color:var(--positive);border-bottom:1px solid currentColor}

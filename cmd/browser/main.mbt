@@ -7,6 +7,8 @@ priv enum Page {
   Feedback
   Wall(String)
   Live
+  /// 待签名: the owner's decisions waiting for the passkey.
+  Signing
 }
 
 ///|
@@ -50,6 +52,11 @@ priv struct Model {
   /// The owner's public key was just copied.
   copied : Bool
   flows : Array[@review.Flow]
+  /// The owner's decisions waiting for the passkey, as the server read them.
+  pending : Array[Waiting]
+  /// What the last press did: what it signed, or why not, and what it left
+  /// out as stale; "" before one.
+  pressed : String
   /// An owner's ceremony is in progress: one at a time.
   signing : Bool
   live : Live
@@ -95,7 +102,16 @@ priv enum Msg {
   Zoom
   Judged(String)
   Charted(String)
+  /// The pending decisions, as `GET /pending` answered them.
+  Waited(String)
+  /// The owner's decision on a subject, kept pending.
   Decide(String, String)
+  /// A pending decision taken out.
+  Unpend(Int32)
+  /// The one press that signs the pending decisions listed.
+  Seal
+  /// The press's outcome: what it signed and left out, or why not.
+  Sealed(String)
   Decided(String)
   Copy(String)
   Copied(Bool)
@@ -198,15 +214,18 @@ fn fetch_library(
     let library = request("/library")
     let owner = read("/owner")
     let flows = read("/flows")
+    let pending = read("/pending")
     let library = library.wait() catch { _ => "" }
     let project = project_read(query)
     let owner = owner.wait() catch { _ => "" }
     let flows = flows.wait() catch { _ => "" }
+    let pending = pending.wait() catch { _ => "" }
     @cmd.batch([
       send(Loaded(library)),
       send(Opened(query, project)),
       send(Judged(owner)),
       send(Charted(flows)),
+      send(Waited(pending)),
       after,
     ])
   })
@@ -269,14 +288,33 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       }
       { ..s, flows, }
     }
+    Waited(body) =>
+      match waiting_of(body) {
+        Some(pending) => { ..s, pending, }
+        None => return (s, @cmd.none)
+      }
     Decide(subject, decision) => {
       if s.signing {
         return (s, @cmd.none)
       }
+      return ({ ..s, signing: true, error: "", }, pend(subject, decision, send))
+    }
+    Unpend(id) => {
+      if s.signing {
+        return (s, @cmd.none)
+      }
+      return ({ ..s, signing: true, error: "", }, unpend(id, send))
+    }
+    // The press signs the list as the owner sees it now, and only it.
+    Seal => {
+      if s.signing {
+        return (s, @cmd.none)
+      }
+      let members = listed_members(s)
       return (
-        { ..s, signing: true, error: "", },
-        @cmd.perform(why => send(Decided(why)), () => {
-          ceremony("/verdict/propose", "/verdict", proposal(subject, decision)).wait() catch {
+        { ..s, signing: true, error: "", pressed: "", },
+        @cmd.perform(why => send(Sealed(why)), () => {
+          ceremony("/verdict/propose", "/verdict", members).wait() catch {
             _ => "通行密钥不可用"
           }
         }),
@@ -323,6 +361,11 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         }
         _ => s
       }
+    Sealed(why) =>
+      return (
+        { ..s, signing: false, pressed: why, },
+        fetch_library(send, query=wanted(s)),
+      )
     Decided(why) =>
       return (
         { ..s, signing: false, error: why, },
@@ -476,7 +519,7 @@ fn visible(s : Model) -> Array[@review.Version] {
   match s.page {
     Today | Projects => covered(s).map(c => c.1)
     Stars => s.versions.filter(v => v.favourite)
-    Feedback | Live => s.versions
+    Feedback | Live | Signing => s.versions
     // The current version of each screen in each scenario, variant and
     // target, as the library marks it (ADR 0007).
     Wall(name) => s.versions.filter(v => v.project == name && v.current)
@@ -523,6 +566,7 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       match s.page {
         Feedback => inbox(s, send)
         Live => live_page(s, send)
+        Signing => signing_page(s, send)
         Wall(name) => wall(s, rows, name, send)
         _ => journal(s, rows, send)
       },
@@ -572,6 +616,8 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           owner: None,
           copied: false,
           flows: [],
+          pending: [],
+          pressed: "",
           signing: false,
           live: { ..no_live, app: last_app(), },
           only: [],

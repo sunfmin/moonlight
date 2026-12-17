@@ -578,3 +578,21 @@ name = "retirement-keeps-approval"
 says = "A version the owner approved still answers approved, and `verdicts` judges every verdict as before."
 source = "docs/adr/0020-withdraw-and-retire.md:7"
 check = ["test a retired subject leaves the wall with its requests, its versions stay as history and an owner's verdict stands"]
+
+[[promise]]
+name = "pending-is-no-verdict"
+says = "The ✓ keeps a decision pending: its statement, never a verdict."
+source = "docs/adr/0005-owner-passkey.md:15"
+check = ["test decisions made one by one wait unsigned, and one press over their group records each as verified"]
+
+[[promise]]
+name = "press-signs-what-was-shown"
+says = "待签名 lists every pending decision with its picture, an agent's in plain view, and the press signs exactly those the page sent, by SHA-256."
+source = "docs/adr/0005-owner-passkey.md:15"
+check = ["test only what the page showed is signed: an item added or changed behind it is not"]
+
+[[promise]]
+name = "group-member-alone"
+says = "Each member is kept as a verdict with the group beside it, and counts only when the group lists it, the signature verifies and its chain holds."
+source = "docs/adr/0005-owner-passkey.md:15"
+check = ["test in the store, a member edited, added or replayed verifies as nothing and the others stand"]

@@ -84,6 +84,8 @@ let gallery : Model = {
   owner: None,
   copied: false,
   flows: [],
+  pending: [],
+  pressed: "",
   signing: false,
   live: no_live,
   only: [],
@@ -791,4 +793,63 @@ test "a serve with no provider says so on the live page and offers no sign-in" {
     msg=left,
   )
   assert_true(left.contains("没有接 App"), msg=left)
+}
+
+///|
+/// A pending decision on the current version, as `GET /pending` answers it.
+fn waiting_current(stale~ : String = "") -> Waiting {
+  {
+    id: 7,
+    subject: current.subject(),
+    name: "Sky · Lake · iOS · iPhone",
+    decision: "approve",
+    covers: { "version": current.id, "digest": current.digest },
+    sha256: "ab",
+    stale,
+  }
+}
+
+///|
+test "a decision waiting for the passkey is shown as waiting, never as an approval, and ✓ takes it out" {
+  let page = html({
+    ..standing(Pending("approve")),
+    pending: [waiting_current()],
+  })
+  assert_true(
+    page.contains(
+      "已决定认可，等待通行密钥：签名前不算认可。",
+    ),
+    msg=page,
+  )
+  assert_true(page.contains("去待签名"))
+  assert_true(page.contains("title=\"取出待签的决定\""))
+  assert_true(!page.contains("主人已认可"))
+}
+
+///|
+test "待签名 lists each decision with its picture and count, a stale one marked, and the press for those that stand" {
+  let stale = {
+    ..waiting_current(stale="新版本 r2 取代了认可的 r1"),
+    id: 8,
+  }
+  let page = html({
+    ..gallery,
+    page: Signing,
+    pending: [waiting_current(), stale],
+  })
+  assert_true(page.contains("/thumb/" + current.digest), msg=page)
+  assert_true(page.contains("Sky · Lake · iOS · iPhone"))
+  assert_true(
+    page.contains(
+      "已过时，不会签名：新版本 r2 取代了认可的 r1",
+    ),
+  )
+  assert_true(page.contains("将签名 1 项；1 项已过时，不签"))
+  assert_true(page.contains("用通行密钥签名 1 项"))
+  assert_eq(
+    listed_members({ ..gallery, pending: [waiting_current(), stale], }),
+    "{\"members\":[{\"id\":7,\"sha256\":\"ab\"},{\"id\":8,\"sha256\":\"ab\"}]}",
+  )
+  let empty = html({ ..gallery, page: Signing, })
+  assert_true(empty.contains("没有待签名的决定"), msg=empty)
 }
