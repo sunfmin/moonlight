@@ -4,6 +4,11 @@
 name = "moonbit"
 preset = "moonbit"
 root = "."
+# Each command slimfit runs for this suite (the build, the tests, every
+# mutant's run) first sources scripts/moon-path, as gate.sh does: started
+# anywhere else (by hand, a promotion's mutants), it builds on the toolchain
+# the gate names, not the first moon on PATH (`tide-cli help gate`).
+setup = ". scripts/moon-path"
 
 [check]
 # The mutants of everything since the base run at promotion, picked by a

@@ -1,4 +1,4 @@
-# tide-cli skeleton 32, fcd2154c4e2cc4f7: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# tide-cli skeleton 37, bdd7c45e19e81cde: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Sourced (`. scripts/moon-path`), never run: the one place that says which
 # moon builds this repository, and where it is. It puts first on PATH, and in
 # MOON_HOME, the toolchain MoonBit's default channel offers now, whatever the
@@ -54,6 +54,13 @@ _tm_unzip() {
     return 1
 }
 
+# _tm_get <curl argument>...: curl -fsSL, tried three times, failing when the
+# third fails. Not curl's own retry option: macOS 27.3's curl 8.14.1 exits 0 with it
+# on a 404 or a missing file://, and a failed read would pass for one.
+_tm_get() {
+    curl -fsSL "$@" || curl -fsSL "$@" || curl -fsSL "$@"
+}
+
 # _tm_install <stage> <version, URL-encoded> <moon> <moonc>: the toolchain in
 # <stage>, which it alone writes, checked. Run in a subshell, it exits 1 at
 # the first step that fails (each says so: `set -e` holds in no condition).
@@ -66,14 +73,14 @@ _tm_install() {
     esac
     file=moonbit-$target.$archive
     mkdir -p "$1/.download" "$1/lib" || exit 1
-    curl -fsSL --retry 2 -o "$1/.download/$file" "$_tm_url/binaries/$2/$file" || exit 1
-    want=$(curl -fsSL --retry 2 "$_tm_url/binaries/$2/$file.sha256" | cut -d' ' -f1)
+    _tm_get -o "$1/.download/$file" "$_tm_url/binaries/$2/$file" || exit 1
+    want=$(_tm_get "$_tm_url/binaries/$2/$file.sha256" | cut -d' ' -f1)
     have=$(_tm_sha256 "$1/.download/$file")
     [ -n "$want" ] && [ "$have" = "$want" ] || {
         echo "moon-path: $file of $4 has sha256 $have, the channel says '$want'" >&2
         exit 1
     }
-    curl -fsSL --retry 2 -o "$1/.download/core.$archive" "$_tm_url/cores/core-$2.$archive" || exit 1
+    _tm_get -o "$1/.download/core.$archive" "$_tm_url/cores/core-$2.$archive" || exit 1
     if [ "$archive" = zip ]; then
         _tm_unzip "$1/.download/$file" "$1" || exit 1
         _tm_unzip "$1/.download/core.zip" "$1/lib" || exit 1
@@ -101,7 +108,7 @@ _tm_install() {
 # _tm_resolve: TIDE_CLI_MOON, TIDE_CLI_MOONC and TIDE_CLI_MOON_HOME set to
 # the channel's toolchain, installed when this host has none.
 _tm_resolve() {
-    _tm_json=$(curl -fsSL --retry 2 --max-time 30 "$_tm_url/version.json") || {
+    _tm_json=$(_tm_get --max-time 30 "$_tm_url/version.json") || {
         echo "moon-path: cannot read MoonBit's latest from $_tm_url/version.json; nothing changed" >&2
         return 1
     }
@@ -156,12 +163,12 @@ if [ -n "${TIDE_CLI_MOON_HOME:-}" ] &&
 elif _tm_resolve; then
     :
 else
-    unset -f _tm_says _tm_sha256 _tm_unzip _tm_install _tm_resolve
+    unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
     unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
     unset TIDE_CLI_MOON TIDE_CLI_MOONC TIDE_CLI_MOON_HOME
     return 1
 fi
-unset -f _tm_says _tm_sha256 _tm_unzip _tm_install _tm_resolve
+unset -f _tm_says _tm_sha256 _tm_unzip _tm_get _tm_install _tm_resolve
 unset _tm_url _tm_tar _tm_json _tm_moon _tm_moonc _tm_version _tm_root _tm_stage
 PATH="$TIDE_CLI_MOON_HOME/bin:$PATH"
 # moon.exe, a Windows program, reads MOON_HOME as Windows writes a path.
