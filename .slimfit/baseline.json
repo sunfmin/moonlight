@@ -170,15 +170,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "uncovered_lines",
-      "level": 726.0,
-      "reason": "the rise came with features: the one service at login and its swap at each upgrade (launchd/, serve --until-upgraded), choosing an app and the workbench (live/apps, place, held), and links to a scene. Most of it runs only against launchd, a provider or the built program: the largest spans are kept, each naming the tests that run it. Of the rest, exit codes and a link with no app registered got fast tests (726 to 718); 18 lines came back when tests stopped running them through this host's real tracker, asserting nothing"
-    },
-    {
-      "suite": "moonbit",
       "metric": "test_seconds",
       "level": 11.023,
       "reason": "the rise came with 141 tests for 81, those of the service, the workbench, held frames and scene links, most over a real server and provider in process, and with three that asked this host's tracker about every checkout it has and a moon build for each run of the binary: those two are gone (11.0 to 7.2 s at 143 tests). What stays is tests of real processes, the binary and openssl and git, whose time is what they check"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "uncovered_lines",
+      "level": 853.0,
+      "reason": "the rise came with features: an agent's withdraw and retire, another app's scenes in 现场, and the owner's pending decisions signed by one press. Lowered where the spans pointed: db export's host paths, link's place and fixes, and pending's refusals got fast tests (853 to 831); the binary's dispatch, serve and a failed delivery's reason are kept spans the binary's and the browser tests run. What is left is mostly one-line refusals of malformed groups and statements, each behind a check the group tests reach through other paths"
     }
   ],
   "measured": {
