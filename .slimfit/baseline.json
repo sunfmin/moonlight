@@ -82,6 +82,14 @@
       "commits_90d": 23,
       "commits_total": 23,
       "reason": "the review's one data model, shared by the server and the browser (both targets): each struct is the one home of a JSON shape the store, the routes and the page read (Version, Annotation, Discussion, Entry, Flow, Step, Standing, Owner, Listing), with the few pure rules on them, a subject's key, a variant's label and key, a valid mark or note. Its churn is fields features add, the latest a pending standing; moving any type out would leave its readers importing two places for one shape"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/live.mbt",
+      "prod_lines": 334,
+      "commits_90d": 18,
+      "commits_total": 18,
+      "reason": "the HTTP adapter over @live.Sessions, the deep module: every live route forwards one command of the profile for one session, admitted by its token and, for the owner's, the signed-in browser, decided once in find, read, write, held and on_frame; link_command answers the link from the same registry. Deleting it would spread the admission rule over each route; what a session does is already behind Sessions, and what is kept, held and filed behind @service"
     }
   ],
   "kept_spans": [
