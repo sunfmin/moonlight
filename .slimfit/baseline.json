@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14858,
-      "test_lines": 7903,
-      "tests": 162,
+      "prod_lines": 14871,
+      "test_lines": 7981,
+      "tests": 163,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 3259,
+      "covered_lines": 3282,
       "uncovered_lines": 195
     }
   },
@@ -93,14 +93,6 @@
     }
   ],
   "kept_spans": [
-    {
-      "suite": "moonbit",
-      "file": "help/parse.mbt",
-      "start": 13,
-      "end": 159,
-      "hash": "8bcae477be0c0b71",
-      "reason": "run through the built program by cmd/main/main_wbtest.mbt (--help answers the manual's index, a command there is not is refused, changes --since) and tests/browser.mjs (repeated --shot)"
-    },
     {
       "suite": "moonbit",
       "file": "service/repository.mbt",
@@ -207,8 +199,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 853,
-      "test_seconds": 24.545
+      "uncovered_lines": 839,
+      "test_seconds": 7.639
     }
   }
 }

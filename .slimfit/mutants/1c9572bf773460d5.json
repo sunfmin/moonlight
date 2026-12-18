@@ -1,0 +1,16 @@
+{
+  "tree": "e9a8d88be61992149a38420fce255fe376ac9915+d1fba762150c532c",
+  "picker": "codex:01a28a4e-e280-77d2-b432-21ab94095e81:default",
+  "author": "claude-code:7650fa75-0f4f-571d-bedd-2665933800d7:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "help/parse.mbt:166:62: replace == with != in Help::command_named [m-a0333c12c93fdc62]",
+        "why": "An unknown command would be named in the help hint, which could pass a test that checks only the refusal or exit status.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 22
+}
