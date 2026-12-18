@@ -170,15 +170,15 @@
   "kept_levels": [
     {
       "suite": "moonbit",
-      "metric": "test_seconds",
-      "level": 11.023,
-      "reason": "the rise came with 141 tests for 81, those of the service, the workbench, held frames and scene links, most over a real server and provider in process, and with three that asked this host's tracker about every checkout it has and a moon build for each run of the binary: those two are gone (11.0 to 7.2 s at 143 tests). What stays is tests of real processes, the binary and openssl and git, whose time is what they check"
-    },
-    {
-      "suite": "moonbit",
       "metric": "uncovered_lines",
       "level": 853.0,
       "reason": "the rise came with features: an agent's withdraw and retire, another app's scenes in 现场, and the owner's pending decisions signed by one press. Lowered where the spans pointed: db export's host paths, link's place and fixes, and pending's refusals got fast tests (853 to 831); the binary's dispatch, serve and a failed delivery's reason are kept spans the binary's and the browser tests run. What is left is mostly one-line refusals of malformed groups and statements, each behind a check the group tests reach through other paths"
+    },
+    {
+      "suite": "moonbit",
+      "metric": "test_seconds",
+      "level": 24.545,
+      "reason": "no test grew: cmd/main's tests run the real binary, which the first of them builds with moon build, once per test process, so a run after any source change carries that compile (cmd/main's test executable took 9.75 s on its first run of one tree, 1.10 s and 1.12 s on the next two; every other package together under 3.6 s). Landings at about 7.1 s found the binary built; the one at 24.5 s, after the pending signing's 8 tests, built it, as a gate's first run on a new tree does. Two measures of one tree here: 11.2 s and 23.8 s"
     }
   ],
   "measured": {
