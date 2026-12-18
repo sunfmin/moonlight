@@ -148,6 +148,14 @@
       "end": 347,
       "hash": "d7df5ef819af0c64",
       "reason": "run through the built program, which alone serves (the debug build refuses to): serve_command by tests/live.mjs and the browser scenarios on the packaged binary (the address it prints, discovery, --until-upgraded by tests/swap.mjs) and server_wbtest's serve on a store that keeps images in SQLite; checked by main_wbtest and service_wbtest's doctor (the service's port holder, another store not looked at); service_command by service_wbtest (install, show, remove against stand-ins for launchctl and lsof)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 105,
+      "end": 121,
+      "hash": "acbde71dd05eb4c5",
+      "reason": "run through the built program against the factorium stand-in by tests/delivery.mjs (a refused issue shows its failure naming Factorium, listed under 投递失败) and tests/sources.mjs (an unavailable tracker fails the delivery; a reused checkout name fails it with the Local reason 原投递目标…); reaching it in process means running a stand-in factorium, a process per test"
     }
   ],
   "kept_mutants": [
