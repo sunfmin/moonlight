@@ -132,6 +132,14 @@
       "end": 496,
       "hash": "505ed351763b8c12",
       "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: Help::request, argv read as a generated Request's JSON. Moonlight writes its Request by hand, so nothing here calls it; tide-cli upgrade writes it again if deleted"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 561,
+      "end": 692,
+      "hash": "363c89b8752c8fcc",
+      "reason": "run through the built program by cmd/main's tests that spawn it, each asserting what its command's arm decides: main_wbtest (--version, doctor, changes --since, db export, store_newer, cursor_expired, bad_store, a command there is not), ingest_wbtest (ingest, bind), delivery_wbtest (bind, unbind, annotation, handle), request_wbtest (request, --withdraw, retire), service_wbtest (service, doctor) and live_wbtest (image --box); serve by tests/live.mjs and the browser tests"
     }
   ],
   "kept_mutants": [
