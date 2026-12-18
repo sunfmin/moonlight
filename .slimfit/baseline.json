@@ -74,6 +74,14 @@
       "commits_90d": 22,
       "commits_total": 22,
       "reason": "the HTTP adapter over @service.handle, the deep module: each route maps a request to one @core.Request in a line, and the rules of answering are decided here once, the origin and cross-site guard, the move to localhost, 304s for a polled read, the store's refusal said once on the terminal and never naming a path; serve_command starts it. Deleting it would put those rules in every route. Its churn is routes each feature adds, the latest the pending list; splitting the routes from their rules would make two shallow files sharing one App"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/model.mbt",
+      "prod_lines": 269,
+      "commits_90d": 23,
+      "commits_total": 23,
+      "reason": "the review's one data model, shared by the server and the browser (both targets): each struct is the one home of a JSON shape the store, the routes and the page read (Version, Annotation, Discussion, Entry, Flow, Step, Standing, Owner, Listing), with the few pure rules on them, a subject's key, a variant's label and key, a valid mark or note. Its churn is fields features add, the latest a pending standing; moving any type out would leave its readers importing two places for one shape"
     }
   ],
   "kept_spans": [
