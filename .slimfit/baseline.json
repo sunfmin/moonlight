@@ -140,6 +140,14 @@
       "end": 692,
       "hash": "363c89b8752c8fcc",
       "reason": "run through the built program by cmd/main's tests that spawn it, each asserting what its command's arm decides: main_wbtest (--version, doctor, changes --since, db export, store_newer, cursor_expired, bad_store, a command there is not), ingest_wbtest (ingest, bind), delivery_wbtest (bind, unbind, annotation, handle), request_wbtest (request, --withdraw, retire), service_wbtest (service, doctor) and live_wbtest (image --box); serve by tests/live.mjs and the browser tests"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 223,
+      "end": 347,
+      "hash": "d7df5ef819af0c64",
+      "reason": "run through the built program, which alone serves (the debug build refuses to): serve_command by tests/live.mjs and the browser scenarios on the packaged binary (the address it prints, discovery, --until-upgraded by tests/swap.mjs) and server_wbtest's serve on a store that keeps images in SQLite; checked by main_wbtest and service_wbtest's doctor (the service's port holder, another store not looked at); service_command by service_wbtest (install, show, remove against stand-ins for launchctl and lsof)"
     }
   ],
   "kept_mutants": [
