@@ -46,6 +46,16 @@
       ]
     },
     {
+      "name": "一次签下逐个做的决定",
+      "description": "所有者逐个打开界面点 ✓，决定先等着；到「待签名」看清列表，取出不是自己做的，再按一次通行密钥全部签下。",
+      "steps": [
+        {"name":"逐个决定","description":"在工作室里点 ✓，版本标为已决定认可、等待通行密钥：签名前不算认可。","screen":"studio","state":"pending"},
+        {"name":"看待签名的列表","description":"「待签名」列出每个等着的决定；之后又变了的标为已过时，不会签名。","screen":"signing","state":"queue"},
+        {"name":"取出不是自己做的","description":"列表末尾是代理塞进来的决定，点「取出」，按钮上要签的数目随之变少。","screen":"signing","state":"end"},
+        {"name":"一次签下","description":"按一次通行密钥签下列出的全部；面板说签了几项，过时的没有签并写明原因。","screen":"signing","state":"signed"}
+      ]
+    },
+    {
       "name": "在实时场景上标注",
       "description": "选一个 App 和平台，用通行密钥登录一次，跨场景、跨 App 在画面上点出问题或框出一块，需要时切到「操作 App」点它，最后一起发送，到反馈里看它们。",
       "steps": [

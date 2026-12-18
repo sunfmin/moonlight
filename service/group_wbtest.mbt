@@ -154,14 +154,26 @@ async test "a subject changed after its ✓ is named stale and left out, and the
       first.get("id") is Some(Number(id, ..)) else {
       fail("no pending")
     }
-    assert_eq(text(handle(Unpend(id=id.to_int()), db~)), "{\"changed\":true}")
+    let id = id.to_int()
+    assert_eq(text(handle(Unpend(id~), db~)), "{\"changed\":true}")
     assert_eq(waiting(db).length(), 1)
-    // A group of only stale decisions has nothing to sign.
+    // Taken out, it is not there to take out again, and a page that still
+    // shows it is told it was taken out.
+    let again = text(handle(Unpend(id~), db~))
+    assert_true(
+      again.contains("没有这个待签的决定：\{id}"),
+      msg=again,
+    )
+    let old = text(proposed(db, { "members": shown(rows) }))
+    assert_true(old.contains("待签 #\{id}（已取出）"), msg=old)
+    // A group of only stale decisions has nothing to sign, nor has none.
     assert_true(
       text(proposed(db, { "members": shown(waiting(db)) })).contains(
         "没有可签名的决定",
       ),
     )
+    let none = text(proposed(db, { "members": [] }))
+    assert_true(none.contains("没有要签名的决定"), msg=none)
   })
 }
 

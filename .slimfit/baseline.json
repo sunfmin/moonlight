@@ -66,6 +66,30 @@
       "commits_90d": 32,
       "commits_total": 32,
       "reason": "the app's one Model, Msg and update: views, navigation, originals, verdicts and 现场 already have files of their own and meet here. Looked at for a module to take out: the library as the page holds it (versions, projects, listed, opened, project, asking). Its rule, versions merged from the overview's and the opened project's, is written by two handlers, Loaded and Opened, held by navigation_wbtest; its readers want only the versions, so a module of it would pass them through"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "prod_lines": 296,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "the HTTP adapter over @service.handle, the deep module: each route maps a request to one @core.Request in a line, and the rules of answering are decided here once, the origin and cross-site guard, the move to localhost, 304s for a polled read, the store's refusal said once on the terminal and never naming a path; serve_command starts it. Deleting it would put those rules in every route. Its churn is routes each feature adds, the latest the pending list; splitting the routes from their rules would make two shallow files sharing one App"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/model.mbt",
+      "prod_lines": 269,
+      "commits_90d": 23,
+      "commits_total": 23,
+      "reason": "the review's one data model, shared by the server and the browser (both targets): each struct is the one home of a JSON shape the store, the routes and the page read (Version, Annotation, Discussion, Entry, Flow, Step, Standing, Owner, Listing), with the few pure rules on them, a subject's key, a variant's label and key, a valid mark or note. Its churn is fields features add, the latest a pending standing; moving any type out would leave its readers importing two places for one shape"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/live.mbt",
+      "prod_lines": 334,
+      "commits_90d": 18,
+      "commits_total": 18,
+      "reason": "the HTTP adapter over @live.Sessions, the deep module: every live route forwards one command of the profile for one session, admitted by its token and, for the owner's, the signed-in browser, decided once in find, read, write, held and on_frame; link_command answers the link from the same registry. Deleting it would spread the admission rule over each route; what a session does is already behind Sessions, and what is kept, held and filed behind @service"
     }
   ],
   "kept_spans": [
@@ -132,6 +156,30 @@
       "end": 496,
       "hash": "505ed351763b8c12",
       "reason": "tide-cli's help library as its skeleton writes it, tested in tide-cli's repository: Help::request, argv read as a generated Request's JSON. Moonlight writes its Request by hand, so nothing here calls it; tide-cli upgrade writes it again if deleted"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 561,
+      "end": 692,
+      "hash": "363c89b8752c8fcc",
+      "reason": "run through the built program by cmd/main's tests that spawn it, each asserting what its command's arm decides: main_wbtest (--version, doctor, changes --since, db export, store_newer, cursor_expired, bad_store, a command there is not), ingest_wbtest (ingest, bind), delivery_wbtest (bind, unbind, annotation, handle), request_wbtest (request, --withdraw, retire), service_wbtest (service, doctor) and live_wbtest (image --box); serve by tests/live.mjs and the browser tests"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 223,
+      "end": 347,
+      "hash": "d7df5ef819af0c64",
+      "reason": "run through the built program, which alone serves (the debug build refuses to): serve_command by tests/live.mjs and the browser scenarios on the packaged binary (the address it prints, discovery, --until-upgraded by tests/swap.mjs) and server_wbtest's serve on a store that keeps images in SQLite; checked by main_wbtest and service_wbtest's doctor (the service's port holder, another store not looked at); service_command by service_wbtest (install, show, remove against stand-ins for launchctl and lsof)"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 105,
+      "end": 121,
+      "hash": "acbde71dd05eb4c5",
+      "reason": "run through the built program against the factorium stand-in by tests/delivery.mjs (a refused issue shows its failure naming Factorium, listed under 投递失败) and tests/sources.mjs (an unavailable tracker fails the delivery; a reused checkout name fails it with the Local reason 原投递目标…); reaching it in process means running a stand-in factorium, a process per test"
     }
   ],
   "kept_mutants": [
@@ -147,14 +195,14 @@
     {
       "suite": "moonbit",
       "metric": "uncovered_lines",
-      "level": 726.0,
-      "reason": "the rise came with features: the one service at login and its swap at each upgrade (launchd/, serve --until-upgraded), choosing an app and the workbench (live/apps, place, held), and links to a scene. Most of it runs only against launchd, a provider or the built program: the largest spans are kept, each naming the tests that run it. Of the rest, exit codes and a link with no app registered got fast tests (726 to 718); 18 lines came back when tests stopped running them through this host's real tracker, asserting nothing"
+      "level": 853.0,
+      "reason": "the rise came with features: an agent's withdraw and retire, another app's scenes in 现场, and the owner's pending decisions signed by one press. Lowered where the spans pointed: db export's host paths, link's place and fixes, and pending's refusals got fast tests (853 to 831); the binary's dispatch, serve and a failed delivery's reason are kept spans the binary's and the browser tests run. What is left is mostly one-line refusals of malformed groups and statements, each behind a check the group tests reach through other paths"
     },
     {
       "suite": "moonbit",
       "metric": "test_seconds",
-      "level": 11.023,
-      "reason": "the rise came with 141 tests for 81, those of the service, the workbench, held frames and scene links, most over a real server and provider in process, and with three that asked this host's tracker about every checkout it has and a moon build for each run of the binary: those two are gone (11.0 to 7.2 s at 143 tests). What stays is tests of real processes, the binary and openssl and git, whose time is what they check"
+      "level": 24.545,
+      "reason": "no test grew: cmd/main's tests run the real binary, which the first of them builds with moon build, once per test process, so a run after any source change carries that compile (cmd/main's test executable took 9.75 s on its first run of one tree, 1.10 s and 1.12 s on the next two; every other package together under 3.6 s). Landings at about 7.1 s found the binary built; the one at 24.5 s, after the pending signing's 8 tests, built it, as a gate's first run on a new tree does. Two measures of one tree here: 11.2 s and 23.8 s"
     }
   ],
   "measured": {

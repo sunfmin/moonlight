@@ -635,6 +635,7 @@ async fn main {
         Link =>
           return finish(
             link_command(
+              registry=@live.registry(@env.get_env_vars()),
               app=value(args, "app"),
               target=value(args, "target"),
               scenario=value(args, "scenario"),

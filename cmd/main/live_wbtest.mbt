@@ -1339,6 +1339,31 @@ async test "a place is found among the registered apps, whatever port each is at
       // Served by the Mac in compatibility mode, as 现场 offers it; what has
       // one choice alone needs no name.
       assert_eq(ask("Tea", "ios/iphone", "demo", "en light 1×1"), Ok(place))
+      // The link opens it on the owner's localhost at the port given, and
+      // names the scene as found; a name none has is refused with the
+      // choices.
+      let link = async fn(app : String) -> @core.Answer {
+        link_command(
+          registry=dir,
+          app~,
+          target="ios/iphone",
+          scenario="demo",
+          variant="",
+          port="47127",
+        )
+      }
+      guard link("Tea") is Receipt(body~) else { fail("no link") }
+      assert_eq(@json.parse(body), {
+        "url": "http://localhost:47127/\{place.fragment()}",
+        "app": place.app,
+        "target": place.target,
+        "scenario": place.scenario,
+        "variant": place.variant,
+      })
+      guard link("Leaf") is Refused(faults=[{ code: NoScene, fix, .. }], ..) else {
+        fail("Leaf was linked")
+      }
+      assert_eq(fix, "run it again with one of those the message lists")
       assert_eq(
         ask("Tea (/apps/Tea)", "macos/mac", "", ""),
         Ok({ ..place, target: "macos/mac", }),
@@ -1386,20 +1411,26 @@ async test "a variant that has an id is found by its label too, and its place na
 
 ///|
 async test "a place with no app registered is refused as having no provider, which the link's fix is to start" {
-  let refused = try
-    @live.Sessions::new([]).place(app="Tea", target="", scenario="", variant="")
-  catch {
-    Failed(reason~, ..) => reason
-  } noraise {
-    _ => "found"
+  let answer = link_command(
+    registry="/nonexistent/moonlight-protocol/providers",
+    app="Tea",
+    target="",
+    scenario="",
+    variant="",
+    port="47127",
+  )
+  guard answer is Refused(faults=[{ code: NoScene, fix, .. }], ..) else {
+    fail("not refused no_scene")
   }
-  assert_eq(refused, "no-provider")
+  assert_eq(fix, "start the app's provider, then run it again")
+  assert_eq(answer.exit_code().get(), 10)
 }
 
 ///|
 async test "a link is refused for a port no address can have" {
   for port in ["0", "65536", "http"] {
     let answer = link_command(
+      registry="/nonexistent/moonlight-protocol/providers",
       app="Tea",
       target="",
       scenario="",

@@ -342,8 +342,10 @@ fn live_routes(
 
 ///|
 /// Answers `moonlight link`: the address that opens 现场 at the scene these
-/// name, on the owner's `localhost`, found in the registry alone (ADR 0019).
+/// name, on the owner's `localhost`, found in the registry alone, the
+/// providers' directory `registry` (ADR 0019).
 async fn link_command(
+  registry~ : String,
   app~ : String,
   target~ : String,
   scenario~ : String,
@@ -355,7 +357,7 @@ async fn link_command(
     return @core.Answer::usage("port must be 1 to 65535")
   }
   let sessions = @live.Sessions::new([])
-  sessions.discover(@live.registry(@env.get_env_vars()))
+  sessions.discover(registry)
   let place = sessions.place(app~, target~, scenario~, variant~) catch {
     Failed(reason~, message~, ..) => {
       let fix = match reason {
