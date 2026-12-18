@@ -66,6 +66,14 @@
       "commits_90d": 32,
       "commits_total": 32,
       "reason": "the app's one Model, Msg and update: views, navigation, originals, verdicts and 现场 already have files of their own and meet here. Looked at for a module to take out: the library as the page holds it (versions, projects, listed, opened, project, asking). Its rule, versions merged from the overview's and the opened project's, is written by two handlers, Loaded and Opened, held by navigation_wbtest; its readers want only the versions, so a module of it would pass them through"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "prod_lines": 296,
+      "commits_90d": 22,
+      "commits_total": 22,
+      "reason": "the HTTP adapter over @service.handle, the deep module: each route maps a request to one @core.Request in a line, and the rules of answering are decided here once, the origin and cross-site guard, the move to localhost, 304s for a polled read, the store's refusal said once on the terminal and never naming a path; serve_command starts it. Deleting it would put those rules in every route. Its churn is routes each feature adds, the latest the pending list; splitting the routes from their rules would make two shallow files sharing one App"
     }
   ],
   "kept_spans": [
