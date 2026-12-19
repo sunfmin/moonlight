@@ -1,0 +1,7 @@
+{
+  "tree": "3e6b621b2ba954d84894ee5f48f7c1ad3f72dc42+d1fba762150c532c",
+  "picker": "codex:01a28ee7-fe65-71a0-a87c-e5484ed4f5cf:default",
+  "author": "claude-code:f6cd4da6-e109-5e02-90c0-be164faa8a22:opus",
+  "none": "The change adds only CLI help text for creating verdict fixtures, and slimfit lists no mutation candidates.",
+  "added_lines": 4
+}
