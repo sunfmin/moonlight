@@ -1,7 +1,7 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14871,
+      "prod_lines": 14875,
       "test_lines": 7981,
       "tests": 163,
       "failures": 0,
@@ -151,14 +151,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "cmd/main/main.mbt",
-      "start": 561,
-      "end": 692,
-      "hash": "363c89b8752c8fcc",
-      "reason": "run through the built program by cmd/main's tests that spawn it, each asserting what its command's arm decides: main_wbtest (--version, doctor, changes --since, db export, store_newer, cursor_expired, bad_store, a command there is not), ingest_wbtest (ingest, bind), delivery_wbtest (bind, unbind, annotation, handle), request_wbtest (request, --withdraw, retire), service_wbtest (service, doctor) and live_wbtest (image --box); serve by tests/live.mjs and the browser tests"
-    },
-    {
-      "suite": "moonbit",
       "file": "cmd/main/server.mbt",
       "start": 223,
       "end": 347,
@@ -200,7 +192,7 @@
   "measured": {
     "moonbit": {
       "uncovered_lines": 839,
-      "test_seconds": 7.639
+      "test_seconds": 8.876
     }
   }
 }
