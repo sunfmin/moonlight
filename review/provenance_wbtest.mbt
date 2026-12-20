@@ -22,6 +22,46 @@ test "a simulator or a virtual machine never satisfies a target, even one that a
 }
 
 ///|
+test "a capture is held to its session's latest state: the same session and runtime, no newer frame" {
+  let target : Json = { "platform": "ios", "deviceFamily": "iphone" }
+  let state = (session : String, os : String, frame : Double) => {
+    let state : Json = {
+      "provider": "p",
+      "session": session,
+      "frame": frame,
+      "observation": {
+        "target": target,
+        "runtime": {
+          "platform": "ios",
+          "deviceFamily": "iphone",
+          "environment": "device",
+          "osVersion": os,
+        },
+        "bounds": { "width": 390, "height": 844 },
+        "scale": 3,
+      },
+    }
+    state
+  }
+  let capture : Json = {
+    "state": state("s1", "26.2", 2),
+    "pixelWidth": 1170,
+    "pixelHeight": 2532,
+  }
+  for
+    case in [
+      (state("s1", "26.2", 2), ""),
+      (state("s1", "26.2", 1), ""),
+      (state("s1", "26.2", 3), "stale-observation"),
+      (state("s2", "26.2", 2), "inconsistent-observation"),
+      (state("s1", "26.3", 2), "inconsistent-observation"),
+    ] {
+    let (latest, expected) = case
+    assert_eq(verify(target, capture, latest~), expected)
+  }
+}
+
+///|
 test "a variant's label holds its textCategory and its id, so each text size reads apart, and is as before without them" {
   let label = (id : String, size : String) => {
     let variant : Map[String, Json] = {
