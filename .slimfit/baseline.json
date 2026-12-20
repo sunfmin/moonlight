@@ -164,6 +164,14 @@
       "end": 121,
       "hash": "acbde71dd05eb4c5",
       "reason": "run through the built program against the factorium stand-in by tests/delivery.mjs (a refused issue shows its failure naming Factorium, listed under 投递失败) and tests/sources.mjs (an unavailable tracker fails the delivery; a reused checkout name fails it with the Local reason 原投递目标…); reaching it in process means running a stand-in factorium, a process per test"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 565,
+      "end": 696,
+      "hash": "363c89b8752c8fcc",
+      "reason": "main's parsing, --version and its one dispatch from a command's arguments to a Request, run through the built program: ingest, bind, annotation, feedback, handle, changes, db export, doctor, serve, service, request (--withdraw, a flow, a version), retire and verdicts by cmd/main's main_wbtest, ingest_wbtest, delivery_wbtest, request_wbtest, server_wbtest and service_wbtest, each with the exit code of its refusal; unbind, discussion, discuss, link and serve's options by tests/sources.mjs, owner.mjs, live.mjs and swap.mjs. Only image's and forward's arms are asserted by no run of the program: what they ask for is, through handle, by service/discussion_wbtest"
     }
   ],
   "kept_mutants": [
