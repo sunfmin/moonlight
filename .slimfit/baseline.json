@@ -98,6 +98,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "deep at its interface: the page calls live_page(model, send) alone, and the whole workbench is drawn behind it (tree, bar, stage, gate, heading, typing, notes, tools), each a private function of the one Live state; only device_name, a platform as the owner calls it, is read elsewhere, by live_link. It decides no rule of a session: those are live_update's, in live.mbt. Splitting the parts into files or modules would hand each the same Live and send and hide nothing"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/library.mbt",
+      "prod_lines": 223,
+      "commits_90d": 19,
+      "commits_total": 19,
+      "reason": "deep: library(store, scope) is one read behind feedback and GET /library, joining versions, notes with their delivery events, discussions, each subject's current version and standing, and the overview's projects and covers in one transaction; a note's status is derived only there. image and version_original hide where originals lie and their verification. Tests reach it through handle. Its churn is a field or a scope per feature; what a subject is now and how images are kept already have modules of their own, subject.mbt and images.mbt"
     }
   ],
   "kept_spans": [
