@@ -107,6 +107,54 @@ test "the store's requests and answers read back" {
 }
 
 ///|
+test "a request leaves out only what has a default, and names a command there is" {
+  let read = (json : Json) => {
+    let request : Result[@core.Request, String] = Ok(@json.from_json(json)) catch {
+      @json.JsonDecodeError((_, why)) => Err(why)
+    }
+    request
+  }
+  let left_out : Array[(Json, @core.Request)] = [
+    (
+      {
+        "command": "ingest",
+        "project": "Sky",
+        "shots": ["Lake=lake.png"],
+        "dry_run": true,
+      },
+      Ingest(
+        project="Sky",
+        shots=["Lake=lake.png"],
+        dry_run=true,
+        scenario="",
+        variant="",
+      ),
+    ),
+    (
+      { "command": "image", "digest": "ab12" },
+      Image(digest="ab12", thumbnail=false),
+    ),
+    (
+      { "command": "library", "project": "Sky" },
+      Library(project="Sky", version=0),
+    ),
+    ({ "command": "changes" }, Changes(since=None)),
+  ]
+  for case in left_out {
+    assert_eq(read(case.0), Ok(case.1))
+  }
+  assert_eq(
+    read({ "command": "forward", "id": "3" }),
+    Err("the request names no `text`"),
+  )
+  assert_eq(read({ "command": "nosuch" }), Err("no command `nosuch`"))
+  assert_eq(
+    read({ "command": "db", "verb": "drop" }),
+    Err("no command `db drop`"),
+  )
+}
+
+///|
 test "local review requests and receipts read back" {
   let requests : Array[@core.Request] = [
     Ingest(
