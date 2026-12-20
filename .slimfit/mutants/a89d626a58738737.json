@@ -1,0 +1,7 @@
+{
+  "tree": "2949b728dcb95ff42e94c89e7d9e6aa355c68e5f+d1fba762150c532c",
+  "picker": "codex:01a2940f-3f27-7f92-b05e-59f3a1ab9df7:default",
+  "author": "claude-code:721919af-bcc0-50c1-a761-7368dd3e526b:opus",
+  "none": "The new request-decoding test explicitly asserts thumbnail=false when an image request omits thumbnail, directly killing the only candidate.",
+  "added_lines": 85
+}

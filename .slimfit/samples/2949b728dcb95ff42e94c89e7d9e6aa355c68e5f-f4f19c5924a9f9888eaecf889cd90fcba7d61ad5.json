@@ -1,0 +1,14 @@
+{
+  "tip": "2949b728dcb95ff42e94c89e7d9e6aa355c68e5f",
+  "from": "f4f19c5924a9f9888eaecf889cd90fcba7d61ad5",
+  "pool": 1,
+  "drawn": {
+    "moonbit": [
+      {
+        "name": "core/json.mbt:165:42: replace false with true in from_json [m-5641655fe9c7af26]",
+        "outcome": "killed",
+        "at": "165:42"
+      }
+    ]
+  }
+}
