@@ -106,6 +106,14 @@
       "commits_90d": 19,
       "commits_total": 19,
       "reason": "deep: library(store, scope) is one read behind feedback and GET /library, joining versions, notes with their delivery events, discussions, each subject's current version and standing, and the overview's projects and covers in one transaction; a note's status is derived only there. image and version_original hide where originals lie and their verification. Tests reach it through handle. Its churn is a field or a scope per feature; what a subject is now and how images are kept already have modules of their own, subject.mbt and images.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "core/json.mbt",
+      "prod_lines": 289,
+      "commits_90d": 13,
+      "commits_total": 13,
+      "reason": "the one home of the JSON of Request and Answer, which tide-cli's rules ask of every tool and hold by a round-trip test. Reading a request's keys, its defaults and its refusals is now the help library's Fields, and an optional value its nullable; what is left is one arm per command each way. tide-cli's generator cannot write it: it makes a Request from the manual's commands, and the studio's routes have requests no command names"
     }
   ],
   "kept_spans": [

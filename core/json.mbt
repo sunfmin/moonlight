@@ -21,13 +21,13 @@ pub impl ToJson for Request with fn to_json(self) {
         "variant": variant,
       }
     Doctor => { "command": "doctor" }
-    Changes(since~) => { "command": "changes", "since": optional_json(since) }
+    Changes(since~) => { "command": "changes", "since": @help.nullable(since) }
     Db(Export) => { "command": "db", "verb": "export" }
     Bind(project~, checkout~) =>
       {
         "command": "bind",
         "project": project,
-        "checkout": optional_json(checkout),
+        "checkout": @help.nullable(checkout),
       }
     Annotation(id~, png~, marked~) =>
       { "command": "annotation", "id": id, "png": png, "marked": marked }
@@ -35,7 +35,7 @@ pub impl ToJson for Request with fn to_json(self) {
     RequestReview(version~, project~, flow~, note~) =>
       {
         "command": "request_review",
-        "version": optional_json(version),
+        "version": @help.nullable(version),
         "project": project,
         "flow": flow,
         "note": note,
@@ -306,30 +306,6 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
       return Receipt(body=json.stringify())
     }
     raise path.error("no answer has these fields")
-  }
-}
-
-///|
-/// An optional field, as JSON: its value, or `null`. `ToJson::to_json` on
-/// the option itself writes MoonBit's own form, an array: `[4]`, `[]`.
-pub fn[T : ToJson] optional_json(value : T?) -> Json {
-  match value {
-    Some(value) => ToJson::to_json(value)
-    None => Json::null()
-  }
-}
-
-///|
-/// An optional field read back from `optional_json`: its value, or `None`
-/// for `null` or no field at all. `json` is the object's field, as `get`
-/// answers it.
-pub fn[T : @json.FromJson] optional_from(
-  json : Json?,
-  path : @json.JsonPath,
-) -> T? raise @json.JsonDecodeError {
-  match json {
-    None | Some(Null) => None
-    Some(json) => Some(@json.from_json(json, path~))
   }
 }
 
