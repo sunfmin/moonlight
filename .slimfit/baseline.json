@@ -180,6 +180,14 @@
       "end": 174,
       "hash": "67d2d74cad0da3c3",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt (an unknown command, and a verb its positional does not list, are refused usage, exit 2; --help answers the index; --since and --db are read as options) and ingest_wbtest.mbt (a repeated --shot, the --dry-run flag, the positional project). It is tide-cli's help library as its skeleton writes it, its parse tested in process in tide-cli's repository by help/help_test.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 505,
+      "end": 524,
+      "hash": "bf9549c788e15e26",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt: finish's exit code by each refusal's (2, 3, 4 and 5) and help by '--help and help answer the manual's index, help a topic, and one there is not is refused'"
     }
   ],
   "kept_mutants": [

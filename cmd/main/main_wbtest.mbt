@@ -70,10 +70,15 @@ async test "--version names the binary and its stamped version" {
 }
 
 ///|
-async test "--help answers the manual's index" {
+async test "--help and help answer the manual's index, help a topic, and one there is not is refused" {
   let (code, out, err) = run(["--help"])
   assert_eq((code, err), (0, ""))
   assert_eq(out, manual().index())
+  assert_eq(run(["help"]), (0, manual().index(), ""))
+  assert_eq(run(["help", "studio"]), (0, manual().topic_help("studio"), ""))
+  let (code, out, _) = run(["help", "nosuch"])
+  assert_eq(code, 2)
+  assert_true(out.contains("no topic `nosuch`"), msg=out)
 }
 
 ///|
