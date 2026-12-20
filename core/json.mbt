@@ -21,13 +21,13 @@ pub impl ToJson for Request with fn to_json(self) {
         "variant": variant,
       }
     Doctor => { "command": "doctor" }
-    Changes(since~) => { "command": "changes", "since": optional_json(since) }
+    Changes(since~) => { "command": "changes", "since": @help.nullable(since) }
     Db(Export) => { "command": "db", "verb": "export" }
     Bind(project~, checkout~) =>
       {
         "command": "bind",
         "project": project,
-        "checkout": optional_json(checkout),
+        "checkout": @help.nullable(checkout),
       }
     Annotation(id~, png~, marked~) =>
       { "command": "annotation", "id": id, "png": png, "marked": marked }
@@ -35,7 +35,7 @@ pub impl ToJson for Request with fn to_json(self) {
     RequestReview(version~, project~, flow~, note~) =>
       {
         "command": "request_review",
-        "version": optional_json(version),
+        "version": @help.nullable(version),
         "project": project,
         "flow": flow,
         "note": note,
@@ -106,145 +106,109 @@ pub impl ToJson for Request with fn to_json(self) {
 }
 
 ///|
-/// The string field `key` of a request, or an error naming it.
-fn text(
-  object : Map[String, Json],
-  key : String,
-  path : @json.JsonPath,
-) -> String raise @json.JsonDecodeError {
-  match object.get(key) {
-    Some(String(value)) => value
-    _ => raise path.error("a request's `\{key}` is a string")
-  }
-}
-
-///|
+/// The request `json` holds, each key it names known: what `ToJson` writes,
+/// `scenario`, `variant`, `thumbnail`, `version` of a library and an
+/// optional field also left out.
 pub impl @json.FromJson for Request with fn from_json(json, path) {
-  guard json is Object(object) && object.get("command") is Some(String(command)) else {
-    raise path.error("a request is an object naming its `command`")
-  }
-  match command {
-    "feedback" => Feedback
-    "handle" if object.get("id") is Some(String(id)) &&
-      object.get("response") is Some(String(response)) &&
-      object.get("dry_run") is Some(True | False) =>
-      Handle(id~, response~, dry_run=object.get("dry_run") == Some(true))
-    "ingest" if object.get("project") is Some(String(project)) &&
-      object.get("shots") is Some(shots) &&
-      object.get("dry_run") is Some(True | False) =>
+  let fields = @help.Fields::new(json, path)
+  let request = match (fields.command(), fields.verb()) {
+    ("feedback", None) => Feedback
+    ("handle", None) =>
+      Handle(
+        id=fields.need("id"),
+        response=fields.need("response"),
+        dry_run=fields.need("dry_run"),
+      )
+    ("ingest", None) =>
       Ingest(
-        project~,
-        shots=@json.from_json(shots, path~),
-        dry_run=object.get("dry_run") == Some(true),
-        scenario=match object.get("scenario") {
-          Some(String(scenario)) => scenario
-          _ => ""
-        },
-        variant=match object.get("variant") {
-          Some(String(variant)) => variant
-          _ => ""
-        },
+        project=fields.need("project"),
+        shots=fields.need("shots"),
+        dry_run=fields.need("dry_run"),
+        scenario=fields.or("scenario", ""),
+        variant=fields.or("variant", ""),
       )
-    "doctor" => Doctor
-    "changes" => Changes(since=optional_from(object.get("since"), path))
-    "db" if object.get("verb") is Some(String("export")) => Db(Export)
-    "bind" =>
-      Bind(
-        project=text(object, "project", path),
-        checkout=optional_from(object.get("checkout"), path),
-      )
-    "annotation" =>
+    ("doctor", None) => Doctor
+    ("changes", None) => Changes(since=fields.optional("since"))
+    ("db", Some("export")) => Db(Export)
+    ("bind", None) =>
+      Bind(project=fields.need("project"), checkout=fields.optional("checkout"))
+    ("annotation", None) =>
       Annotation(
-        id=text(object, "id", path),
-        png=text(object, "png", path),
-        marked=text(object, "marked", path),
+        id=fields.need("id"),
+        png=fields.need("png"),
+        marked=fields.need("marked"),
       )
-    "verdicts" => Verdicts
-    "request_review" =>
+    ("verdicts", None) => Verdicts
+    ("request_review", None) =>
       RequestReview(
-        version=optional_from(object.get("version"), path),
-        project=text(object, "project", path),
-        flow=text(object, "flow", path),
-        note=text(object, "note", path),
+        version=fields.optional("version"),
+        project=fields.need("project"),
+        flow=fields.need("flow"),
+        note=fields.need("note"),
       )
-    "withdraw" if object.get("request") is Some(Number(request, ..)) =>
-      Withdraw(request=request.to_int(), reason=text(object, "reason", path))
-    "retire" if object.get("versions") is Some(versions) =>
-      Retire(
-        versions=@json.from_json(versions, path~),
-        reason=text(object, "reason", path),
-      )
-    "review" => Review(edit=text(object, "edit", path))
-    "flows" => Flows
-    "owner" => Owner
-    "enroll" => Enroll(registration=text(object, "registration", path))
-    "propose" => Propose(proposal=text(object, "proposal", path))
-    "decide" => Decide(verdict=text(object, "verdict", path))
-    "pending" => Pending
-    "pend" => Pend(choice=text(object, "choice", path))
-    "unpend" if object.get("id") is Some(Number(id, ..)) =>
-      Unpend(id=id.to_int())
-    "image" =>
+    ("withdraw", None) =>
+      Withdraw(request=fields.need("request"), reason=fields.need("reason"))
+    ("retire", None) =>
+      Retire(versions=fields.need("versions"), reason=fields.need("reason"))
+    ("review", None) => Review(edit=fields.need("edit"))
+    ("flows", None) => Flows
+    ("owner", None) => Owner
+    ("enroll", None) => Enroll(registration=fields.need("registration"))
+    ("propose", None) => Propose(proposal=fields.need("proposal"))
+    ("decide", None) => Decide(verdict=fields.need("verdict"))
+    ("pending", None) => Pending
+    ("pend", None) => Pend(choice=fields.need("choice"))
+    ("unpend", None) => Unpend(id=fields.need("id"))
+    ("image", None) =>
       Image(
-        digest=text(object, "digest", path),
-        thumbnail=object.get("thumbnail") == Some(true),
+        digest=fields.need("digest"),
+        thumbnail=fields.or("thumbnail", false),
       )
-    "library" =>
-      Library(
-        project=text(object, "project", path),
-        version=match object.get("version") {
-          Some(Number(n, ..)) => n.to_int()
-          _ => 0
-        },
-      )
-    "sign_in_challenge" => SignInChallenge(nonce=text(object, "nonce", path))
-    "sign_in" =>
-      SignIn(
-        nonce=text(object, "nonce", path),
-        assertion=text(object, "assertion", path),
-      )
-    "capture" if object.get("png") is Some(png) =>
+    ("library", None) =>
+      Library(project=fields.need("project"), version=fields.or("version", 0))
+    ("sign_in_challenge", None) => SignInChallenge(nonce=fields.need("nonce"))
+    ("sign_in", None) =>
+      SignIn(nonce=fields.need("nonce"), assertion=fields.need("assertion"))
+    ("capture", None) =>
       Capture(
-        project=text(object, "project", path),
-        screen=text(object, "screen", path),
-        png=@json.from_json(png, path~),
-        state=text(object, "state", path),
-        digest=text(object, "digest", path),
-        latest=text(object, "latest", path),
+        project=fields.need("project"),
+        screen=fields.need("screen"),
+        png=fields.need("png"),
+        state=fields.need("state"),
+        digest=fields.need("digest"),
+        latest=fields.need("latest"),
       )
-    "annotate" if object.get("frame") is Some(frame) =>
-      Annotate(
-        frame=@json.from_json(frame, path~),
-        notes=text(object, "notes", path),
-      )
-    "context" if object.get("frame") is Some(frame) =>
+    ("annotate", None) =>
+      Annotate(frame=fields.need("frame"), notes=fields.need("notes"))
+    ("context", None) =>
       Context(
-        frame=@json.from_json(frame, path~),
-        marks=text(object, "marks", path),
-        session=text(object, "session", path),
+        frame=fields.need("frame"),
+        marks=fields.need("marks"),
+        session=fields.need("session"),
       )
-    "picture" if object.get("marks") is Some(marks) =>
+    ("picture", None) =>
       Picture(
-        version=text(object, "version", path),
-        out=text(object, "out", path),
-        marks=@json.from_json(marks, path~),
+        version=fields.need("version"),
+        out=fields.need("out"),
+        marks=fields.need("marks"),
       )
-    "discussion" => Discussion(id=text(object, "id", path))
-    "discuss" =>
+    ("discussion", None) => Discussion(id=fields.need("id"))
+    ("discuss", None) =>
       Discuss(
-        id=text(object, "id", path),
-        kind=text(object, "kind", path),
-        text=text(object, "text", path),
-        agent=text(object, "agent", path),
-        session=text(object, "session", path),
-        commit=text(object, "commit", path),
-        after=text(object, "after", path),
-        proposal=text(object, "proposal", path),
+        id=fields.need("id"),
+        kind=fields.need("kind"),
+        text=fields.need("text"),
+        agent=fields.need("agent"),
+        session=fields.need("session"),
+        commit=fields.need("commit"),
+        after=fields.need("after"),
+        proposal=fields.need("proposal"),
       )
-    "forward" =>
-      Forward(id=text(object, "id", path), text=text(object, "text", path))
-    _ => raise path.error("no command `\{command}`")
+    ("forward", None) => Forward(id=fields.need("id"), text=fields.need("text"))
+    (command, verb) => raise fields.unknown(command, verb)
   }
+  fields.end()
+  request
 }
 
 ///|
@@ -342,30 +306,6 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
       return Receipt(body=json.stringify())
     }
     raise path.error("no answer has these fields")
-  }
-}
-
-///|
-/// An optional field, as JSON: its value, or `null`. `ToJson::to_json` on
-/// the option itself writes MoonBit's own form, an array: `[4]`, `[]`.
-pub fn[T : ToJson] optional_json(value : T?) -> Json {
-  match value {
-    Some(value) => ToJson::to_json(value)
-    None => Json::null()
-  }
-}
-
-///|
-/// An optional field read back from `optional_json`: its value, or `None`
-/// for `null` or no field at all. `json` is the object's field, as `get`
-/// answers it.
-pub fn[T : @json.FromJson] optional_from(
-  json : Json?,
-  path : @json.JsonPath,
-) -> T? raise @json.JsonDecodeError {
-  match json {
-    None | Some(Null) => None
-    Some(json) => Some(@json.from_json(json, path~))
   }
 }
 
