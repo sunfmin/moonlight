@@ -132,6 +132,9 @@ async function swap(t) {
     await page.click('.resume-session .start')
     await page.waitForSelector('.resume-session',{state:'detached'})
     await page.waitForFunction(scene=>scene.every(s=>document.querySelector('.identity')?.textContent.includes(s)),scene)
+    // The scene is named from the frame still held; the host's scale and text
+    // size come with the new session's first state.
+    await page.waitForFunction(host=>document.querySelector('.live .host small')?.innerText===host,host).catch(()=>{})
     const back=Date.now()
     assert.equal(touches,1,'one touch of the passkey')
     assert.equal(await page.innerText('.live .host small'),host)
