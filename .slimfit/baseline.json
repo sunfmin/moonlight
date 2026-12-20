@@ -90,6 +90,14 @@
       "commits_90d": 18,
       "commits_total": 18,
       "reason": "the HTTP adapter over @live.Sessions, the deep module: every live route forwards one command of the profile for one session, admitted by its token and, for the owner's, the signed-in browser, decided once in find, read, write, held and on_frame; link_command answers the link from the same registry. Deleting it would spread the admission rule over each route; what a session does is already behind Sessions, and what is kept, held and filed behind @service"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/live_page.mbt",
+      "prod_lines": 657,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "deep at its interface: the page calls live_page(model, send) alone, and the whole workbench is drawn behind it (tree, bar, stage, gate, heading, typing, notes, tools), each a private function of the one Live state; only device_name, a platform as the owner calls it, is read elsewhere, by live_link. It decides no rule of a session: those are live_update's, in live.mbt. Splitting the parts into files or modules would hand each the same Live and send and hide nothing"
     }
   ],
   "kept_spans": [
