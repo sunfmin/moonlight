@@ -7,7 +7,7 @@ fn previous(tx : @db.Tx, subject : Subject) -> String raise {
       "SELECT statement FROM verdicts WHERE subject=? ORDER BY id DESC LIMIT 1",
       [Text(subject.key())],
     ) {
-    [row] => hex(@crypto.sha256(@utf8.encode(row.text(0))))
+    [row] => digest(row.text(0))
     _ => ""
   }
 }

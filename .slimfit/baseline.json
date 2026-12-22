@@ -114,6 +114,14 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "the one home of the JSON of Request and Answer, which tide-cli's rules ask of every tool and hold by a round-trip test. Reading a request's keys, its defaults and its refusals is now the help library's Fields, and an optional value its nullable; what is left is one arm per command each way. tide-cli's generator cannot write it: it makes a Request from the manual's commands, and the studio's routes have requests no command names"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/verdict.mbt",
+      "prod_lines": 263,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "deep enough: handle reaches it by one function a command (propose, decide, request_review, withdraw, retire, verdicts), and what a subject is now, how a statement goes stale and is recorded, and what a passkey signs are already behind subject.mbt, pending.mbt's Member and owner.mbt. Its churn is commands added and rules moved out to those. reading and writing, which carry a refusal out of a transaction, are shared by five files of the package; a file of their own would hide nothing more. The one fact written twice, how a chain names a statement, now has its one home, digest"
     }
   ],
   "kept_spans": [
