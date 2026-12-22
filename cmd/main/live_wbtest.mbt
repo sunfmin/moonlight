@@ -92,7 +92,8 @@ let stale_png : Bytes = @base64.decode(
 
 ///|
 /// A provider of the profile reduced to what these tests read: each session
-/// one scene with one button over a scrollable list.
+/// one scene with one button over a scrollable list, and two rows that share
+/// a semantic ID.
 async fn stub_provider(stub : Stub) -> @moonback.App {
   let { clicks, scrolls, stale, .. } = stub
   let advanced : Map[String, Int32] = Map([])
@@ -228,6 +229,22 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
                 "width": 4,
                 "height": 4,
               },
+            },
+            {
+              "element": "\{id}.e2",
+              "semanticId": "row",
+              "role": "button",
+              "label": "Row",
+              "traits": ["button"],
+              "rect": { "x": 0, "y": 20, "width": 1, "height": 1 },
+            },
+            {
+              "element": "\{id}.e3",
+              "semanticId": "row",
+              "role": "button",
+              "label": "Row",
+              "traits": ["button"],
+              "rect": { "x": 0, "y": 30, "width": 1, "height": 1 },
             },
           ],
         }),
@@ -407,6 +424,46 @@ async test "a scroll names its container as changed only when what it shows move
       fail(record.stringify())
     }
     assert_eq(outcome.get("changed"), Some(["list"]))
+  })
+}
+
+///|
+async test "an action acts on the one control it names, or the topmost under its point, else says why and touches none" {
+  with_live((url, _, stub) => {
+    let (a, token) = open_live(url)
+    let acted = (action : Json) => {
+      let (code, answer) = live_call(url, token, "/live/\{a}/act", body=action)
+      (code, answer)
+    }
+    for
+      refused in (
+        [
+          ({ "kind": "click", "semanticId": "gone" }, "missing-target"),
+          ({ "kind": "click", "semanticId": "row" }, "ambiguous-target"),
+          ({ "kind": "click", "x": 9, "y": 9 }, "missing-target"),
+          ({ "kind": "click", "x": 0.5 }, ""),
+        ] : Array[(Json, String)]) {
+      let (action, reason) = refused
+      let (code, answer) = acted(action)
+      guard answer is Object(o) else { fail(answer.stringify()) }
+      assert_eq((code, o.get("reason")), (409, Some(Json::string(reason))))
+    }
+    assert_eq(stub.clicks, { "s1": 0 })
+    // The button alone is under the point, then the list scrolled over it.
+    let point : Json = { "kind": "click", "x": 0.5, "y": 0.5 }
+    for semantic in ["go", "list"] {
+      let (code, record) = acted(point)
+      guard record is Object({ "action": Object(action), .. }) else {
+        fail(record.stringify())
+      }
+      assert_eq(
+        (code, action.get("semanticId")),
+        (200, Some(Json::string(semantic))),
+      )
+      for _ in 0..<2 {
+        ignore(acted({ "kind": "scroll", "semanticId": "list", "dy": 1 }))
+      }
+    }
   })
 }
 
