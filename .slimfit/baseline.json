@@ -130,6 +130,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "deep: what a subject is now (named, now, latest) and where it stands with its owner (record, Record::standing) are decided here alone, and the wall, the flows, the verdicts and the pending list each read them by a call or two. The signature chain, the flow's ledger, retirements and the ranking of versions stay private to it. Splitting Record from Subject would give two files that share Current, Kept and Retirement, and every reader needs both; the churn is rules features add to the one decision"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/studio.mbt",
+      "prod_lines": 245,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "one view, studio(model, rows, i, send), drawn from the version's own facts; its notes, verdicts, originals and pictures already have files of their own, and it decides only what can stand beside a version (others, previous), which originals.mbt reads from here too. tool, icon and beside are small parts other views share, too few for a module. Its churn is one element a feature adds to the bar or the notes; splitting the bar, canvas and notes would hand each the same model and send"
     }
   ],
   "kept_spans": [
