@@ -228,6 +228,14 @@
       "end": 210,
       "hash": "53c763634e0d4f33",
       "reason": "run through the built program, whose serve alone starts the pump, by tests/delivery.mjs against the factorium stand-in: a pin made in the page reaches its issue (drain), and an issue set to working there shows 处理中 and its worker (track, every sixth round). The loop never ends and sleeps between rounds; one drain and one track are asserted in process by service/delivery_wbtest.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/markdown.mbt",
+      "start": 70,
+      "end": 80,
+      "hash": "401072e7eb2f26eb",
+      "reason": "tide-cli's help library as its skeleton writes it, the two faults of a heading (a title, and one moved past ######) asserted in tide-cli's repository by help/help_test.mbt; moonlight's own manual is held to both by main_wbtest's 'the manual is whole'"
     }
   ],
   "kept_mutants": [
