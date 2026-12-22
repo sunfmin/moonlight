@@ -121,6 +121,36 @@ async test "a read the studio polls costs a 304 and no body until what it answer
 }
 
 ///|
+async test "an edit is posted only by the studio's own page, and a declined one says why with a 400" {
+  with_store(db => {
+    serve(db, { "/index.html": b"Moonlight" }, app => {
+      let listener = @moonback.listen(host="127.0.0.1", port=0)
+      @async.with_task_group(group => {
+        group.spawn_bg(no_wait=true, () => app.serve(listener))
+        let url = "http://\{listener.local_addr()}/review"
+        // No edit is ever of version 0: refused as an edit, once it is read.
+        let edit = "[\"Pin\",0,0.5,0.5,\"Lift\",\"t1\"]"
+        let asked = (body : String, headers) => {
+          let (response, answer) = @http.request_text(Post, url, body, headers~)
+          (response.code, answer.text())
+        }
+        assert_eq(asked(edit, {}), (403, ""))
+        let studio : Map[@http.CaseInsensitiveString, String] = {
+          "X-Moonlight": "review",
+        }
+        assert_eq(asked("not JSON", studio), (400, ""))
+        let (code, why) = asked(edit, studio)
+        assert_eq(code, 400)
+        assert_true(
+          why.contains("invalid version, point or annotation"),
+          msg=why,
+        )
+      })
+    })
+  })
+}
+
+///|
 /// The native suite also exercises the JS-only client in Node, without Chrome.
 async test "browser views render under the JavaScript target" {
   let result = @process.run(

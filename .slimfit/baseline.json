@@ -114,6 +114,30 @@
       "commits_90d": 13,
       "commits_total": 13,
       "reason": "the one home of the JSON of Request and Answer, which tide-cli's rules ask of every tool and hold by a round-trip test. Reading a request's keys, its defaults and its refusals is now the help library's Fields, and an optional value its nullable; what is left is one arm per command each way. tide-cli's generator cannot write it: it makes a Request from the manual's commands, and the studio's routes have requests no command names"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/verdict.mbt",
+      "prod_lines": 263,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "deep enough: handle reaches it by one function a command (propose, decide, request_review, withdraw, retire, verdicts), and what a subject is now, how a statement goes stale and is recorded, and what a passkey signs are already behind subject.mbt, pending.mbt's Member and owner.mbt. Its churn is commands added and rules moved out to those. reading and writing, which carry a refusal out of a transaction, are shared by five files of the package; a file of their own would hide nothing more. The one fact written twice, how a chain names a statement, now has its one home, digest"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/subject.mbt",
+      "prod_lines": 491,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "deep: what a subject is now (named, now, latest) and where it stands with its owner (record, Record::standing) are decided here alone, and the wall, the flows, the verdicts and the pending list each read them by a call or two. The signature chain, the flow's ledger, retirements and the ranking of versions stay private to it. Splitting Record from Subject would give two files that share Current, Kept and Retirement, and every reader needs both; the churn is rules features add to the one decision"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/studio.mbt",
+      "prod_lines": 245,
+      "commits_90d": 14,
+      "commits_total": 14,
+      "reason": "one view, studio(model, rows, i, send), drawn from the version's own facts; its notes, verdicts, originals and pictures already have files of their own, and it decides only what can stand beside a version (others, previous), which originals.mbt reads from here too. tool, icon and beside are small parts other views share, too few for a module. Its churn is one element a feature adds to the bar or the notes; splitting the bar, canvas and notes would hand each the same model and send"
     }
   ],
   "kept_spans": [
@@ -212,6 +236,30 @@
       "end": 524,
       "hash": "bf9549c788e15e26",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt: finish's exit code by each refusal's (2, 3, 4 and 5) and help by '--help and help answer the manual's index, help a topic, and one there is not is refused'"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/live.mbt",
+      "start": 39,
+      "end": 47,
+      "hash": "b8f1cbe6894d42c8",
+      "reason": "run through the built program by tests/owner.mjs: the owner signs in with Chromium's virtual passkey and the session it then opens has the role owner, which only the cookie this answer sets gives; a second start asks for no passkey again, and an agent without the cookie is answered 403 and 404. What redeem decides (a nonce good once, another's signature refused) is asserted in process by service/sign_in_wbtest.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 199,
+      "end": 210,
+      "hash": "53c763634e0d4f33",
+      "reason": "run through the built program, whose serve alone starts the pump, by tests/delivery.mjs against the factorium stand-in: a pin made in the page reaches its issue (drain), and an issue set to working there shows 处理中 and its worker (track, every sixth round). The loop never ends and sleeps between rounds; one drain and one track are asserted in process by service/delivery_wbtest.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/markdown.mbt",
+      "start": 70,
+      "end": 80,
+      "hash": "401072e7eb2f26eb",
+      "reason": "tide-cli's help library as its skeleton writes it, the two faults of a heading (a title, and one moved past ######) asserted in tide-cli's repository by help/help_test.mbt; moonlight's own manual is held to both by main_wbtest's 'the manual is whole'"
     }
   ],
   "kept_mutants": [
