@@ -220,6 +220,14 @@
       "end": 47,
       "hash": "b8f1cbe6894d42c8",
       "reason": "run through the built program by tests/owner.mjs: the owner signs in with Chromium's virtual passkey and the session it then opens has the role owner, which only the cookie this answer sets gives; a second start asks for no passkey again, and an agent without the cookie is answered 403 and 404. What redeem decides (a nonce good once, another's signature refused) is asserted in process by service/sign_in_wbtest.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/delivery.mbt",
+      "start": 199,
+      "end": 210,
+      "hash": "53c763634e0d4f33",
+      "reason": "run through the built program, whose serve alone starts the pump, by tests/delivery.mjs against the factorium stand-in: a pin made in the page reaches its issue (drain), and an issue set to working there shows 处理中 and its worker (track, every sixth round). The loop never ends and sleeps between rounds; one drain and one track are asserted in process by service/delivery_wbtest.mbt"
     }
   ],
   "kept_mutants": [
