@@ -212,6 +212,14 @@
       "end": 524,
       "hash": "bf9549c788e15e26",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt: finish's exit code by each refusal's (2, 3, 4 and 5) and help by '--help and help answer the manual's index, help a topic, and one there is not is refused'"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/live.mbt",
+      "start": 39,
+      "end": 47,
+      "hash": "b8f1cbe6894d42c8",
+      "reason": "run through the built program by tests/owner.mjs: the owner signs in with Chromium's virtual passkey and the session it then opens has the role owner, which only the cookie this answer sets gives; a second start asks for no passkey again, and an agent without the cookie is answered 403 and 404. What redeem decides (a nonce good once, another's signature refused) is asserted in process by service/sign_in_wbtest.mbt"
     }
   ],
   "kept_mutants": [
