@@ -1,0 +1,7 @@
+{
+  "tree": "9b4769a61b9a6cf811769a680e11cb78220efcd4+d1fba762150c532c",
+  "picker": "codex:01a29ee6-59cf-7cc3-80fb-061fd40435c3:default",
+  "author": "claude-code:fae70735-c294-5163-825e-bbcdd401d4a1:opus",
+  "none": "The only production change delegates statement hashing to the existing digest helper, and slimfit lists no candidates or removed tests.",
+  "added_lines": 1
+}
