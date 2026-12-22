@@ -122,6 +122,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "deep enough: handle reaches it by one function a command (propose, decide, request_review, withdraw, retire, verdicts), and what a subject is now, how a statement goes stale and is recorded, and what a passkey signs are already behind subject.mbt, pending.mbt's Member and owner.mbt. Its churn is commands added and rules moved out to those. reading and writing, which carry a refusal out of a transaction, are shared by five files of the package; a file of their own would hide nothing more. The one fact written twice, how a chain names a statement, now has its one home, digest"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/subject.mbt",
+      "prod_lines": 491,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "deep: what a subject is now (named, now, latest) and where it stands with its owner (record, Record::standing) are decided here alone, and the wall, the flows, the verdicts and the pending list each read them by a call or two. The signature chain, the flow's ledger, retirements and the ranking of versions stay private to it. Splitting Record from Subject would give two files that share Current, Kept and Retirement, and every reader needs both; the churn is rules features add to the one decision"
     }
   ],
   "kept_spans": [
