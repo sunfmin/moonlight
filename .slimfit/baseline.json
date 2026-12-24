@@ -138,6 +138,14 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "one view, studio(model, rows, i, send), drawn from the version's own facts; its notes, verdicts, originals and pictures already have files of their own, and it decides only what can stand beside a version (others, previous), which originals.mbt reads from here too. tool, icon and beside are small parts other views share, too few for a module. Its churn is one element a feature adds to the bar or the notes; splitting the bar, canvas and notes would hand each the same model and send"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/help.mbt",
+      "prod_lines": 580,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "tide-cli's help library as its skeleton writes it, never edited here: a change made here stops tide-cli upgrade from bringing its next one, so its shape is tide-cli's to decide, and its churn is upgrades. It is deep as it stands: a tool hands Help::new its commands and topics, and the index, the pages, the whole manual, the faults check finds and the parse of argv come from that one value; markdown, parse and request already have files of their own"
     }
   ],
   "kept_spans": [
