@@ -260,6 +260,14 @@
       "end": 80,
       "hash": "401072e7eb2f26eb",
       "reason": "tide-cli's help library as its skeleton writes it, the two faults of a heading (a title, and one moved past ######) asserted in tide-cli's repository by help/help_test.mbt; moonlight's own manual is held to both by main_wbtest's 'the manual is whole'"
+    },
+    {
+      "suite": "moonbit",
+      "file": "output/output.mbt",
+      "start": 11,
+      "end": 36,
+      "hash": "afe3336214b3eeaf",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt: doctor, changes and each refusal print their one JSON object through answer, parsed by the test, and '--help and help answer the manual's index, help a topic, and one there is not is refused' reads what markdown prints. It is tide-cli's output library as its skeleton writes it: moonlight prints its refusals through answer, with their codes, and never calls refuse, which tide-cli upgrade writes again if deleted"
     }
   ],
   "kept_mutants": [
