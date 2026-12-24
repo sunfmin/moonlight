@@ -146,6 +146,14 @@
       "commits_90d": 6,
       "commits_total": 6,
       "reason": "tide-cli's help library as its skeleton writes it, never edited here: a change made here stops tide-cli upgrade from bringing its next one, so its shape is tide-cli's to decide, and its churn is upgrades. It is deep as it stands: a tool hands Help::new its commands and topics, and the index, the pages, the whole manual, the faults check finds and the parse of argv come from that one value; markdown, parse and request already have files of their own"
+    },
+    {
+      "suite": "moonbit",
+      "file": "core/core.mbt",
+      "prod_lines": 214,
+      "commits_90d": 15,
+      "commits_total": 15,
+      "reason": "the contract every way in shares: one Request a command, one Answer, and Answer::refuse, usage and exit_code over them, so argv, HTTP and the tests all reach the service by one handle. It is types more than behaviour because it is the interface of that deep module; its churn is one variant a feature. A refusal's code, help and exit code are three exhaustive matches, so a missing one fails moon check, and the exit code's is apart because moon prove holds its bound; the JSON has a file of its own. Splitting Request by feature would only make every reader import the parts"
     }
   ],
   "kept_spans": [
