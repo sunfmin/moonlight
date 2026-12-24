@@ -1,0 +1,7 @@
+{
+  "tree": "6439281947488d2fb78c35bdc78a43542453b34c+d1fba762150c532c",
+  "picker": "grok:01a2a969-3675-7e93-9095-1ed2ce611861:grok-4.7-build",
+  "author": "claude-code:9ee3dc97-de5e-5178-92a4-f3a8e3822fd7:opus",
+  "none": "The moonbit listing is empty: the MoonBit diff only drops pub/priv on structs and bumps skeleton comments, and the new decisions live in shell scripts this suite does not list.",
+  "added_lines": 40
+}
