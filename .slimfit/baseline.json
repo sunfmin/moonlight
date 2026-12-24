@@ -268,6 +268,14 @@
       "end": 36,
       "hash": "afe3336214b3eeaf",
       "reason": "run through the built program by cmd/main/main_wbtest.mbt: doctor, changes and each refusal print their one JSON object through answer, parsed by the test, and '--help and help answer the manual's index, help a topic, and one there is not is refused' reads what markdown prints. It is tide-cli's output library as its skeleton writes it: moonlight prints its refusals through answer, with their codes, and never calls refuse, which tide-cli upgrade writes again if deleted"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/model.mbt",
+      "start": 299,
+      "end": 305,
+      "hash": "07901eb94082c6ee",
+      "reason": "run under the JavaScript target, where the page alone calls it, by server_wbtest's 'browser views render under the JavaScript target', which starts moon test on cmd/browser: render_wbtest's 'the feedback page shows the owner's public key to copy and pin, or that none is enrolled' asserts the key and public key it reads from a verdicts answer, and None for a null owner"
     }
   ],
   "kept_mutants": [
