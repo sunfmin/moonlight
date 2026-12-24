@@ -154,6 +154,14 @@
       "commits_90d": 15,
       "commits_total": 15,
       "reason": "the contract every way in shares: one Request a command, one Answer, and Answer::refuse, usage and exit_code over them, so argv, HTTP and the tests all reach the service by one handle. It is types more than behaviour because it is the interface of that deep module; its churn is one variant a feature. A refusal's code, help and exit code are three exhaustive matches, so a missing one fails moon check, and the exit code's is apart because moon prove holds its bound; the JSON has a file of its own. Splitting Request by feature would only make every reader import the parts"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/ingest.mbt",
+      "prod_lines": 288,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "deep: ingest is one function behind the command, a batch read and validated whole before anything is written, then images, versions and the source in one lock. What it shares is shared once: Shot::of, assess and save are also how a live frame becomes a version (service/capture.mbt), so what makes a new version is decided in save alone, and by ingest's own tests. Moving those three to a file of their own would hide nothing more, as the package is the module and both callers would still pass the same values"
     }
   ],
   "kept_spans": [
