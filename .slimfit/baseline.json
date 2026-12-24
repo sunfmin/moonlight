@@ -276,6 +276,14 @@
       "end": 305,
       "hash": "07901eb94082c6ee",
       "reason": "run under the JavaScript target, where the page alone calls it, by server_wbtest's 'browser views render under the JavaScript target', which starts moon test on cmd/browser: render_wbtest's 'the feedback page shows the owner's public key to copy and pin, or that none is enrolled' asserts the key and public key it reads from a verdicts answer, and None for a null owner"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/provenance.mbt",
+      "start": 209,
+      "end": 218,
+      "hash": "d066b2437c21a8d3",
+      "reason": "run under the JavaScript target, where the page alone calls it, by server_wbtest's 'browser views render under the JavaScript target', which starts moon test on cmd/browser: render_wbtest asserts a host's words whole, with its limitations ('Mac 兼容模式（不是真机） · 2× · 近似：no-safe-area、no-software-keyboard') and without any ('iPhone 真机 · 3× · 文字 large')"
     }
   ],
   "kept_mutants": [
