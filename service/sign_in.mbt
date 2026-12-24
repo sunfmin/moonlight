@@ -2,9 +2,9 @@
 /// The owner's sign-ins of one `moonlight serve` (ADR 0006): the nonces
 /// handed out, each good once, and the cookies of browsers whose passkey
 /// signed one. Nothing is stored; a restart signs everyone out.
-pub struct SignIns {
-  priv nonces : Map[String, Bool]
-  priv cookies : Map[String, Bool]
+struct SignIns {
+  nonces : Map[String, Bool]
+  cookies : Map[String, Bool]
 }
 
 ///|

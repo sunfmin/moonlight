@@ -297,3 +297,34 @@ async test "an older version with a note stays in the overview, and its note's w
     assert_true(body.contains("\"text\":\"Lift\""), msg=body)
   })
 }
+
+///|
+async test "an annotation's original and marked picture are written to new files only, a file already there refused and left as it was" {
+  with_dir((dir, db) => {
+    let original = wide(60, 40)
+    let notes : Json = [{ "x": 0.5, "y": 0.5, "text": "Lift", "token": "n1" }]
+    guard handle(
+        Annotate(frame=frozen_home(original), notes=notes.stringify()),
+        db~,
+      )
+      is Receipt(_) else {
+      fail("not annotated")
+    }
+    let (png, marked) = (dir + "/original.png", dir + "/marked.png")
+    let asked = (png : String, marked : String) => {
+      text(handle(Annotation(id="1", png~, marked~), db~))
+    }
+    let answer = asked(png, marked)
+    assert_true(answer.contains("\"text\":\"Lift\""), msg=answer)
+    assert_eq(@fs.read_binary(png), original)
+    let drawn = @fs.read_binary(marked)
+    assert_true(drawn != original && Canvas::of(drawn) is Some(_))
+    let mine = dir + "/mine.png"
+    @fs.write_binary(mine, b"mine")
+    let refused = asked(mine, "")
+    assert_true(refused.contains("supply a new writable PNG path"), msg=refused)
+    let refused = asked("", mine)
+    assert_true(refused.contains("PNG path for --marked"), msg=refused)
+    assert_eq(@fs.read_binary(mine), b"mine")
+  })
+}

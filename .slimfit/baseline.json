@@ -138,6 +138,30 @@
       "commits_90d": 14,
       "commits_total": 14,
       "reason": "one view, studio(model, rows, i, send), drawn from the version's own facts; its notes, verdicts, originals and pictures already have files of their own, and it decides only what can stand beside a version (others, previous), which originals.mbt reads from here too. tool, icon and beside are small parts other views share, too few for a module. Its churn is one element a feature adds to the bar or the notes; splitting the bar, canvas and notes would hand each the same model and send"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/help.mbt",
+      "prod_lines": 580,
+      "commits_90d": 6,
+      "commits_total": 6,
+      "reason": "tide-cli's help library as its skeleton writes it, never edited here: a change made here stops tide-cli upgrade from bringing its next one, so its shape is tide-cli's to decide, and its churn is upgrades. It is deep as it stands: a tool hands Help::new its commands and topics, and the index, the pages, the whole manual, the faults check finds and the parse of argv come from that one value; markdown, parse and request already have files of their own"
+    },
+    {
+      "suite": "moonbit",
+      "file": "core/core.mbt",
+      "prod_lines": 214,
+      "commits_90d": 15,
+      "commits_total": 15,
+      "reason": "the contract every way in shares: one Request a command, one Answer, and Answer::refuse, usage and exit_code over them, so argv, HTTP and the tests all reach the service by one handle. It is types more than behaviour because it is the interface of that deep module; its churn is one variant a feature. A refusal's code, help and exit code are three exhaustive matches, so a missing one fails moon check, and the exit code's is apart because moon prove holds its bound; the JSON has a file of its own. Splitting Request by feature would only make every reader import the parts"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/ingest.mbt",
+      "prod_lines": 288,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "deep: ingest is one function behind the command, a batch read and validated whole before anything is written, then images, versions and the source in one lock. What it shares is shared once: Shot::of, assess and save are also how a live frame becomes a version (service/capture.mbt), so what makes a new version is decided in save alone, and by ingest's own tests. Moving those three to a file of their own would hide nothing more, as the package is the module and both callers would still pass the same values"
     }
   ],
   "kept_spans": [
@@ -260,6 +284,38 @@
       "end": 80,
       "hash": "401072e7eb2f26eb",
       "reason": "tide-cli's help library as its skeleton writes it, the two faults of a heading (a title, and one moved past ######) asserted in tide-cli's repository by help/help_test.mbt; moonlight's own manual is held to both by main_wbtest's 'the manual is whole'"
+    },
+    {
+      "suite": "moonbit",
+      "file": "output/output.mbt",
+      "start": 11,
+      "end": 36,
+      "hash": "afe3336214b3eeaf",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt: doctor, changes and each refusal print their one JSON object through answer, parsed by the test, and '--help and help answer the manual's index, help a topic, and one there is not is refused' reads what markdown prints. It is tide-cli's output library as its skeleton writes it: moonlight prints its refusals through answer, with their codes, and never calls refuse, which tide-cli upgrade writes again if deleted"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/model.mbt",
+      "start": 299,
+      "end": 305,
+      "hash": "07901eb94082c6ee",
+      "reason": "run under the JavaScript target, where the page alone calls it, by server_wbtest's 'browser views render under the JavaScript target', which starts moon test on cmd/browser: render_wbtest's 'the feedback page shows the owner's public key to copy and pin, or that none is enrolled' asserts the key and public key it reads from a verdicts answer, and None for a null owner"
+    },
+    {
+      "suite": "moonbit",
+      "file": "review/provenance.mbt",
+      "start": 209,
+      "end": 218,
+      "hash": "d066b2437c21a8d3",
+      "reason": "run under the JavaScript target, where the page alone calls it, by server_wbtest's 'browser views render under the JavaScript target', which starts moon test on cmd/browser: render_wbtest asserts a host's words whole, with its limitations ('Mac 兼容模式（不是真机） · 2× · 近似：no-safe-area、no-software-keyboard') and without any ('iPhone 真机 · 3× · 文字 large')"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/server.mbt",
+      "start": 187,
+      "end": 193,
+      "hash": "613a13fb8515dd36",
+      "reason": "run through the built program by tests/owner.mjs: /owner, /verdict/propose, /verdict, /pending and /pending/remove answer the page's posts, a forged statement and a second enrollment are refused with their status, and a post without the X-Moonlight: owner header is 403. What each request decides is asserted in process through handle by service/verdict_wbtest.mbt and group_wbtest.mbt"
     }
   ],
   "kept_mutants": [
