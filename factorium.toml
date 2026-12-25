@@ -18,7 +18,7 @@ regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/mode
 # no moon: slimfit's moonbit suite builds and tests with the one
 # scripts/moon-path names.
 [idle]
-tasks = ". scripts/moon-path && tide-cli --version && slimfit --version && truefit --version && docfit --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && tide-cli next --all && lightbox next --all"
+tasks = ". scripts/moon-path && tide-cli --version && slimfit --version && truefit --version && docfit --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && tide-cli next --all --json && lightbox next --all"
 every = 86400
 limit = 600
 
