@@ -178,6 +178,14 @@
       "commits_90d": 18,
       "commits_total": 18,
       "reason": "the one door of the service: argv, HTTP and the tests reach every command by handle(request, db), which opens and migrates the store, checks its identity, answers and closes it, and maps every error to its refusal with its fix once, in refused. Its match over Request is exhaustive, so a command with no answer fails moon check, and each arm calls the module that decides, but the export's few lines leaving out host-only paths, held by export_wbtest through handle. Its churn is one arm a command. Splitting the dispatch by feature would make callers know which part answers"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/list.mbt",
+      "prod_lines": 206,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "the views that list versions, today's journal, the projects, a project's wall and the favourites, and the bar above every page: main's view calls mast, journal and wall alone, each drawn from the Model. What they list is decided elsewhere, rows and covered in main.mbt, reads in navigation.mbt. The one rule it holds, how a picture loads (a lazy thumbnail in a list, set before src; the original once it arrived), is in image and opened_image, which the studio and 反馈 call too. Splitting it by page would give three small files sharing prints, image and active, handed the same Model and send. Its churn is an element or a page a feature adds"
     }
   ],
   "kept_spans": [
