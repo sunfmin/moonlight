@@ -157,3 +157,23 @@ test "each field is declared in the request by its argument's type" {
     msg=source,
   )
 }
+
+///|
+test "a field left out is read as its default, a switch as off, an optional one as none" {
+  let option = (name : String, field : @help.FieldType, default : String?) => {
+    @help.Arg::option(name, help="It.", value_name="IT", field~, default?)
+  }
+  let source = manual_of("note", [
+    option("text", Text, None),
+    option("limit", Whole, Some("20")),
+    option("kind", Code("Kind"), Some("plain")),
+    option("since", Optional(Whole), None),
+    @help.Arg::flag("dry-run", help="Writes nothing.", field=Switch),
+  ]).request_source(rewrite="gen")
+  assert_true(
+    source.contains(
+      "Note(text=fields.need(\"text\"), limit=fields.or(\"limit\", 20), kind=fields.or(\"kind\", \"plain\"), since=fields.optional(\"since\"), dry_run=fields.or(\"dry_run\", false))\n",
+    ),
+    msg=source,
+  )
+}
