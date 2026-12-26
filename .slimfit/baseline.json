@@ -162,6 +162,14 @@
       "commits_90d": 11,
       "commits_total": 11,
       "reason": "deep: ingest is one function behind the command, a batch read and validated whole before anything is written, then images, versions and the source in one lock. What it shares is shared once: Shot::of, assess and save are also how a live frame becomes a version (service/capture.mbt), so what makes a new version is decided in save alone, and by ingest's own tests. Moving those three to a file of their own would hide nothing more, as the package is the module and both callers would still pass the same values"
+    },
+    {
+      "suite": "moonbit",
+      "file": "cmd/browser/annotations.mbt",
+      "prod_lines": 304,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "the notes and discussions of a version as the studio shows them, reached by plate (the picture with its marks) and panel (the list beside it). How a mark is drawn, a pin or a box with its pin, is decided once, in marker, which 反馈 reaches by pin and selection and 现场 calls itself; the rules, what a mark, a save or an open discussion does, are main's update. Looked at for a module to take out: the discussions' timeline, about 120 lines behind discussions(s, v, send). It would be handed the same Model and send, and 反馈 would still read its entry_kind, so a file of its own would hide nothing more. Its churn is what a mark can be: a box, a selection, a discussion"
     }
   ],
   "kept_spans": [
