@@ -137,3 +137,43 @@ test "a flag's field, and only a flag's, is a switch" {
     wrong("--text <TEXT>"),
   ])
 }
+
+///|
+test "each field is declared in the request by its argument's type" {
+  let option = (name : String, field : @help.FieldType) => {
+    @help.Arg::option(name, help="It.", value_name="IT", field~)
+  }
+  let source = manual_of("note", [
+    option("limit", Whole),
+    @help.Arg::flag("dry-run", help="Writes nothing.", field=Switch),
+    option("kind", Code("Kind")),
+    option("since", Optional(Whole)),
+    option("tags", List(Code("Tag"))),
+  ]).request_source(rewrite="gen")
+  assert_true(
+    source.contains(
+      "\n  Note(limit~ : Int32, dry_run~ : Bool, kind~ : Kind, since~ : Int32?, tags~ : Array[Tag])\n",
+    ),
+    msg=source,
+  )
+}
+
+///|
+test "a field left out is read as its default, a switch as off, an optional one as none" {
+  let option = (name : String, field : @help.FieldType, default : String?) => {
+    @help.Arg::option(name, help="It.", value_name="IT", field~, default?)
+  }
+  let source = manual_of("note", [
+    option("text", Text, None),
+    option("limit", Whole, Some("20")),
+    option("kind", Code("Kind"), Some("plain")),
+    option("since", Optional(Whole), None),
+    @help.Arg::flag("dry-run", help="Writes nothing.", field=Switch),
+  ]).request_source(rewrite="gen")
+  assert_true(
+    source.contains(
+      "Note(text=fields.need(\"text\"), limit=fields.or(\"limit\", 20), kind=fields.or(\"kind\", \"plain\"), since=fields.optional(\"since\"), dry_run=fields.or(\"dry_run\", false))\n",
+    ),
+    msg=source,
+  )
+}
