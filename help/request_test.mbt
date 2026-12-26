@@ -137,3 +137,23 @@ test "a flag's field, and only a flag's, is a switch" {
     wrong("--text <TEXT>"),
   ])
 }
+
+///|
+test "each field is declared in the request by its argument's type" {
+  let option = (name : String, field : @help.FieldType) => {
+    @help.Arg::option(name, help="It.", value_name="IT", field~)
+  }
+  let source = manual_of("note", [
+    option("limit", Whole),
+    @help.Arg::flag("dry-run", help="Writes nothing.", field=Switch),
+    option("kind", Code("Kind")),
+    option("since", Optional(Whole)),
+    option("tags", List(Code("Tag"))),
+  ]).request_source(rewrite="gen")
+  assert_true(
+    source.contains(
+      "\n  Note(limit~ : Int32, dry_run~ : Bool, kind~ : Kind, since~ : Int32?, tags~ : Array[Tag])\n",
+    ),
+    msg=source,
+  )
+}
