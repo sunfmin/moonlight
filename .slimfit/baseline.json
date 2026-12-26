@@ -170,6 +170,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "the notes and discussions of a version as the studio shows them, reached by plate (the picture with its marks) and panel (the list beside it). How a mark is drawn, a pin or a box with its pin, is decided once, in marker, which 反馈 reaches by pin and selection and 现场 calls itself; the rules, what a mark, a save or an open discussion does, are main's update. Looked at for a module to take out: the discussions' timeline, about 120 lines behind discussions(s, v, send). It would be handed the same Model and send, and 反馈 would still read its entry_kind, so a file of its own would hide nothing more. Its churn is what a mark can be: a box, a selection, a discussion"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/service.mbt",
+      "prod_lines": 154,
+      "commits_90d": 18,
+      "commits_total": 18,
+      "reason": "the one door of the service: argv, HTTP and the tests reach every command by handle(request, db), which opens and migrates the store, checks its identity, answers and closes it, and maps every error to its refusal with its fix once, in refused. Its match over Request is exhaustive, so a command with no answer fails moon check, and each arm calls the module that decides, but the export's few lines leaving out host-only paths, held by export_wbtest through handle. Its churn is one arm a command. Splitting the dispatch by feature would make callers know which part answers"
     }
   ],
   "kept_spans": [
