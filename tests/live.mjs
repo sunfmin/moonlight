@@ -382,14 +382,17 @@ async function discovered(exe,cwd,env) {
     return {server,url:JSON.parse(line).url}
   }
   const listed=async url=>(await fetch(`${url}/live/targets`)).json()
-  // Waits for `url` to list providers or none, and answers what it lists.
-  const until=async (url,connected)=>{
+  const onIphone=now=>now.apps[0]?.targets.find(t=>t.key==='ios/iphone')
+  // Waits until what `url` lists is `settled`, and answers it. A provider is
+  // listed as connected before its runtimes are known.
+  const until=async (url,what,settled)=>{
+    let now
     for(const end=Date.now()+15000;Date.now()<end;){
-      const now=await listed(url)
-      if(now.connected===connected)return now
+      now=await listed(url)
+      if(settled(now))return now
       await new Promise(r=>setTimeout(r,100))
     }
-    assert.fail(`never connected: ${connected}`)
+    assert.fail(`never ${what}: ${JSON.stringify(now)}`)
   }
   const command=`"${process.execPath}" "${resolve('node_modules/moonlight-protocol/conformance/run.mjs')}" --serve 0`
   const [run,deaf]=[await serve(),await serve('--no-discover')]
@@ -399,14 +402,14 @@ async function discovered(exe,cwd,env) {
     const none=await fetch(`${run.url}/live`,{method:'POST',headers:{'X-Moonlight':'live'},body:'{}'})
     assert.deepEqual([none.status,(await none.json()).reason],[409,'no-provider'])
     fixture=await startRegistered(command,state)
-    const now=await until(run.url,true)
+    const now=await until(run.url,'an iPhone to open on',now=>onIphone(now)?.available)
     assert.deepEqual(now.apps.map(a=>a.name),['MoonlightConformance'])
-    assert.equal(now.apps[0].targets.find(t=>t.key==='ios/iphone').provider,fixture.url)
+    assert.equal(onIphone(now).provider,fixture.url)
     const session=await open(run.url,iphone)
     assert.equal((await session.ok('state')).runtime.deviceFamily,'iphone')
     assert.equal((await listed(deaf.url)).connected,false)
     await fixture.stop()
-    assert.deepEqual((await until(run.url,false)).runtimes,[])
+    assert.deepEqual((await until(run.url,'without a provider',now=>!now.connected)).runtimes,[])
     assert.equal((await session.call('state')).status,404)
     // One that runs before the serve is there from its first answer.
     fixture=await startRegistered(command,state)
