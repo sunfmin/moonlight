@@ -332,6 +332,14 @@
       "end": 537,
       "hash": "df6312b506c233ba",
       "reason": "run through the built program by tests/live.mjs against the protocol's reference provider: an iPhone's, an iPad's and a Mac's session each capture a version eligible for its target, its observation the device's runtime, which only the provider's own Capture holds, while a provider of profile 1.1, without it, leaves unknown-provenance. Only an answer that is no Capture (no capture) is asserted nowhere"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/repository.mbt",
+      "start": 39,
+      "end": 45,
+      "hash": "fe10fac7149ce94e",
+      "reason": "run through the built program: tests/sources.mjs gives its repositories the relative origin '.', and each still has a checkout of its own (garden beside atlas), which one path joined to no root would make one; cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins gives each fixture its absolute path as origin and has atlas refused coast's checkout. Only the file:// form is asserted nowhere"
     }
   ],
   "kept_mutants": [
