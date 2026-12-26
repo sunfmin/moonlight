@@ -324,6 +324,14 @@
       "end": 344,
       "hash": "6b77af7ffcce7546",
       "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
+    },
+    {
+      "suite": "moonbit",
+      "file": "live/live.mbt",
+      "start": 531,
+      "end": 537,
+      "hash": "df6312b506c233ba",
+      "reason": "run through the built program by tests/live.mjs against the protocol's reference provider: an iPhone's, an iPad's and a Mac's session each capture a version eligible for its target, its observation the device's runtime, which only the provider's own Capture holds, while a provider of profile 1.1, without it, leaves unknown-provenance. Only an answer that is no Capture (no capture) is asserted nowhere"
     }
   ],
   "kept_mutants": [
