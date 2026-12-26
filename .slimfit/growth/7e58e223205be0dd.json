@@ -1,0 +1,10 @@
+{
+  "tree": "0dae663f33f4c74892f6743fc255ce810cdaaa7f+d1fba762150c532c",
+  "lines": 151,
+  "serves": "moonlight#83",
+  "considered": "Every line past the tests is in files tide-cli's skeleton 55 writes (help/, output/, core/words.mbt, db/db.mbt); of the tool's own code only launchd's pid_in was split out of running. Weighed deleting the words code, which nothing here calls yet: tide-cli upgrade writes it again",
+  "reviewer": "codex:01a2b39e-fe3b-7262-95b1-079b37b43d64:default",
+  "author": "claude-code:d73412be-7611-5453-8f0e-9c933e8865b3:opus",
+  "cut": "In help/parse.mbt, replace the search and slice match with argv.iter().take_while(arg => arg != \"--\").any(arg => arg == \"--\\{json}\"). In help/help.mbt, derive whether to list shared arguments from under == page and remove the shared parameter and both call-site arguments. In output/output.mbt, make print_line public as words and reuse it in answer and markdown, eliminating the forwarding wrapper.",
+  "answer": "None made: all three are in files tide-cli's skeleton writes, headed with their hash. An edit here makes the file the tool's own, so tide-cli upgrade stops bringing its fixes, and task 9 is to have them as the skeleton writes them. They are tide-cli's to make"
+}

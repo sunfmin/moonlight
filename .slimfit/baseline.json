@@ -1,12 +1,12 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 14824,
-      "test_lines": 8155,
-      "tests": 167,
+      "prod_lines": 14975,
+      "test_lines": 8209,
+      "tests": 171,
       "failures": 0,
       "test_seconds": 2.45,
-      "covered_lines": 3302,
+      "covered_lines": 3369,
       "uncovered_lines": 195
     }
   },
@@ -207,14 +207,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "launchd/launchd.mbt",
-      "start": 255,
-      "end": 337,
-      "hash": "6b77af7ffcce7546",
-      "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
-    },
-    {
-      "suite": "moonbit",
       "file": "service/tracker.mbt",
       "start": 138,
       "end": 172,
@@ -271,14 +263,6 @@
     },
     {
       "suite": "moonbit",
-      "file": "help/parse.mbt",
-      "start": 13,
-      "end": 174,
-      "hash": "67d2d74cad0da3c3",
-      "reason": "run through the built program by cmd/main/main_wbtest.mbt (an unknown command, and a verb its positional does not list, are refused usage, exit 2; --help answers the index; --since and --db are read as options) and ingest_wbtest.mbt (a repeated --shot, the --dry-run flag, the positional project). It is tide-cli's help library as its skeleton writes it, its parse tested in process in tide-cli's repository by help/help_test.mbt"
-    },
-    {
-      "suite": "moonbit",
       "file": "cmd/main/main.mbt",
       "start": 505,
       "end": 524,
@@ -308,14 +292,6 @@
       "end": 80,
       "hash": "401072e7eb2f26eb",
       "reason": "tide-cli's help library as its skeleton writes it, the two faults of a heading (a title, and one moved past ######) asserted in tide-cli's repository by help/help_test.mbt; moonlight's own manual is held to both by main_wbtest's 'the manual is whole'"
-    },
-    {
-      "suite": "moonbit",
-      "file": "output/output.mbt",
-      "start": 11,
-      "end": 36,
-      "hash": "afe3336214b3eeaf",
-      "reason": "run through the built program by cmd/main/main_wbtest.mbt: doctor, changes and each refusal print their one JSON object through answer, parsed by the test, and '--help and help answer the manual's index, help a topic, and one there is not is refused' reads what markdown prints. It is tide-cli's output library as its skeleton writes it: moonlight prints its refusals through answer, with their codes, and never calls refuse, which tide-cli upgrade writes again if deleted"
     },
     {
       "suite": "moonbit",
@@ -364,6 +340,22 @@
       "end": 45,
       "hash": "fe10fac7149ce94e",
       "reason": "run through the built program: tests/sources.mjs gives its repositories the relative origin '.', and each still has a checkout of its own (garden beside atlas), which one path joined to no root would make one; cmd/main/ingest_wbtest.mbt::ingest verifies new checkouts and requires confirmation to switch origins gives each fixture its absolute path as origin and has atlas refused coast's checkout. Only the file:// form is asserted nowhere"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/parse.mbt",
+      "start": 13,
+      "end": 199,
+      "hash": "6075bd520b5254d8",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt (an unknown command, and a verb its positional does not list, are refused usage, exit 2; --help answers the index; --since and --db are read as options) and ingest_wbtest.mbt (a repeated --shot, the --dry-run flag, the positional project). It is tide-cli's help library as its skeleton writes it, its parse tested in process in tide-cli's repository by help/help_test.mbt. Help::json, new in skeleton 55, is called by nothing here yet: moonlight answers JSON with --json or without"
+    },
+    {
+      "suite": "moonbit",
+      "file": "output/output.mbt",
+      "start": 11,
+      "end": 35,
+      "hash": "7949349a5b1239d4",
+      "reason": "run through the built program by cmd/main/main_wbtest.mbt: doctor, changes and each refusal print their one JSON object through answer, parsed by the test, and '--help and help answer the manual's index, help a topic, and one there is not is refused' reads what markdown prints. It is tide-cli's output library as its skeleton writes it: words, which prints an answer not in JSON, is called by nothing here yet, and tide-cli upgrade writes it again if deleted"
     }
   ],
   "kept_mutants": [
@@ -391,8 +383,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 798,
-      "test_seconds": 8.487
+      "uncovered_lines": 804,
+      "test_seconds": 8.124
     }
   }
 }
