@@ -316,6 +316,14 @@
       "end": 193,
       "hash": "613a13fb8515dd36",
       "reason": "run through the built program by tests/owner.mjs: /owner, /verdict/propose, /verdict, /pending and /pending/remove answer the page's posts, a forged statement and a second enrollment are refused with their status, and a post without the X-Moonlight: owner header is 403. What each request decides is asserted in process through handle by service/verdict_wbtest.mbt and group_wbtest.mbt"
+    },
+    {
+      "suite": "moonbit",
+      "file": "launchd/launchd.mbt",
+      "start": 262,
+      "end": 344,
+      "hash": "6b77af7ffcce7546",
+      "reason": "run through the built program against stand-ins for launchctl and lsof by cmd/main/service_wbtest.mbt: install writes the agent and loads it, asks again when launchd refuses once, show and doctor name the port's holder and an installed service that does not run, remove ends it. Only launchd refusing every time (service_not_loaded) is asserted nowhere: its six tries wait 7.7 s"
     }
   ],
   "kept_mutants": [

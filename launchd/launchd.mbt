@@ -184,17 +184,24 @@ pub fn Holder::found(self : Holder, port : Int32) -> @core.Finding {
 }
 
 ///|
-/// The service's process, as launchd knows it: none when it is not loaded,
-/// or does not run now.
-async fn running() -> Int32? {
-  let (code, state) = ran("launchctl", ["print", "\{domain()}/\{label}"])
-  guard code == 0 else { return None }
+/// The pid in `launchctl print`'s answer, a line `pid = <pid>`: none when
+/// the service is loaded but does not run.
+fn pid_in(state : String) -> Int32? {
   for line in state.split("\n") {
     if line.trim().strip_prefix("pid = ") is Some(digits) {
       return Some(@string.parse_int(digits)) catch { _ => None }
     }
   }
   None
+}
+
+///|
+/// The service's process, as launchd knows it: none when it is not loaded,
+/// or does not run now.
+async fn running() -> Int32? {
+  let (code, state) = ran("launchctl", ["print", "\{domain()}/\{label}"])
+  guard code == 0 else { return None }
+  pid_in(state)
 }
 
 ///|

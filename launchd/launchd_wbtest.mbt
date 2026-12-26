@@ -41,6 +41,15 @@ async test "the process that listens on a port is named by its pid" {
 }
 
 ///|
+test "the service's process is the pid launchd prints, none when it prints none" {
+  let printed = (lines : String) => {
+    "gui/501/com.github.sunfmin.moonlight = {\n\tactive count = 1\n\{lines}\tlast exit code = 0\n}\n"
+  }
+  assert_eq(pid_in(printed("\tstate = running\n\n\tpid = 4242\n")), Some(4242))
+  assert_eq(pid_in(printed("\tstate = not running\n")), None)
+}
+
+///|
 test "another process on the port is found whether or not the service is installed, the service's own never" {
   let judge = (installed, pid, holders) => {
     judged(installed~, pid~, holders~, log="/log").map(f => {
