@@ -1,0 +1,40 @@
+{
+  "tree": "b973fd1305f8e6a34711805b81e1018be172f29e+9af1fb79686d29fd",
+  "picker": "codex:01a2b3b2-8988-7070-9782-626f41f2d17d:default",
+  "author": "claude-code:b39349b9-99d0-5da2-ae9d-a452ab893dd3:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "db/db.mbt:137:31: replace + with - in set_wal [m-2b3dfb17b6846136]",
+        "why": "An already expired deadline prevents retries, which uncontended database opens cannot detect.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:339:13: replace || with && in by_hand [m-e1f5cf0ed9f03ce5]",
+        "why": "A manual declaring --json at only one scope would escape collision detection.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:657:74: replace false with true in Help::whole [m-a997681abfc45041]",
+        "why": "The whole manual could repeat shared arguments under every command while still passing structural validation.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/parse.mbt:178:36: replace && with || in Help::json [m-3a256ae32d5e921f]",
+        "why": "An unrelated streaming command could force JSON for every invocation, and the CLI does not yet call this selector.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/words.mbt:63:6: replace line == \"\" with false in indented [m-41b5773f507d0bfe]",
+        "why": "The multiline rendering test has no interior blank line to expose unwanted indentation whitespace.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 178
+}
