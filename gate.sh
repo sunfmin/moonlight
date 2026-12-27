@@ -29,12 +29,7 @@ scripts/scratch-left.sh list >"$scratch_before"
 slimfit check
 ruby tests/release.rb
 # Check the tagged build and formula before dry restores the development stamp.
-sendoff_said=$(sendoff --version 2>&1) || sendoff_said="no sendoff: $sendoff_said"
-sendoff_has=$(printf '%s\n' "$sendoff_said" | sed -nE 's/^sendoff ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
-if [ "$(printf '%s\n' 0.1.0 "$sendoff_has" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" != 0.1.0 ]; then
-    echo "gate: sendoff check needs sendoff 0.1.0 or newer, got '$sendoff_said'. Run brew upgrade sunfmin/tap/sendoff (or brew install sunfmin/tap/sendoff)." >&2
-    exit 1
-fi
+scripts/require-version.sh sendoff 0.1.0
 sendoff check
 packaging/release.sh dry _build/packaged
 # The headless Chromium playwright-core pins, under ~/Library/Caches/ms-playwright:
