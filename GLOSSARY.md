@@ -8,8 +8,7 @@
 - A **review** records favourite and approval choices and annotations for one version.
 - An **annotation** is a numbered note pinned to a point on that version, or to a **box** from that point, its width and height, all measured in fractions from the top left. Handling it adds a response.
 - A **source** is the local Git repository that produced a project’s images. Its name can differ from the display name.
-- A **binding** assigns a project's new annotations to a local Factorium checkout.
-- A **receipt** links one delivered annotation to the review issue it created or joined.
+- A **feedback plan** groups one project's unanswered annotations by screen. Each Ringmaster task identifies the notes to read and answer in Moonlight.
 - The **registry** is the directory where each running provider keeps a file of its own, as the protocol defines. Moonlight reads it to **discover** providers and never starts one.
 - A **live session** is one browser's connection to a provider's scene. The owner's session and each agent's are separate.
 - A **target** is the platform and device family a session or version is for, such as iOS on iPhone, as the profile names it. A visual subject names its target.
@@ -20,18 +19,18 @@
 - A visual subject's **current version** is its latest eligible one. Where none is eligible, its latest is shown, as history.
 - A subject's **standing** is where it stands with its owner: open, requested, approved, reopened with why, or superseded with what to do. The server answers it beside each version and flow; the browser shows it and derives none.
 - A **frame** is what a live session shows now. It is ephemeral until a **capture** turns it into a version.
-- A frame is **marked** by the first note made on it, and **held** beside the store from then until its notes are sent or dropped, though the app moves on. Notes lie on marked frames alone.
+- A frame is **marked** by the first note made on it, and **held** beside the store from then until its notes are saved or dropped, though the app moves on. Notes lie on marked frames alone.
 - 现场 takes notes in **标注**, its default mode, where nothing reaches the app. In **操作 App** the frame acts on the app and takes none.
-- A **live capture** is the version a marked frame becomes when its notes are sent or its context is copied, once for both. It is history: never current, never approved, and it reopens no approval.
+- A **live capture** is the version a marked frame becomes when its notes are saved or its context is copied, once for both. It is history: never current, never approved, and it reopens no approval.
 - A **context** is the Markdown «复制上下文» puts on the clipboard for the owner's own agent: which frames are marked, where, what each mark hits, and how to draw it and write back.
-- A **discussion** is pinned to a selection on a live capture. The agent appends its **entries**: a summary, a proposal, a decision it records of the owner's words, or a change with its commit. It is never delivered unless forwarded as a note.
+- A **discussion** is pinned to a selection on a live capture. The agent appends its **entries**: a summary, a proposal, a decision it records of the owner's words, or a change with its commit. `moonlight forward` turns the selection into one local feedback note and links it to the discussion.
 - An **app** is a project and its source repository, as its providers name them: its iOS and its macOS endpoint are one app. A live session opens on one app and stays with it, and its notes are filed under that project.
 - A **link** to a scene is 现场's address naming a **place**: the app, the target, the scenario and the variant. It only shows: opening one acts on nothing.
-- A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept in the trot-cli ledger.
+- A **flow** is an ordered list of semantic actions with expected transitions and outcome, kept under `qa/flows` in the source repository.
 - An agent **withdraws** a request it no longer means, and **retires** a subject the app no longer draws, each with why: the request stands superseded; a retired subject's versions leave the wall as history until a newer one, and what was asked of it before stands superseded. Neither touches a verdict.
 - A **verdict** is an owner's decision with the owner's identity. A **visual approval** covers one version's appearance. A **flow approval** covers one flow's behavior. An agent's proposal is a request, never a verdict.
 - A verdict is **stale** once the version or flow it covers is no longer current.
 - The **owner key** is the one passkey the owner enrolled. A verdict is its signature over a **statement** of what the verdict covers.
 - A **pending** decision is one the owner made on one subject with ✓, waiting under 待签名 for the passkey: never a verdict. One press signs a **group** statement listing the SHA-256 of each pending statement the page showed, and each becomes a verdict.
 - A live session's **token** opens that session alone. The owner's session also needs the owner's **sign-in**, a passkey signature over a one-time nonce.
-- A **recording** is a live session's actions as the profile's ActionRecords, handed to trot-cli. Moonlight keeps none.
+- A **recording** is a live session's actions as the profile's ActionRecords, available at the session's `recording` endpoint. Moonlight keeps none after the session.

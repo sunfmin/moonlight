@@ -21,7 +21,7 @@ async test "request without --version asks for the review of a project's flow, b
     let asked = ["request", "--project", "Sky", "--flow", "save", "--db", db]
     let (code, out, _) = run([..asked, "--note", "ready"], exe~)
     assert_eq(code, 2, msg=out)
-    assert_true(out.contains("trot-cli explore --target"), msg=out)
+    assert_true(out.contains("flow.json 中指定 target"), msg=out)
     @fs.write_text(
       flow,
       unbound +
@@ -29,7 +29,7 @@ async test "request without --version asks for the review of a project's flow, b
     )
     let (code, out, _) = run([..asked, "--note", "ready"], exe~)
     assert_eq(code, 2, msg=out)
-    assert_true(out.contains("trot-cli replay"), msg=out)
+    assert_true(out.contains("更新 replay.json"), msg=out)
     @fs.write_text(
       root + "/qa/flows/save/replay.json",
       (
@@ -52,16 +52,6 @@ async test "request without --version asks for the review of a project's flow, b
 /// A review edit, posted as `POST /review` posts it: through `handle`.
 async fn edited(db : String, edit : Json) -> @core.Answer {
   @service.handle(Review(edit=edit.stringify()), db~)
-}
-
-///|
-/// `bind`, or `unbind` with no checkout, as the binary asks it.
-async fn bound(
-  db : String,
-  project : String,
-  checkout : String?,
-) -> @core.Answer {
-  @service.handle(Bind(project~, checkout~), db~)
 }
 
 ///|

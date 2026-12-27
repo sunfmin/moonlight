@@ -94,9 +94,9 @@ priv struct Live {
   /// The answers a sending waits for.
   sending : Int32
   /// The notes the last «发反馈» filed, for the link to them in 反馈, and
-  /// where they go.
+  /// the projects they belong to.
   sent : Array[Int32]
-  destinations : Array[String]
+  saved_projects : Array[String]
   /// The contexts «复制上下文» got so far, by their frame; then the whole it
   /// copied, its discussions, and whether the clipboard took it.
   parts : Array[(Int32, String)]
@@ -162,7 +162,7 @@ let no_live : Live = {
   next: 1,
   sending: 0,
   sent: [],
-  destinations: [],
+  saved_projects: [],
   parts: [],
   context: "",
   discussions: [],
@@ -266,8 +266,8 @@ priv enum LiveMsg {
   Return(Int32)
   Resume
   /// Files the notes; the answer for the notes of one marked frame.
-  Deliver
-  Delivered(Array[String], String)
+  SaveNotes
+  NotesSaved(Array[String], String)
   /// Copies the context of every note for the owner's own agent; the answer
   /// for one marked frame, and whether the clipboard took the whole.
   Hand
@@ -401,7 +401,7 @@ extern "js" fn revoke(url : String) -> Unit =
   #| url => { if (url) URL.revokeObjectURL(url) }
 
 ///|
-/// Hands the recording to the owner as a file, for trot-cli.
+/// Hands the recording to the owner as a file.
 extern "js" fn save_recording(
   id : String,
   token : String,
@@ -1177,9 +1177,9 @@ fn live_update(
     Discard => on({ ..l, notes: [], drawing: None, }.pruned(send))
     Return(i) => on(l.back_to(i, send))
     Resume => (with_live({ ..l, viewing: 0, }), @cmd.none)
-    Deliver => on(l.deliver(send))
-    Delivered(tokens, body) => {
-      let (next, cmd) = l.delivered(tokens, body).pruned(send)
+    SaveNotes => on(l.save_notes(send))
+    NotesSaved(tokens, body) => {
+      let (next, cmd) = l.notes_saved(tokens, body).pruned(send)
       let read = if next.sending == 0 {
         fetch_library(send, query=wanted(s))
       } else {

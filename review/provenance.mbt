@@ -233,7 +233,7 @@ pub fn evidence_required(subject : Json) -> String {
         Some(String("visual")) =>
           "这张图没有平台来源，只作历史：请在目标平台的宿主上重新截取后再请求认可"
         Some(String("flow")) =>
-          "这个流程请求没有目标平台，只作历史：请用 trot-cli explore --target 绑定流程，并在目标平台的宿主上重放后再请求认可"
+          "这个流程请求没有目标平台，只作历史：请在 flow.json 中指定 target，并在目标平台的宿主上重放后再请求认可"
         _ => ""
       }
     _ => ""

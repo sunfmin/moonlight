@@ -8,8 +8,6 @@ enum Command {
   Doctor
   Ingest
   Feedback
-  Bind
-  Unbind
   Annotation
   Image
   Discussion
@@ -30,36 +28,6 @@ enum Command {
 ///|
 impl @help.Command for Command with fn help(self) {
   match self {
-    Bind | Unbind => {
-      let args = [
-        @help.Arg::positional(
-          "project",
-          help="Exact display name in this store.",
-        ),
-      ]
-      if self is Bind {
-        args.push(
-          @help.Arg::positional(
-            "checkout",
-            help="Factorium checkout name on this host.",
-          ),
-        )
-      }
-      @help.CommandHelp::new(
-        if self is Bind {
-          "bind"
-        } else {
-          "unbind"
-        },
-        group=by_the_agent,
-        text=if self is Bind {
-          "Override discovery for future annotations with a checkout on this host. Use 发送 for an older unanswered note. Retry failed deliveries in 反馈. Changing the binding leaves queued destinations intact."
-        } else {
-          "Keep future reviews local across imports and restarts until bind, and register no Factorium checkout for the project. Run it before the first ingest to keep a repository out of Factorium. Existing deliveries retain their destination."
-        },
-        args~,
-      )
-    }
     Annotation =>
       @help.CommandHelp::new(
         "annotation",
@@ -104,7 +72,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "discussion",
         group=by_the_agent,
-        text="Read one discussion: its version, project and screen, the selection it is pinned to (`marks`, each a point or a box in fractions from the top left, with the owner's words), and its entries in the order written, each with `kind`, `text`, `agent`, `session` and `at`. A discussion opens when the owner copies a context from 现场 for their own agent; it is never delivered. `feedback` answers every discussion under its version's `discussions`.",
+        text="Read one discussion: its version, project and screen, the selection it is pinned to (`marks`, each a point or a box in fractions from the top left, with the owner's words), and its entries in the order written, each with `kind`, `text`, `agent`, `session` and `at`. A discussion opens when the owner copies a context from 现场 for their own agent. `feedback` answers every discussion under its version's `discussions`.",
         args=[@help.Arg::positional("id", help="Discussion ID.")],
       )
     Discuss =>
@@ -147,20 +115,37 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "forward",
         group=by_the_agent,
-        text="Turn a discussion into a feedback annotation on its version, over its selection, delivered to the project's Factorium checkout like any other note, and add an entry to the discussion pointing at it. Forwarding it again keeps nothing more. Answers `{\"discussion\", \"annotation\", \"checkout\", \"reason\"}`.",
+        text=(
+          #|Turn a discussion's selection into one local feedback annotation. The new entry links to the annotation. Repeating the command reuses it. Answers `{"discussion", "annotation"}`.
+          #|
+          #|With `--plan`, save the same annotation and print its task if unanswered. From the project's directory in the director's Rex pane, run `moonlight forward 3 "Lift the title" --plan | ringmaster plan --crew 'Title review' --plan-file -`.
+        ),
         args=[
           @help.Arg::positional("id", help="Discussion ID."),
           @help.Arg::positional(
             "text",
             help="The feedback, at most 450 characters.",
           ),
+          plan_flag(),
         ],
       )
     Feedback =>
       @help.CommandHelp::new(
         "feedback",
         group=by_the_agent,
-        text="Read each version’s checkout or local-only reason, favourite, approval, annotations and responses. Each annotation has status local, pending, failed, delivered, in_progress or handled. Only a response means handled. Use the annotation id for handle. Each version's `discussions` are the selections the owner copied a context of for an agent, each with its entries in order (`moonlight discussion --help`). A version stands for its target only when `eligibility` is \"\"; `current` marks the one its subject's wall shows, its latest eligible version (else its latest, as history), none for a subject retired (`moonlight retire --help`), and `standing` where its subject stands with the owner, `{\"state\": \"open\" | \"requested\" | \"approved\" | \"reopened\" | \"superseded\"}` with the request's `note`, the approval's `at`, or why, `reason`; a flow of the trot-cli ledger, which feedback does not list, only when the ledger binds it to a target and its last replay record names that target and a runtime that satisfies it (`moonlight request --help`).",
+        text=(
+          #|Read local annotations and replies on each version. A note's status is `local` until `moonlight handle ID "Reply"` records a response, then `handled`. Use the annotation ID, not its number on the image. The version also lists favourites, approvals and `discussions` (`moonlight discussion --help`).
+          #|
+          #|With `--plan`, print one Ringmaster task per screen with unanswered notes, across versions. Select a project with `--project` when several have unanswered notes. With none to answer, the command prints nothing and exits 0. It leaves the notes unchanged. Moonlight never starts workers.
+          #|
+          #|In the director's Rex pane, from the project directory, run `moonlight feedback --project Atlas --plan | ringmaster plan --crew 'Atlas feedback' --plan-file -`. Review the plan before piping it. Each task includes the store path and commands to inspect the images and answer each note. Keep work for later in a GitHub issue.
+          #|
+          #|A version stands for its target only when `eligibility` is "". The project's wall shows the `current` version of each subject, its latest eligible version or its latest as history. A retired subject has none. Its `standing` gives the state and any request note, approval time, pending decision or reason. See `moonlight verdicts --help` for flows and signed decisions.
+        ),
+        args=[
+          @help.Arg::option("project", help="Limit feedback to this project."),
+          plan_flag(),
+        ],
       )
     Handle =>
       @help.CommandHelp::new(
@@ -182,9 +167,9 @@ impl @help.Command for Command with fn help(self) {
         "serve",
         group=by_the_agent,
         text=(
-          #|Recheck local sources, then serve in the foreground on IPv4 loopback until stopped. The owner's Moonlight is not run this way: the service (`moonlight service --help`) keeps it at http://localhost:47127. Run `serve` yourself for a test or for another store, `moonlight serve --db FILE --port 0`.
+          #|Serve in the foreground on IPv4 loopback until stopped. The owner's Moonlight is not run this way: the service (`moonlight service --help`) keeps it at http://localhost:47127. Run `serve` yourself for a test or for another store, `moonlight serve --db FILE --port 0`.
           #|
-          #|Prints `{"url": "http://localhost:PORT"}` once it listens. Give the owner that address: their passkey is of `localhost`. A page opened at `http://127.0.0.1:PORT` is redirected to the same one there; an agent's calls are answered on either. A port another process holds is refused, naming that process, never swapped for another. New annotations go to the displayed checkout. Older local notes need 发送.
+          #|Prints `{"url": "http://localhost:PORT"}` once it listens. Give the owner that address: their passkey is of `localhost`. A page opened at `http://127.0.0.1:PORT` is redirected to the same one there; an agent's calls are answered on either. A port another process holds is refused, naming that process, never swapped for another. Moonlight keeps notes in this store. Read them with `moonlight feedback`.
           #|
           #|In the examples below `url` is that address, the service's `http://localhost:47127` unless you serve another store.
           #|
@@ -194,13 +179,13 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Pin a note as an agent
           #|
-          #|`curl -X POST -H 'X-Moonlight: review' -d '["Pin", 3, 0.25, 0.4, "Button overlaps the tab bar", "agent-7f3a"]' "$url/review"` pins a note on version 3 (a version ID from `feedback` or ingest's receipt) at x 0.25, y 0.4, fractions of the image from its top left. The text is 1 to 500 characters. The last item is a token unique to the note: posting it again changes nothing. A new note answers `{"changed": true}`, with `"annotation": <id>` when it is queued for the project's checkout, and goes where the owner's notes go; read it back with `feedback`. An invalid body answers 400.
+          #|`curl -X POST -H 'X-Moonlight: review' -d '["Pin", 3, 0.25, 0.4, "Button overlaps the tab bar", "agent-7f3a"]' "$url/review"` pins a note on version 3 (a version ID from `feedback` or ingest's receipt) at x 0.25, y 0.4, fractions of the image from its top left. The text is 1 to 500 characters. The last item is a token unique to the note: posting it again changes nothing. A new note answers `{"changed": true}`. Read it back with `moonlight feedback`. An invalid body answers 400.
           #|
           #|## Live scenes
           #|
           #|The 现场 page drives Moonlight Protocol scene providers on loopback, such as the app's iOS and Mac hosts (`tide-xcode live <dir>`) or the protocol's reference fixture. Serve finds each one that registers itself: it reads the protocol's registry, `$XDG_STATE_HOME/moonlight-protocol/providers/` (`~/.local/state` when unset), at its start and every 2 seconds, so a provider that starts appears in `/live/targets` and 现场 without a restart. It takes only one whose url is `http://127.0.0.1:PORT`, whose process runs and whose status answers as its file says, and never starts or stops one. A provider that unregisters leaves at the next look, one that stops answering after three; its open sessions then end: their routes answer 404. `--provider http://127.0.0.1:PORT`, repeated for each host, adds one that does not register, for as long as serve runs. `--no-discover` ignores the registry, for tests and fixtures. With no provider, `/live/targets` answers `connected` false and `POST /live` 409 with `reason` `no-provider`.
           #|
-          #|The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' -d '{"app": "TodoTide", "target": {"platform": "macos", "deviceFamily": "mac"}}' "$url/live"`, which answers `{"id", "token", "app", "target", "runtime", "role"}`; with `"scenario"` and `"variant"` beside them, as a `state` gave them, it starts there, or says in the first `state`'s `lost` why it cannot. `app` is the `name` or the `id` of an app in `GET /live/targets`. It may be left out only when one app alone can serve the target; with several the answer is 409, `reason` `app-ambiguous`, and `error` lists them. A name nobody runs under answers `app-unavailable` with the apps there are. No other app ever stands in for the one named. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,hold,annotate,context,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "version", "annotations"}`. That version is a live capture: history, never current or approved, and it reopens no approval. `context` with `{"frame", "marks": [{"x", "y", "width", "height", "text"}]}` keeps the frame the same way and opens a discussion on the marks, answering `{"project", "version", "discussion", "markdown"}`, the context the owner copies for their own agent (`moonlight discuss --help`); `annotate` or `context` given that `version` keeps the frame on it, not again. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app, and one whose `moonlight:app` has an empty `project` or `origin` is refused in the same words. In 现场 the owner's notes lie across frames, scenes and apps (ADR 0018): `POST /live/$id/hold` with `{"frame"}` keeps that frame beside the store as it is and answers `{"held"}`, an id; `POST /held/$held/{annotate,context}` with the header `X-Moonlight: live` then takes `notes` or `marks` as above, though the app has moved on or the session ended, and `/held/$held/release` lets the frame go. At most 64 are held, the oldest let go first. `GET /live/scenes` answers every app's scenes, to the owner alone. `recording` gives what the session did, for trot-cli: `{"kind": "moonlight.recording", "version": 1, "profile", "scenario", "variant", "actions"}`, `scenario` and `variant` those it shows now, `actions` the profile's ActionRecords in order, each `{"state", "action", "outcome"}`. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`. `state` answers the session's `app`, `{"id", "name"}`; one whose provider now shows another app answers 409 `app-changed`, and needs a new session.
+          #|The owner signs in with their passkey on `http://localhost` and controls their own session. An agent opens its own with `curl -X POST -H 'X-Moonlight: live' -d '{"app": "TodoTide", "target": {"platform": "macos", "deviceFamily": "mac"}}' "$url/live"`, which answers `{"id", "token", "app", "target", "runtime", "role"}`; with `"scenario"` and `"variant"` beside them, as a `state` gave them, it starts there, or says in the first `state`'s `lost` why it cannot. `app` is the `name` or the `id` of an app in `GET /live/targets`. It may be left out only when one app alone can serve the target; with several the answer is 409, `reason` `app-ambiguous`, and `error` lists them. A name nobody runs under answers `app-unavailable` with the apps there are. No other app ever stands in for the one named. It then calls `/live/$id/{state,scenarios,inspect,frame,recording}` with the header `X-Moonlight-Live: $token`, and `POST /live/$id/{select,reset,reload,act,capture,hold,annotate,context,close}` with both headers. A token opens only its own session; no session reaches the owner's. A frame is never kept: only `capture` with `{"project", "screen"}` makes it a version, with the scene state it shows as provenance; or `annotate` with `{"frame", "notes": [{"x", "y", "width", "height", "text", "token"}]}`, notes the owner made on that frame (`frame` the number `state` gave), each a point or a box from it in fractions from the top left: it keeps the frame as a version of the scene's title under the app's project, as a provider of profile 1.4 answers it (`moonlight:app`), made when none has that name, with every note on it and the app's source as the project's, and answers `{"project", "version", "annotations"}`. That version is a live capture: history, never current or approved, and it reopens no approval. `context` with `{"frame", "marks": [{"x", "y", "width", "height", "text"}]}` keeps the frame the same way and opens a discussion on the marks, answering `{"project", "version", "discussion", "markdown"}`, the context the owner copies for their own agent (`moonlight discuss --help`); `annotate` or `context` given that `version` keeps the frame on it, not again. `state` answers `annotation`, "" when the session can be annotated, else why: a provider older than 1.4 names no app, and one whose `moonlight:app` has an empty `project` or `origin` is refused in the same words. In 现场 the owner's notes lie across frames, scenes and apps (ADR 0018): `POST /live/$id/hold` with `{"frame"}` keeps that frame beside the store as it is and answers `{"held"}`, an id; `POST /held/$held/{annotate,context}` with the header `X-Moonlight: live` then takes `notes` or `marks` as above, though the app has moved on or the session ended, and `/held/$held/release` lets the frame go. At most 64 are held, the oldest let go first. `GET /live/scenes` answers every app's scenes, to the owner alone. `recording` gives the session’s actions as `{"kind": "moonlight.recording", "version": 1, "profile", "scenario", "variant", "actions"}`, `scenario` and `variant` those it shows now, `actions` the profile's ActionRecords in order, each `{"state", "action", "outcome"}`. A provider that restarts loses the scene: the session reconnects at its scenario's start and `state` says so once in `lost`. `state` answers the session's `app`, `{"id", "name"}`; one whose provider now shows another app answers 409 `app-changed`, and needs a new session.
           #|
           #|## How long a provider may take
           #|
@@ -208,11 +193,11 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|## Where a live note's project comes from
           #|
-          #|`moonlight:app` gives `project`, `origin` and `root`. `origin` is the repository's Git origin: an `https`, `http`, `ssh` or `git` URL, the `user@host:path` form, or a local path or `file://` URL that exists. Two origins are the same repository when their host and path are, whatever the scheme, the user or a final `.git`. `root` is used when the Git repository there has that origin; otherwise, or with `root` empty, the Factorium checkout with that origin is. When neither is found, as for a repository with no origin remote, the notes are kept in Moonlight, and the project stays without a checkout until `moonlight bind` or `moonlight ingest --repo` names one.
+          #|`moonlight:app` gives `project`, `origin` and `root`. `origin` is the repository's Git origin: an `https`, `http`, `ssh` or `git` URL, the `user@host:path` form, or a local path or `file://` URL that exists. Two origins are the same repository when their host and path are, whatever the scheme, the user or a final `.git`. Moonlight uses `root` for flows and revision information when the Git repository there has that origin. The notes stay in Moonlight even when no local repository matches.
           #|
           #|## Read what the page reads
           #|
-          #|These answer JSON without a token: `GET /library` (the overview; `?project=NAME` or `?version=ID` one project's versions), `GET /verdicts` (as `moonlight verdicts`), `GET /pending` (its `pending`, as `{"pending": [...]}`), and `GET /flows`, every flow in `qa/flows/` of each project whose source repository is known: `{"flows": [{"project", "flow", "title", "target", "standing", "steps"}]}`, `standing` `{"state": "open" | "requested" | "approved" | "reopened" | "pending" | "superseded"}` with its `note`, `at`, `decision` or `reason`. A flow missing there has no known source (`moonlight ingest --repo`) or a `flow.json` that is not trot-cli's.
+          #|These answer JSON without a token: `GET /library` (the overview; `?project=NAME` or `?version=ID` one project's versions), `GET /verdicts` (as `moonlight verdicts`), `GET /pending` (its `pending`, as `{"pending": [...]}`), and `GET /flows`, every flow in `qa/flows/` of each project whose source repository is known: `{"flows": [{"project", "flow", "title", "target", "standing", "steps"}]}`, `standing` `{"state": "open" | "requested" | "approved" | "reopened" | "pending" | "superseded"}` with its `note`, `at`, `decision` or `reason`. A flow missing there has no known source (`moonlight ingest --repo`) or an invalid `flow.json`.
           #|
           #|## Targets
           #|
@@ -260,7 +245,7 @@ impl @help.Command for Command with fn help(self) {
         args=[
           @help.Arg::positional("verb", help="What to do.", values=[
             (
-              "install", "Writes the agent to ~/Library/LaunchAgents, with this shell's PATH, and loads it, in place of one loaded before. Run it from a shell that finds git and factorium, with this user logged in to the Mac's desktop. Answers `installed`, its file, `service`, its label, `url`, and `findings`, what keeps it from its port.",
+              "install", "Writes the agent to ~/Library/LaunchAgents, with this shell's PATH, and loads it, in place of one loaded before. Run it from a shell that finds git, with this user logged in to the Mac's desktop. Answers `installed`, its file, `service`, its label, `url`, and `findings`, what keeps it from its port.",
             ),
             (
               "remove", "Ends the agent and deletes its file. The store stays. Answers `removed`, whether there was a file, and `file`.",
@@ -312,26 +297,26 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Read the owner's verdicts, each with what it covers and whether it still does, the agents' requests, and the owner's decisions waiting for the passkey.
           #|
-          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...], "pending": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant", "target"}` or `{"kind": "flow", "project", "flow", "target"}`, a flow's `target` the one its trot-cli ledger binds it to; a subject without `target`, kept before targets, is history and takes no new verdict. A visual subject's `variant` is a label, not the provider's JSON: `--variant` as given for a PNG, else the variant's locale, appearance, `width×height` and `textCategory` joined by spaces, the empty ones left out, then ` · ` and its `id` when it has one, such as `es light 393×852 accessibility3 · iphone-6.3-es`. To match a capture to a verdict, compare that label, not the `id` alone. A visual verdict's `covers` names the version, its digest and the `runtime` that rendered it. A request is `{"id", "subject", "note", "at", "superseded"}`, `superseded` saying why and what to do when its subject can take no verdict, `已撤回：` and the reason when an agent withdrew it, `已退役：` and the reason when its subject was retired after it (`moonlight retire --help`), else "". `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. A flow request or verdict counts only while the ledger binds the flow to the subject's target and the flow's last replay record names that target and a device runtime of its family; else a request answers `superseded` and a verdict `current` false, with what to do: bind the flow with `trot-cli explore --target` and replay it on its target's host. `current` is also false once a new version replaces the covered one, the flow's target changes in the ledger, or its steps or script change. `reason` then says which. A pending decision is `{"id", "subject", "name", "decision", "covers", "sha256", "at", "stale"}`: the owner decided it on its own, and it waits under 待签名 for the press that signs the group. It is never a verdict, and nothing should act on it.
+          #|Answers `{"owner": {"credential", "key", "public_key", "enrolled"} | null, "verdicts": [...], "requests": [...], "pending": [...]}`. A verdict is `{"id", "subject", "decision", "covers", "source", "at", "verified", "current", "reason", "evidence"}`. `subject` is `{"kind": "visual", "project", "screen", "scenario", "variant", "target"}` or `{"kind": "flow", "project", "flow", "target"}`, a flow's `target` the one its ledger binds it to; a subject without `target`, kept before targets, is history and takes no new verdict. A visual subject's `variant` is a label, not the provider's JSON: `--variant` as given for a PNG, else the variant's locale, appearance, `width×height` and `textCategory` joined by spaces, the empty ones left out, then ` · ` and its `id` when it has one, such as `es light 393×852 accessibility3 · iphone-6.3-es`. To match a capture to a verdict, compare that label, not the `id` alone. A visual verdict's `covers` names the version, its digest and the `runtime` that rendered it. A request is `{"id", "subject", "note", "at", "superseded"}`, `superseded` saying why and what to do when its subject can take no verdict, `已撤回：` and the reason when an agent withdrew it, `已退役：` and the reason when its subject was retired after it (`moonlight retire --help`), else "". `decision` is `approve` or `reopen`, and the latest verdict on a subject decides it. A flow request or verdict counts only while the ledger binds the flow to the subject's target and the flow's last replay record names that target and a device runtime of its family; else a request answers `superseded` and a verdict `current` false, with what to do: set the flow's `target` in `flow.json` and replay it on that target's host. `current` is also false once a new version replaces the covered one, the flow's target changes in the ledger, or its steps or script change. `reason` then says which. A pending decision is `{"id", "subject", "name", "decision", "covers", "sha256", "at", "stale"}`: the owner decided it on its own, and it waits under 待签名 for the press that signs the group. It is never a verdict, and nothing should act on it.
           #|
           #|Trust a verdict only when `verified` is true and `owner.key` equals the fingerprint you pinned. `verified` means the enrolled owner's passkey signed the verdict's statement, alone or in a group, and the chain of `previous` statements holds. `evidence` is `{"statement", "group", "credential", "authenticator", "client", "signature"}`, the last three base64. `group` is "" for a verdict signed alone. Otherwise it is the group statement `{"moonlight": "verdict-group/1", "members": [...]}` the one press signed: each member is the hex SHA-256 of a statement, and one of them must be that of `statement`. `owner.public_key` is the passkey's public key, base64 DER SubjectPublicKeyInfo, and `owner.key` is its SHA-256. The owner sees the same key in the browser, under 反馈, with a button that copies it: pin it there, not from an agent. To check a verdict alone with the pinned key: (1) the signed text is `group` when it is not "", else `statement`; for a group, `printf %s "$statement" | openssl dgst -sha256 -r` must be one of its `members`. (2) In `client`, JSON once decoded, `type` is `webauthn.get`, `origin` is `http://localhost:` and a port, and `challenge` is the base64url, unpadded, of the SHA-256 of the signed text's UTF-8 bytes. (3) `authenticator` starts with the SHA-256 of `localhost`, and its byte 33 has bits 0x01 and 0x04 set (user present, verified). (4) `base64 -d` the key to `key.der`, `signature` to `sig`, `authenticator` to `auth` and `client` to `client`; `cat auth > msg; openssl dgst -sha256 -binary client >> msg`; then `openssl dgst -sha256 -verify key.der -keyform DER -signature sig msg` prints `Verified OK`. (5) `statement`'s `previous` is the SHA-256 hex of the statement of the verdict before it on the same subject, "" for the first. A group whose text was edited fails (2). A member edited or added fails (1), and one replayed fails (5); either way the group's other members still verify.
           #|
           #|## A real verdict for a test fixture
           #|
-          #|A tool that checks verdicts tests on real ones, made with no owner and no device, in a store of its own: Moonlight's own tests make them this way (`tests/owner.mjs`). (1) `moonlight --db FILE unbind Fixture`, then `moonlight --db FILE ingest Fixture --shot Home=home.json` with a Capture (`ingest --help`): a PNG alone is never approved. (2) `moonlight serve --db FILE --port 0` prints its `url`. (3) In Chromium, driven by Playwright (`playwright-core`), give the page a passkey before it opens: `cdp = await page.context().newCDPSession(page)`, `cdp.send('WebAuthn.enable')`, then `cdp.send('WebAuthn.addVirtualAuthenticator', {options: {protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true}})`. (4) Open `url` + `/#version=ID` and click `.tools .approve` (认可), then `.verdict.pending .go` (待签名), then `.seal .press` (用通行密钥签名), which enrolls the passkey as the owner and signs; wait for `.signing .empty`. Decide several versions before the press for a group of several members. (5) `moonlight --db FILE verdicts` answers them `verified`, with `owner.key` the fingerprint to pin. The press signs a group even for one decision, so its `group` is not "". Each run makes a new owner key: keep one run's `verdicts` output, or its store, as the fixture.
+          #|A tool that checks verdicts tests on real ones, made with no owner and no device, in a store of its own: Moonlight's own tests make them this way (`tests/owner.mjs`). (1) `moonlight --db FILE ingest Fixture --shot Home=home.json` with a Capture (`ingest --help`): a PNG alone is never approved. (2) `moonlight serve --db FILE --port 0` prints its `url`. (3) In Chromium, driven by Playwright (`playwright-core`), give the page a passkey before it opens: `cdp = await page.context().newCDPSession(page)`, `cdp.send('WebAuthn.enable')`, then `cdp.send('WebAuthn.addVirtualAuthenticator', {options: {protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true}})`. (4) Open `url` + `/#version=ID` and click `.tools .approve` (认可), then `.verdict.pending .go` (待签名), then `.seal .press` (用通行密钥签名), which enrolls the passkey as the owner and signs; wait for `.signing .empty`. Decide several versions before the press for a group of several members. (5) `moonlight --db FILE verdicts` answers them `verified`, with `owner.key` the fingerprint to pin. The press signs a group even for one decision, so its `group` is not "". Each run makes a new owner key: keep one run's `verdicts` output, or its store, as the fixture.
         ),
       )
     Request =>
       @help.CommandHelp::new(
         "request",
         group=by_the_agent,
-        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its trot-cli ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a runtime that satisfies it, on device of its family or in a compatibility mode the target accepts: else it is refused with what to do, `trot-cli explore --target` to bind it and a replay on its target's host. The request names the flow's target. `--withdraw <id> --reason <why>` takes back a request `verdicts` lists, such as one asked of a screen since redrawn: it is kept, `verdicts` answers it `superseded` with `已撤回：` and the reason, and its subject no longer shows 代理请求认可. A verdict is never touched. To take back every request of a subject the app no longer draws, retire it (`moonlight retire --help`).",
+        text="Ask the owner to review a version or a flow. An agent never approves: this keeps a request beside the subject until the owner decides in the browser. A version must stand for its target (`feedback` answers `eligibility` \"\"): one of unknown provenance or another host's is refused with what to do. A flow must be bound to a target in its ledger, and its last replay record (`qa/flows/<flow>/replay.json`) must name that target and a runtime that satisfies it, on device of its family or in a compatibility mode the target accepts: else it is refused with what to do, set `target` in `flow.json` and replay it on that target's host. The request names the flow's target. `--withdraw <id> --reason <why>` takes back a request `verdicts` lists, such as one asked of a screen since redrawn: it is kept, `verdicts` answers it `superseded` with `已撤回：` and the reason, and its subject no longer shows 代理请求认可. A verdict is never touched. To take back every request of a subject the app no longer draws, retire it (`moonlight retire --help`).",
         args=[
           @help.Arg::option("version", help="Version ID from feedback."),
           @help.Arg::option("project", help="Project of the flow, with --flow."),
           @help.Arg::option(
             "flow",
-            help="Flow name in the project's trot-cli ledger.",
+            help="Flow name in the project's flow ledger.",
           ),
           @help.Arg::option("note", help="What changed, for the owner."),
           @help.Arg::option(
@@ -380,7 +365,7 @@ impl @help.Command for Command with fn help(self) {
       @help.CommandHelp::new(
         "ingest",
         group=by_the_agent,
-        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. A shot ending in `.json` is the Moonlight Protocol's Capture, kept with its state and observation and judged by the profile's rule against its target (`moonlight serve --help`, Targets); its own state names its scenario and variant, which --scenario and --variant set for a PNG. A PNG alone has unknown provenance and is never approved. Matching current versions are reused, only when their runtime and evidence match too. After validation, identify the Git origin from the PNGs or --repo and, for a repository `factorium checkout list` lacks, run `factorium checkout add <name> <root> --base <default branch> --proving proving`, which puts it under Factorium; a new note retries it. To keep a repository out of Factorium, such as a generated fixture, run `moonlight unbind <project>` before its first ingest: --repo then records the root, for its flows, and registers nothing. The receipt lists version IDs, revisions, digests and checkout or a local-only reason. --dry-run skips registration and binding.",
+        text="Save a local batch. Run `moonlight ingest Atlas --shot Map=map.png --shot List=list.png`. A shot ending in `.json` is the Moonlight Protocol's Capture, kept with its state and observation and judged by the profile's rule against its target (`moonlight serve --help`, Targets); its own state names its scenario and variant, which --scenario and --variant set for a PNG. A PNG alone has unknown provenance and is never approved. Matching current versions are reused, only when their runtime and evidence match too. Moonlight uses the shots’ Git repository or `--repo` for source revisions and flows. The receipt lists version IDs, revisions and digests. `--dry-run` previews the batch without saving images or versions.",
         args=[
           @help.Arg::positional("project", help="Project name."),
           @help.Arg::option(
@@ -444,11 +429,11 @@ fn manual() -> @help.Help[Command] {
       #|2. Run `moonlight service install` once on a host, and open http://localhost:47127: it stays there, across crashes, logins and upgrades. Select a project, open an image, tap a point and save a note. Use the heart to save a favourite. Only the owner approves, with the check mark and their passkey on `http://localhost`; an agent runs `moonlight request` instead, and reads verdicts with `moonlight verdicts`.
       #|3. In a second terminal run `moonlight feedback`. For annotation ID 1 run `moonlight handle 1 "Adjusted spacing"`. The studio shows the response automatically.
       #|
-      #|Use the same `--db` path for all commands. Check the destination before saving. For external renders add `--repo /path/to/atlas` to ingest. Override with `moonlight bind Atlas atlas` or keep notes local with `moonlight unbind Atlas`. See `moonlight serve --help` for Rex forwarding.
+      #|Use the same `--db` path for all commands. For external renders add `--repo /path/to/atlas` to ingest. See `moonlight feedback --help` for a Ringmaster plan and `moonlight serve --help` for Rex forwarding.
       #|
       #|While it runs, a command may keep a directory `moonlight-<name>.<pid>.<random>` in `$TMPDIR` (`/tmp` where that names no directory), `<pid>` its own, and removes it as it ends; so do Moonlight's own tests. One whose process has ended was left by a killed run and is safe to delete. `warren-bundle.<pid>.<random>` in `/tmp` is from a build of Moonlight, not from using it.
       #|
-      #|Commands answer one JSON object on stdout. Help and version print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
+      #|Commands answer one JSON object on stdout. Help, version and `--plan` print text. A refusal is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, its exit code the first fault's; each code is one of:
       #|
       #|{table:refusal}
     ),
@@ -460,8 +445,6 @@ fn manual() -> @help.Help[Command] {
       ),
     ],
     commands=[
-      Bind,
-      Unbind,
       Annotation,
       Image,
       Discussion,
@@ -502,6 +485,12 @@ fn manual() -> @help.Help[Command] {
 ///|
 /// Prints `answer` and exits with its code.
 fn finish(answer : @core.Answer) -> Unit {
+  if answer is Plan(text~) {
+    if text != "" {
+      @output.words(text)
+    }
+    return
+  }
   @output.answer(ToJson::to_json(answer))
   let code = answer.exit_code().get()
   if code != 0 {
@@ -529,6 +518,14 @@ fn store_option() -> @help.Arg {
   @help.Arg::option(
     "store",
     help="Require this store identity from annotation.",
+  )
+}
+
+///|
+fn plan_flag() -> @help.Arg {
+  @help.Arg::flag(
+    "plan",
+    help="Print a Ringmaster plan for unanswered notes instead of JSON.",
   )
 }
 
@@ -589,12 +586,6 @@ async fn main {
             scenario=value(args, "scenario"),
             variant=value(args, "variant"),
           )
-        Bind =>
-          Bind(
-            project=value(args, "project"),
-            checkout=Some(value(args, "checkout")),
-          )
-        Unbind => Bind(project=value(args, "project"), checkout=None)
         Annotation =>
           Annotation(
             id=value(args, "id"),
@@ -619,8 +610,25 @@ async fn main {
             after=value(args, "after"),
             proposal=value(args, "proposal"),
           )
-        Forward => Forward(id=value(args, "id"), text=value(args, "text"))
-        Feedback => Feedback
+        Forward =>
+          Forward(
+            id=value(args, "id"),
+            text=value(args, "text"),
+            plan=args.flags.get("plan").unwrap_or(false),
+          )
+        Feedback => {
+          let project = value(args, "project")
+          if args.values.contains("project") && project.trim() == "" {
+            return finish(@core.Answer::usage("expected a project name"))
+          }
+          if args.flags.get("plan").unwrap_or(false) {
+            FeedbackPlan(project~)
+          } else if project != "" {
+            Library(project~, version=0)
+          } else {
+            Feedback
+          }
+        }
         Handle =>
           Handle(
             id=value(args, "id"),

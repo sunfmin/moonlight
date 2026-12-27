@@ -1,8 +1,8 @@
 // The acceptance fixture: each scenario's stage (its own copy of the
-// program, store, tracker, reference provider, server and browser), the
+// program, store, reference provider, server and browser), the
 // named store states a scenario starts from, and the pictures it keeps.
 // The states are built through the CLI and HTTP; the few writes neither
-// offers (fixed times, fake receipts, a schema of old) are here and only
+// offers (fixed times, a schema of old) are here and only
 // here, so a migration that moves a column breaks this file alone.
 import {chromium} from 'playwright-core'
 import {startReferenceProvider} from 'moonlight-protocol/conformance/provider.mjs'
@@ -12,7 +12,7 @@ import {once} from 'node:events'
 import http from 'node:http'
 import {createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
-import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {copyFileSync,mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
@@ -78,14 +78,15 @@ export async function main(meta,scenario,options) {
 }
 
 // A disposable directory holding a copy of the program at `program`, its
-// store `db` and an empty tracker, with nothing else on PATH; servers on
+// store `db` and nothing else on PATH, with servers on
 // the reference provider; and one headless Chromium.
 export async function stage(program,{db='reviews.db'}={}) {
   const cwd=mkdtempSync(join(tmpdir(),'moonlight-'))
   const exe=join(cwd,'moonlight')
   copyFileSync(program,exe)
-  const env={...process.env,PATH:cwd,FACTORIUM_DB:join(cwd,'tracker.json'),MOONLIGHT_DB:join(cwd,db),XDG_STATE_HOME:join(cwd,'state')}
-  const cli=(...args)=>JSON.parse(execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000}))
+  const env={...process.env,PATH:cwd,MOONLIGHT_DB:join(cwd,db),XDG_STATE_HOME:join(cwd,'state')}
+  const run=(...args)=>execFileSync(exe,args,{cwd,env,encoding:'utf8',timeout:15000})
+  const cli=(...args)=>JSON.parse(run(...args))
   const scenes=await provider()
   const browser=await chromium.launch({
     // Keep scaled PNG edges identical across full and partial tile repaints.
@@ -93,7 +94,7 @@ export async function stage(program,{db='reviews.db'}={}) {
   })
   const servers=[]
   const errors=[]
-  const t={cwd,exe,env,cli,browser,scenes,errors,url:'',images:[]}
+  const t={cwd,exe,env,run,cli,browser,scenes,errors,url:'',images:[]}
   // `provider:false` starts it as the owner may, with no app connected: it
   // finds those registered under the stage's `cwd`, never this host's.
   t.start=async({provider=true}={})=>{
@@ -246,11 +247,7 @@ export function pinTimes(t) {
     ${made} UPDATE requests SET at=${at('request')};`)
 }
 
-// The reviewed library with the receipt history render.mjs pictures: two
-// more notes, Atlas bound to atlas by hand, fixed times, receipts of a
-// worker on atlas #5, and a failed delivery for Grove's note that its next
-// retry turns into issue #8, with no tracker on PATH. `refail` puts that
-// failure back.
+// The reviewed library with two more unanswered notes and fixed times.
 export async function rendered(t) {
   const receipts=await reviewed(t)
   pinTimes(t)
@@ -260,39 +257,24 @@ export async function rendered(t) {
   await review(t,['Pin',lake,.6,.25,'Increase contrast','second'])
   await review(t,['Pin',grove,.25,.3,'Tighten spacing','third'])
   await t.stop()
-  t.cli('bind','Atlas','atlas')
   sql(t,`
     UPDATE annotations SET saved=strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-15 16:30:00',id||' minutes');
-    INSERT INTO deliveries(annotation,checkout,issue,action,progress,worker) VALUES
-      (1,'atlas',5,'created','working','worker-7'), (2,'atlas',5,'appended','working','worker-7');
-    INSERT INTO deliveries(annotation,checkout,failure) VALUES (3,'grove','Factorium 命令不可用或超时');
-    CREATE TRIGGER confirm AFTER UPDATE OF attempt ON deliveries WHEN new.annotation=3 BEGIN
-      UPDATE deliveries SET issue=8,action='created' WHERE annotation=3;
-    END;
     UPDATE events SET at='2026-01-15T16:57:00Z';
-    INSERT INTO events VALUES (1,'created','atlas #5','2026-01-15T16:31:10Z'),
-      (2,'appended','atlas #5','2026-01-15T16:32:05Z'),(1,'working','worker-7','2026-01-15T16:45:00Z');
   `)
   return receipts
 }
 
-// Grove's note's delivery failed again, as `rendered` left it.
-export function refail(t) {
-  sql(t,"UPDATE deliveries SET issue=0,action='',failure='Factorium 命令不可用或超时' WHERE annotation=3")
-}
-
-// Points `project`'s source repository at `root`, which no CLI sets for a
-// project bound by hand.
+// Point the project at a fixture containing its flow ledger.
 export function sourceRoot(t,project,root) {
   sql(t,'UPDATE sources SET root=? WHERE project=?',root,project)
 }
 
-// Makes every receipt of a delivery fail to commit, as if the server
-// stopped between the tracker's answer and the store's, until the function
-// it answers is called.
-export function loseReceipts(t) {
-  sql(t,"CREATE TRIGGER interrupt BEFORE UPDATE OF issue ON deliveries BEGIN SELECT RAISE(ABORT,'lost receipt'); END")
-  return ()=>sql(t,'DROP TRIGGER interrupt')
+// Private source evidence stays out of the browser and database export.
+export function source(t,project) {
+  const db=new DatabaseSync(t.env.MOONLIGHT_DB,{readOnly:true})
+  try {
+    return db.prepare('SELECT root,origin,mode FROM sources WHERE project=?').get(project)
+  } finally {db.close()}
 }
 
 // Takes the store back to the schema of version 3, undoing each migration
@@ -307,7 +289,12 @@ export function schema3(t) {
     DROP TABLE requests; DROP TABLE verdicts; DROP TABLE owners;
     ALTER TABLE versions DROP COLUMN scenario; ALTER TABLE versions DROP COLUMN variant;
     ALTER TABLE versions DROP COLUMN source; ALTER TABLE versions DROP COLUMN provenance;
-    DROP TABLE sources; ALTER TABLE deliveries DROP COLUMN origin;
+    DROP TABLE sources;
+    CREATE TABLE bindings(project TEXT PRIMARY KEY, checkout TEXT NOT NULL);
+    CREATE TABLE deliveries(annotation INTEGER PRIMARY KEY REFERENCES annotations,
+      checkout TEXT NOT NULL, attempt INTEGER NOT NULL DEFAULT 1, target INTEGER NOT NULL DEFAULT 0,
+      issue INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL DEFAULT '', failure TEXT NOT NULL DEFAULT '',
+      progress TEXT NOT NULL DEFAULT '', worker TEXT NOT NULL DEFAULT '');
     PRAGMA user_version=3;
     INSERT INTO annotations(version,x,y,body,token) VALUES(1,.1,.4,'old','old');`)
 }
@@ -335,8 +322,8 @@ function sql(t,query,...params) {
 const RENDERS='_build/renders'
 
 // Writes a stable picture of `page` as `screen` in `state` under
-// _build/renders, and records it in `images`, for `publish`.
-export function shooter(page,{images,touch,width,appearance}) {
+// _build/renders.
+export function shooter(page,{width,appearance}) {
   return async function capture(screen,state) {
     await page.mouse.move(0,0)
     await settle(page)
@@ -345,7 +332,6 @@ export function shooter(page,{images,touch,width,appearance}) {
       [...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth)
         .map(e=>e.tagName+'.'+e.className).slice(-5).join(' '))
     assert.equal(wide,'',screen)
-    const variants={language:'zh-Hans',width:touch?'narrow':'wide',appearance,input:touch?'touch':'mouse'}
     const name=[screen,state,width,appearance].join('-')+'.png'
     const options={animations:'disabled',caret:'hide'}
     // The picture is settled when two shots in a row are equal: under load a
@@ -368,18 +354,7 @@ export function shooter(page,{images,touch,width,appearance}) {
     }
     mkdirSync(RENDERS,{recursive:true})
     writeFileSync(RENDERS+'/'+name,first)
-    images[name]={screen,state,variants,scale:1}
   }
-}
-
-// Adds `images` to the lightbox manifest of _build/renders, each scenario's
-// beside the others'.
-export function publish(images) {
-  const file=RENDERS+'/lightbox.json'
-  const manifest=existsSync(file)?JSON.parse(readFileSync(file,'utf8'))
-    :{kind:'lightbox.manifest',version:1,images:{}}
-  Object.assign(manifest.images,images)
-  writeFileSync(file,JSON.stringify(manifest,null,2))
 }
 
 // Draw a fictional trail log in the test browser. No network or sample files.

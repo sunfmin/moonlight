@@ -3,8 +3,6 @@
 pub(all) struct Version {
   id : Int32
   project : String
-  checkout : String
-  reason : String
   screen : String
   digest : String
   revision : Int32
@@ -60,7 +58,7 @@ pub(all) struct Mark {
 
 ///|
 /// A discussion: what an agent and the owner said about a selection on a
-/// live capture, as the agent recorded it. It is never delivered.
+/// live capture, as the agent recorded it.
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) struct Discussion {
   id : Int32
@@ -75,7 +73,7 @@ pub(all) struct Discussion {
 /// `proposal`, `decision` (the agent's report of the owner's choice, never
 /// a verdict), `change` (with its `commit`, and the version captured after
 /// it, `after`, or 0), or `feedback`, the discussion forwarded as
-/// `annotation`, whose delivery is `checkout` and `issue`. `session` is the
+/// `annotation`. `session` is the
 /// agent's session reference, "" for none; `proposal` the proposal a
 /// decision chose, or 0.
 #derive(Eq, ToJson, @json.FromJson)
@@ -89,8 +87,6 @@ pub(all) struct Entry {
   commit : String
   after : Int32
   annotation : Int32
-  checkout : String
-  issue : Int32
   at : String
 }
 
@@ -108,12 +104,6 @@ pub(all) struct Annotation {
   response : String
   saved : String
   status : String
-  checkout : String
-  attempt : Int32
-  issue : Int32
-  action : String
-  failure : String
-  progress : String
   events : Array[Event]
 }
 
@@ -128,19 +118,12 @@ pub(all) struct Event {
 ///|
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) enum Edit {
-  Send(Int32, Int32)
   Favourite(Int32, Bool)
   Pin(Int32, Double, Double, String, String)
 }
 
 ///|
-pub let review_title : String = "处理画面反馈"
-
-///|
-pub let review_description : String = "查看每条标注所在版本的原图和位置，对照当前画面核实问题。按需调整并验证，逐条回复处理结果。"
-
-///|
-/// A flow of a project's trot-cli ledger, read where it lives: its steps are
+/// A flow of a project's ledger, read where it lives: its steps are
 /// the route and each state on it.
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) struct Flow {
@@ -389,8 +372,6 @@ pub fn place(x : Double, y : Double, width : Double, height : Double) -> String 
 #derive(Eq, ToJson, @json.FromJson)
 pub(all) struct Listing {
   project : String
-  checkout : String
-  reason : String
   cover : Int32
   submission : Int32
   submitted : String

@@ -29,8 +29,6 @@ async fn capture(
   }
   let root = store.read(tx => root_of(tx, project))
   let revision = if root == "" { "" } else { head(root) }
-  let lock = store_lock(db)
-  defer lock.close()
   Images::beside(db).keep(shot)
   let (versions, changed) = store.write(dry_run=false, tx => {
     save(tx, project, [(shot, assess(shot, state, digest~, latest~, revision~))])
@@ -92,22 +90,13 @@ fn live_notes(json : Json) -> Array[(@review.Mark, String)]? {
 }
 
 ///|
-/// The repository the provider named as its app's source: its Git `origin`
-/// and local `root`, the root checked against the origin; else, with no
-/// root or another repository there, the Factorium checkout whose
-/// repository has that origin. None when neither is found here.
+/// A provider's local repository is usable only when its Git origin matches.
 async fn live_source(url : String, root : String) -> Repository? {
   let key = origin(root, url) catch { _ => return None }
   if root != "" &&
     (Some(repository(root)) catch { _ => None }) is Some(repo) &&
     repo.key == key {
     return Some(repo)
-  }
-  let entries = checkouts() catch { _ => return None }
-  for c in entries {
-    if c.repository() is Some(repo) && repo.key == key {
-      return Some(repo)
-    }
   }
   None
 }
@@ -120,9 +109,7 @@ async fn live_source(url : String, root : String) -> Repository? {
 /// answered it, matched by name and made when none has it; a frame already
 /// captured, `f.version`, is not captured again. It is history only: never
 /// current, never approved, and it reopens no approval (ADR 0010). The
-/// source the provider answered, `f.origin` and `f.root`, becomes the
-/// project's source, from which its checkout is found or registered (ADR
-/// 0002 and 0009).
+/// provider's verified repository gives the project its local source.
 async fn[T] keep_frozen(
   store : @db.Store,
   db : String,
@@ -149,13 +136,9 @@ async fn[T] keep_frozen(
     Found(repo) => head(repo.root)
     _ => ""
   }
-  let lock = store_lock(db)
-  defer lock.close()
-  store.write(dry_run=false, tx => remember(tx, f.project, source, true))
-  |> ignore
-  reconcile(store, f.project)
   Images::beside(db).keep(shot)
   store.write(dry_run=false, tx => {
+    remember(tx, f.project, source, true)
     let kept = tx.query(
       "SELECT id FROM history WHERE id=? AND project=? AND eligibility=?",
       [Int(f.version), Text(f.project), Text(@review.live_capture)],
@@ -185,9 +168,7 @@ async fn[T] keep_frozen(
 
 ///|
 /// Files the notes made on one frozen live frame, in one submission (ADR
-/// 0009), kept on its live capture (`keep_frozen`), and delivers them from
-/// the project's checkout (ADR 0002). A project that stays unbound keeps
-/// them.
+/// 0009), kept on its live capture (`keep_frozen`).
 async fn annotate(
   store : @db.Store,
   db : String,
@@ -197,24 +178,22 @@ async fn annotate(
   guard live_notes(notes) is Some(notes) else {
     raise Declined("each note needs a point or a box on the frame, and text")
   }
-  let (id, ids, (checkout, reason)) = keep_frozen(store, db, f, (tx, id) => {
+  let (id, ids) = keep_frozen(store, db, f, (tx, id) => {
     let ids = []
     for n in notes {
       let (m, token) = n
       guard note(tx, id, m.x, m.y, m.width, m.height, m.text, token)
-        is (Queued(_) | Applied, kept) else {
+        is Some(kept) else {
         raise Declined("a note's token was used for another note")
       }
       ids.push(kept)
     }
-    (id, ids, destination(tx, f.project))
+    (id, ids)
   })
   let receipt : Json = {
     "project": f.project,
     "version": id,
     "annotations": Json::array(ids.map(i => Json::number(i.to_double()))),
-    "checkout": checkout,
-    "reason": reason,
   }
   Receipt(body=receipt.stringify())
 }

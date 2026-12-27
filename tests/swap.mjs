@@ -10,7 +10,7 @@ import {copyFileSync,mkdirSync,readFileSync,renameSync,symlinkSync,writeFileSync
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {REFERENCE_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
-import {main,passkey,publish,registeredApp,shooter} from './fixture.mjs'
+import {main,passkey,registeredApp,shooter} from './fixture.mjs'
 
 await main(import.meta,swap)
 
@@ -106,7 +106,7 @@ async function swap(t) {
     await page.fill('.marked-notes li >> nth=0 >> textarea','Lift the title')
     await page.mouse.click(at.x+200,at.y+120)
     await page.fill('.marked-notes li >> nth=1 >> textarea','Half a wo')
-    await page.waitForSelector('.annotate .deliver:not([disabled])')
+    await page.waitForSelector('.annotate .save-notes:not([disabled])')
     touches=0
 
     const since=Date.now()
@@ -121,11 +121,10 @@ async function swap(t) {
     assert.match(running,/\/2\/moonlight/,'the installed version runs')
     const words=()=>page.locator('.marked-notes li textarea').evaluateAll(is=>is.map(i=>i.value))
     assert.deepEqual(await words(),['Lift the title','Half a word'])
-    const images={}
-    const picture=(width,input)=>shooter(page,{images,touch:input,width,appearance:'light'})
-    await picture(1280,false)('live','ended')
+    const picture=width=>shooter(page,{width,appearance:'light'})
+    await picture(1280)('live','ended')
     await page.setViewportSize({width:390,height:844})
-    await picture(390,true)('live','ended')
+    await picture(390)('live','ended')
     await page.setViewportSize({width:1280,height:844})
 
     const signing=Date.now()
@@ -144,13 +143,12 @@ async function swap(t) {
     // which the server before this one held.
     await page.click('.marked-notes .number >> nth=0')
     assert.equal(await page.locator('.screen.active .pin').count(),2)
-    await page.click('.annotate .deliver')
+    await page.click('.annotate .save-notes')
     await page.waitForSelector('.annotate .sent').catch(async e=>{throw new Error(e.message+await page.innerText('.live'))})
     const [version]=t.cli('feedback').versions
     assert.deepEqual([version.variant,version.annotations.map(a=>a.text)],[chosen,['Lift the title','Half a word']])
     const {url}=JSON.parse(line)
     assert.ok(await fetch(url+'/owner').then(r=>r.ok,()=>false),'a server without --until-upgraded ended at the upgrade')
-    publish(images)
     const s=ms=>(ms/1000).toFixed(1)+' s'
     console.log(`Swapped with a session open passed: old version ended ${s(started[0].ended-since)} after the install, `+
       `the page asked for the passkey at ${s(ready-since)}, and showed the same scene ${s(back-signing)} after it was pressed`)

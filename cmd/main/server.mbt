@@ -36,7 +36,7 @@ async fn render(
 /// Sends `answer` to a read the studio polls, under its content's hash, so
 /// an answer the browser already holds costs a 304 and no body (ADR 0014).
 /// The hash is of the answer, not the store's cursor: flows are read from
-/// their repositories, and a delivery's progress records no change.
+/// their repositories and can change independently of the store.
 async fn render_polled(
   req : @moonback.Request,
   res : @moonback.Responder,
@@ -255,7 +255,6 @@ async fn serve_command(
   let sessions = @live.Sessions::new(providers)
   let registry = @live.registry(@env.get_env_vars())
   serve(db, warren_assets(), sessions~, app => {
-    @service.reconcile_all(db)
     // Whoever reads the address finds the providers that already run.
     if discover {
       sessions.discover(registry)
@@ -276,9 +275,6 @@ async fn serve_command(
     }
     @stdio.stdout.write(@utf8.encode(address.stringify() + "\n"))
     @async.with_task_group(group => {
-      group.spawn_bg(no_wait=true, () => {
-        @async.retry(FixedDelay(2000), () => @service.pump(db))
-      })
       group.spawn_bg(no_wait=true, () => {
         watch_store(db, line => @stdio.stderr.write(@utf8.encode(line + "\n")))
       })

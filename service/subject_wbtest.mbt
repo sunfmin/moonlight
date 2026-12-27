@@ -177,14 +177,12 @@ async test "a flow the ledger binds to no target stands superseded with what to 
     guard flows_standing(db) is [{ standing: Superseded(why), target: "", .. }] else {
       fail("a flow with no target was not superseded")
     }
-    assert_true(why.contains("trot-cli explore --target"), msg=why)
+    assert_true(why.contains("flow.json 中指定 target"), msg=why)
   })
 }
 
 ///|
 async test "a flow request reads the ledger once: one git rev-parse" {
-  host_programs.acquire()
-  defer host_programs.release()
   with_dir((dir, db) => {
     let root = ledger(dir, db)
     let bin = dir + "/bin"

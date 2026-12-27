@@ -25,8 +25,7 @@ moon prove
 scratch_before=_build/scratch-before
 scripts/scratch-left.sh list >"$scratch_before"
 # The tests, the real binary's among them, run by slimfit in place of
-# `moon test`: it holds the change to its baseline (`slimfit help
-# factorium`).
+# `moon test`: it compares the change with its baseline.
 slimfit check
 ruby tests/release.rb
 # What a cut releases, built into a temporary directory, its formula checked
@@ -40,32 +39,20 @@ node tests/live.mjs _build/packaged/moonlight
 # Each browser scenario on a stage and a store state of its own
 # (tests/fixture.mjs); render, owner and swap add their pictures to _build/renders.
 rm -rf _build/renders
-for scenario in browser navigation render owner delivery swap; do
+for scenario in browser navigation render owner feedback swap; do
     node "tests/$scenario.mjs" _build/packaged/moonlight
 done
 node tests/sources.mjs _build/packaged/moonlight
-# The landing runs outside the worker guard, like the real tracker contract.
-if [ -z "${FACTORIUM_WORKER:-}" ]; then
-    node tests/sources.mjs _build/packaged/moonlight real
-fi
-if ! lightbox add --submitter "Moonlight browser tests" _build/renders >_build/handoff.json 2>_build/handoff.log; then
-    echo "gate: Lightbox unavailable, renders remain in _build/renders" >&2
-fi
 # After the last step that runs moonlight or makes scratch: the tests,
 # release.sh dry's build, the browser tests and the binary they serve.
 scripts/scratch-left.sh check "$scratch_before"
 moon build --target native --release
 # The documents, each under its kind and within its budget.
 docfit check
-# Every tie truefit judges without the real system: each stand-in against its
-# cases, and each promise an ADR makes tied to the test that keeps it.
+# Tie each promise an ADR makes to the test that keeps it.
 truefit check
-# Each model truefit.toml declares, and the traces that back it, checked
-# here where no promotion stage checks them: no factorium.toml, or one whose
-# `[gate] slow` names no script (`tide-cli help gate`). Both are read as it
-# runs; the record it rewrites is regenerated.
-if grep -q '^[[:space:]]*\[\[model\]\]' truefit.toml &&
-    ! grep -q '^[[:space:]]*slow[[:space:]]*=.*\.sh' factorium.toml 2>/dev/null; then
+# Check any models declared here along with their traces.
+if grep -q '^[[:space:]]*\[\[model\]\]' truefit.toml; then
     truefit model >/dev/null
 fi
 echo "gate: green in $(( $(date +%s) - start ))s" >&2

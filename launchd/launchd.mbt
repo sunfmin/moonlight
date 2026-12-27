@@ -74,8 +74,8 @@ fn xml(text : String) -> String {
 
 ///|
 /// The agent's definition: `program` serving the default store, started at
-/// login and again whenever it ends, with the installing shell's PATH (a
-/// note's delivery runs git and factorium) and XDG directories.
+/// login and again whenever it ends, with the installing shell's PATH
+/// for Git and its XDG directories.
 fn definition(program : String, env : Map[String, String]) -> String {
   let kept = ["PATH", "XDG_DATA_HOME", "XDG_STATE_HOME"]
     .filter_map(name => {

@@ -1,7 +1,7 @@
 ///|
 /// What a verdict or a request is about. A visual subject is a screen in one
 /// scenario and variant on one target, `ios/iphone`, or "" for none, which
-/// no verdict covers (ADR 0007); a flow subject is a flow of the project's trot-cli
+/// no verdict covers (ADR 0007); a flow subject is a flow of the project's
 /// ledger, which Moonlight reads and never copies (ADR 0003), on the target
 /// the ledger binds it to, or "" for none, which no verdict covers either.
 priv enum Subject {
@@ -240,7 +240,7 @@ async fn Ledger::read(
     flow
     .iter()
     .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
-    raise Declined("找不到项目的 trot-cli 流程")
+    raise Declined("找不到项目的 qa/flows 流程")
   }
   let definition = match known {
     Some(known) => known

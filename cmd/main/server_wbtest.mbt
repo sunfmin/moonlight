@@ -99,8 +99,7 @@ async test "a read the studio polls costs a 304 and no body until what it answer
             library = (url, tag)
           }
         }
-        // A delivery's progress records no change, so no cursor moves: the
-        // answer's own hash does.
+        // A direct write leaves the cursor alone but changes the answer's hash.
         let store = @db.open(db, migrations=@core.migrations)
         store.write(dry_run=false, tx => {
           tx.execute("INSERT INTO submissions(id,project) VALUES(1,'Atlas')", [])

@@ -274,7 +274,7 @@ fn crc32(data : Bytes) -> UInt32 {
 
 ///|
 /// The picture `png` with every note in `notes` drawn on it and numbered,
-/// as the studio shows them: what a worker reads where the feedback is.
+/// as the studio shows them: what an agent reads alongside the feedback.
 /// None when `png` is no PNG.
 fn draw_notes(png : Bytes, notes : Array[Drawn]) -> Bytes? {
   guard Canvas::of(png) is Some(canvas) else { return None }

@@ -1,16 +1,14 @@
 ///|
 /// Every discussion, by the version it is pinned to, each with its entries
 /// in the order written: what `feedback` and `discussion` answer (ADR
-/// 0010). A forwarded discussion's entry names the delivery of its
-/// annotation.
+/// 0010). A feedback entry names the local annotation it created.
 fn discussions(tx : @db.Tx) -> Map[Int32, Array[@review.Discussion]] raise {
   let entries : Map[Int32, Array[@review.Entry]] = Map([])
   for
     row in tx.query(
       (
-        #|SELECT e.id,discussion,kind,text,agent,session,proposal,"commit",after,e.annotation,
-        #|coalesce(d.checkout,''),coalesce(d.issue,0),at FROM entries e
-        #|LEFT JOIN deliveries d ON d.annotation=e.annotation ORDER BY e.id
+        #|SELECT id,discussion,kind,text,agent,session,proposal,"commit",after,annotation,at
+        #|FROM entries ORDER BY id
       ),
       [],
     ) {
@@ -26,9 +24,7 @@ fn discussions(tx : @db.Tx) -> Map[Int32, Array[@review.Discussion]] raise {
       commit: row.text(7),
       after: row.int(8),
       annotation: row.int(9),
-      checkout: row.text(10),
-      issue: row.int(11),
-      at: row.text(12),
+      at: row.text(10),
     })
   }
   let kept : Map[Int32, Array[@review.Discussion]] = Map([])
@@ -235,7 +231,7 @@ fn Context::markdown(self : Context) -> String {
 
 ///|
 /// Keeps the frozen frame `f` as a live capture and opens a discussion
-/// pinned to the selection `marks` on it, never delivered, and answers the
+/// pinned to the selection `marks` on it, and answers the
 /// context to copy for an agent, with the version and the discussion (ADR
 /// 0010). `session` is the live session's `{"inspection", "target",
 /// "runtime"}` at the frame.
@@ -428,14 +424,14 @@ fn discuss(
 
 ///|
 /// Turns the discussion `id` into a feedback annotation on its version,
-/// over its selection (the box around all its marks), queued for the
-/// project's checkout and delivered as any other (ADR 0002), and adds the
-/// entry that points at it. Forwarded again, it keeps nothing more.
+/// over its selection (the box around all its marks), and adds an entry
+/// pointing at it. Repeating the command reuses the same annotation.
 async fn forward(
   store : @db.Store,
   db : String,
   id : String,
   text : String,
+  plan~ : Bool,
 ) -> @core.Answer {
   guard id_of(id) is Some(discussion) && discussion > 0 else {
     raise Declined("unknown discussion, read feedback for its id")
@@ -468,31 +464,28 @@ async fn forward(
   } else {
     (0.0, 0.0)
   }
-  let lock = store_lock(db)
-  defer lock.close()
-  reconcile(store, project)
-  let ((annotation, (checkout, reason)), _) = store.write(dry_run=false, tx => {
-    let token = "discussion-\{discussion}"
-    let annotation = match
-      tx.query("SELECT id FROM annotations WHERE token=?", [Text(token)]) {
-      [kept] => kept.int(0)
-      _ => {
-        let (_, added) = note(tx, version, x, y, width, height, words, token)
-        tx.execute(
-          "INSERT INTO entries(discussion,kind,text,agent,annotation) VALUES (?,'feedback',?,?,?)",
-          [Int(discussion), Text(words), Text(@core.binary), Int(added)],
-        )
-        added
-      }
+  let (annotation, _) = store.write(dry_run=false, tx => {
+    if tx.query(
+        "SELECT annotation FROM entries WHERE discussion=? AND kind='feedback'",
+        [Int(discussion)],
+      )
+      is [kept] {
+      return kept.int(0)
     }
-    (annotation, destination(tx, project))
+    let token = "discussion-\{discussion}"
+    guard note(tx, version, x, y, width, height, words, token) is Some(added) else {
+      raise Declined("a note's token was used for another note")
+    }
+    tx.execute(
+      "INSERT INTO entries(discussion,kind,text,agent,annotation) VALUES (?,'feedback',?,?,?)",
+      [Int(discussion), Text(words), Text(@core.binary), Int(added)],
+    )
+    added
   })
-  let answer : Json = {
-    "discussion": discussion,
-    "annotation": annotation,
-    "checkout": checkout,
-    "reason": reason,
+  if plan {
+    return feedback_plan(store, db, project, annotation~)
   }
+  let answer : Json = { "discussion": discussion, "annotation": annotation }
   Receipt(body=answer.stringify())
 }
 

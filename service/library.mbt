@@ -52,13 +52,7 @@ async fn library(
     let notes : Map[Int32, Array[@review.Annotation]] = Map([])
     for
       row in tx.query(
-        (
-          #|SELECT version,a.id,x,y,width,height,body,response,saved,coalesce(d.checkout,b.checkout,''),
-          #|coalesce(attempt,0),coalesce(issue,0),coalesce(action,''),coalesce(failure,''),
-          #|coalesce(progress,'') FROM annotations a
-          #|JOIN history h ON h.id=a.version LEFT JOIN bindings b USING(project)
-          #|LEFT JOIN deliveries d ON d.annotation=a.id ORDER BY a.id
-        ),
+        "SELECT version,id,x,y,width,height,body,response,saved FROM annotations ORDER BY id",
         [],
       ) {
       let id = row.int(0)
@@ -73,52 +67,38 @@ async fn library(
         text: row.text(6),
         response: row.text(7),
         saved: row.text(8),
-        checkout: row.text(9),
-        attempt: row.int(10),
-        issue: row.int(11),
-        action: row.text(12),
-        failure: row.text(13),
-        progress: row.text(14),
         events: events.get(row.int(1)).unwrap_or([]),
-        status: if row.text(7) != "" {
-          "handled"
-        } else if row.int(10) == 0 {
+        status: if row.text(7) == "" {
           "local"
-        } else if row.text(13) != "" {
-          "failed"
-        } else if row.int(11) == 0 {
-          "pending"
-        } else if row.text(14) is ("working" | "landing") {
-          "in_progress"
         } else {
-          "delivered"
+          "handled"
         },
       })
     }
     let discussions = discussions(tx)
     let rows = tx.query(
-      "SELECT id,digest,source,provenance,eligibility,project,screen,revision,submission,submitted,favourite,approved,coalesce(b.checkout,''),coalesce(s.reason,''),scenario,variant,target,row_number() OVER (PARTITION BY project,screen,scenario,variant,target ORDER BY \{ranking}) FROM history LEFT JOIN bindings b USING(project) LEFT JOIN sources s USING(project) ORDER BY submission DESC,id",
+      "SELECT id,digest,source,provenance,eligibility,project,screen,revision,submission,submitted,favourite,approved,scenario,variant,target,row_number() OVER (PARTITION BY project,screen,scenario,variant,target ORDER BY \{ranking}) FROM history ORDER BY submission DESC,id",
       [],
     )
     let subject = (row : @moondb.Row) => {
       Visual(
         project=row.text(5),
         screen=row.text(6),
-        scenario=row.text(14),
-        variant=row.text(15),
-        target=row.text(16),
+        scenario=row.text(12),
+        variant=row.text(13),
+        target=row.text(14),
       )
     }
     // What each subject is now, from its current version, or why it can
     // take nothing.
     let nows : Map[String, Result[Current, String]] = Map([])
     for row in rows {
-      if row.int(17) == 1 {
+      if row.int(15) == 1 {
         let subject = subject(row)
         nows[subject.key()] = Ok(
           {
             subject.targeted()
-            Current::ranked(row, target=row.text(16))
+            Current::ranked(row, target=row.text(14))
           },
         ) catch {
           Declined(why) => Err(why)
@@ -134,8 +114,6 @@ async fn library(
       let listing = listed.get_or_init(row.text(5), () => {
         let listing : @review.Listing = {
           project: row.text(5),
-          checkout: row.text(12),
-          reason: row.text(13),
           cover: row.int(0),
           submission: row.int(8),
           submitted: row.text(9),
@@ -172,8 +150,6 @@ async fn library(
       versions.push({
         id: row.int(0),
         project: row.text(5),
-        checkout: row.text(12),
-        reason: row.text(13),
         screen: row.text(6),
         digest: row.text(1),
         revision: row.int(7),
@@ -181,13 +157,13 @@ async fn library(
         submitted: row.text(9),
         favourite: row.int(10) == 1,
         approved: row.int(11) == 1,
-        scenario: row.text(14),
-        variant: row.text(15),
+        scenario: row.text(12),
+        variant: row.text(13),
         source: row.text(2),
-        target: row.text(16),
+        target: row.text(14),
         eligibility: row.text(4),
         observation: @review.observation_of(Json::string(row.text(3))),
-        current: row.int(17) == 1 &&
+        current: row.int(15) == 1 &&
         row.text(4) != @review.live_capture &&
         gone(record.retirements, subject.key()) == "",
         standing: record.standing(tx, subject, row.int(0), now),

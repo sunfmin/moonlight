@@ -23,12 +23,7 @@ pub impl ToJson for Request with fn to_json(self) {
     Doctor => { "command": "doctor" }
     Changes(since~) => { "command": "changes", "since": @help.nullable(since) }
     Db(Export) => { "command": "db", "verb": "export" }
-    Bind(project~, checkout~) =>
-      {
-        "command": "bind",
-        "project": project,
-        "checkout": @help.nullable(checkout),
-      }
+    FeedbackPlan(project~) => { "command": "feedback_plan", "project": project }
     Annotation(id~, png~, marked~) =>
       { "command": "annotation", "id": id, "png": png, "marked": marked }
     Verdicts => { "command": "verdicts" }
@@ -101,7 +96,8 @@ pub impl ToJson for Request with fn to_json(self) {
         "after": after,
         "proposal": proposal,
       }
-    Forward(id~, text~) => { "command": "forward", "id": id, "text": text }
+    Forward(id~, text~, plan~) =>
+      { "command": "forward", "id": id, "text": text, "plan": plan }
   }
 }
 
@@ -130,8 +126,7 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
     ("doctor", None) => Doctor
     ("changes", None) => Changes(since=fields.optional("since"))
     ("db", Some("export")) => Db(Export)
-    ("bind", None) =>
-      Bind(project=fields.need("project"), checkout=fields.optional("checkout"))
+    ("feedback_plan", None) => FeedbackPlan(project=fields.need("project"))
     ("annotation", None) =>
       Annotation(
         id=fields.need("id"),
@@ -204,7 +199,12 @@ pub impl @json.FromJson for Request with fn from_json(json, path) {
         after=fields.need("after"),
         proposal=fields.need("proposal"),
       )
-    ("forward", None) => Forward(id=fields.need("id"), text=fields.need("text"))
+    ("forward", None) =>
+      Forward(
+        id=fields.need("id"),
+        text=fields.need("text"),
+        plan=fields.or("plan", false),
+      )
     (command, verb) => raise fields.unknown(command, verb)
   }
   fields.end()
@@ -272,6 +272,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         "cursor": ToJson::to_json(cursor),
       }
     Receipt(body~) => parsed(body)
+    Plan(text~) => { "plan": text }
     Image(png~) => { "png": ToJson::to_json(png) }
     Exported(store~) => parsed(store)
     Refused(error~, faults~) =>
@@ -287,6 +288,8 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
   }
   if object.get("findings") is Some(findings) {
     Doctor(findings=@json.from_json(findings, path~))
+  } else if object.get("plan") is Some(String(text)) {
+    Plan(text~)
   } else if object.get("png") is Some(png) && object.length() == 1 {
     Image(png=@json.from_json(png, path~))
   } else if object.get("changes") is Some(Array(changes)) &&

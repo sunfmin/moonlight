@@ -410,7 +410,7 @@ async test "a new version reopens its visual approval while an equal image or an
 }
 
 ///|
-/// A project whose source repository holds one trot-cli flow: its steps in
+/// A project whose source repository holds one flow: its steps in
 /// `flow.json`, its actions and expected outcome in the script.
 async fn ledger(dir : String, db : String) -> String {
   let root = dir + "/repo"
@@ -452,8 +452,7 @@ let iphone : Json = {
 }
 
 ///|
-/// Writes the save flow's last replay record, green, as `trot-cli replay`
-/// does: `target` and `runtime` left out when `null`.
+/// Writes a green replay record, omitting `target` and `runtime` when `null`.
 async fn replay(root : String, target : Json, runtime : Json) -> Unit {
   let record : Map[String, Json] = {
     "kind": "trot-cli.replay",
@@ -562,7 +561,7 @@ async test "a flow not bound to a target, or not last replayed on its target's d
         fail("requests changed")
       }
       assert_true(answer.contains(now), msg="\{answer} / \{now}")
-      assert_true(legacy.contains("trot-cli explore --target"), msg=legacy)
+      assert_true(legacy.contains("flow.json 中指定 target"), msg=legacy)
       now
     }
     let ios : Json = { "platform": "ios", "deviceFamily": "iphone" }
@@ -584,7 +583,7 @@ async test "a flow not bound to a target, or not last replayed on its target's d
         (ios, runtime(ios, "simulator")),
       ] {
       replay(root, case.0, case.1)
-      assert_true(refused("trot-cli replay").contains("iOS · iPhone"))
+      assert_true(refused("更新 replay.json").contains("iOS · iPhone"))
     }
     // A flow the ledger binds to no target.
     let definition = root + "/qa/flows/save/flow.json"
@@ -597,7 +596,7 @@ async test "a flow not bound to a target, or not last replayed on its target's d
       ),
     )
     assert_true(!@fs.read_text(definition).contains("target"))
-    ignore(refused("trot-cli explore --target"))
+    ignore(refused("flow.json 中指定 target"))
   })
 }
 
@@ -608,8 +607,6 @@ async test "an equal image with a changed route or outcome reopens only the flow
     ignore(enrolled(db, owner.enrollment(db)))
     ignore(shot(db, dir, png(b'\x00')))
     let root = ledger(dir, db)
-    // No ingest asks this host's tracker for the project's checkout.
-    ignore(handle(Bind(project="Sky", checkout=None), db~))
     guard flows_of(db) is Object(listing) &&
       listing.get("flows") is Some(Array([Object(save)])) &&
       save.get("steps") is Some(Array(steps)) else {
@@ -675,7 +672,7 @@ async test "an equal image with a changed route or outcome reopens only the flow
     assert_true(
       text(
         proposed(db, { "decision": "approve", "project": "Sky", "flow": "../x" }),
-      ).contains("trot-cli"),
+      ).contains("qa/flows"),
     )
   })
 }
@@ -711,7 +708,7 @@ async test "an agent's proposal is kept as a request and records no verdict" {
 }
 
 ///|
-async test "migrating keeps history with legacy approvals and receipts while an older binary never writes the result" {
+async test "migrating keeps history with legacy approvals and notes while an older binary never writes the result" {
   with_dir((dir, db) => {
     // A store as the previous release left it: a reviewed, delivered note.
     let old = @core.migrations[:4].to_owned()

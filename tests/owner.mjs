@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {profile} from 'moonlight-protocol/conformance/profile.mjs'
 import assert from 'node:assert/strict'
 import {REFERENCE_HOSTS} from 'moonlight-protocol/conformance/provider.mjs'
-import {main,rendered,ingest,captured,pinTimes,registeredApp,sourceRoot,shooter,publish,passkey} from './fixture.mjs'
+import {main,rendered,ingest,captured,pinTimes,registeredApp,sourceRoot,shooter,passkey} from './fixture.mjs'
 
 // A verdict's standing reaches the page by its poll of /library and /flows,
 // whose every read checks each signature of its kind with openssl: on a loaded host (load 45 to 200,
@@ -19,7 +19,7 @@ const polled={timeout:30000}
 await main(import.meta,async t=>{
   await rendered(t)
   await t.start()
-  publish(await owner(t))
+  await owner(t)
   await paced(t)
 })
 
@@ -45,7 +45,7 @@ async function paced(t) {
   console.log('Owner poll paced to a slow server passed')
 }
 
-// A project whose source repository holds one flow of a trot-cli ledger,
+// A project whose source repository holds one recorded flow,
 // bound to the iPhone and last replayed, green, on one.
 function ledger(t) {
   const root=join(t.cwd,'atlas-repo')
@@ -81,13 +81,12 @@ async function owner(t) {
   const verdicts=()=>cli('verdicts')
   assert.equal(verdicts().owner,null)
 
-  const manifest={}
   const page=await browser.newPage({viewport:{width:1280,height:844},timezoneId:'UTC',locale:'zh-CN',
     colorScheme:'light',reducedMotion:'reduce',deviceScaleFactor:1})
   page.setDefaultTimeout(10000)
   await passkey(page)
   await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
-  const capture=shooter(page,{images:manifest,touch:false,width:1280,appearance:'light'})
+  const capture=shooter(page,{width:1280,appearance:'light'})
 
   // A link on 127.0.0.1 opens on localhost, the passkey's origin, where it
   // pointed.
@@ -204,12 +203,12 @@ async function owner(t) {
   await page.waitForSelector('.owner .copy:text-is("已复制")')
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),first.owner.public_key)
   console.log('Owner public key shown and copied passed')
-  await live(page,{url:local,cli,capture,images:manifest})
+  await live(page,{url:local,cli,capture})
   console.log('Owner live session on the reference provider, capture and isolation passed')
   await fits(page,local)
   console.log('The whole frame in view for an iPhone, iPad and Mac scene passed')
   await page.setViewportSize({width:1280,height:844})
-  await apps(t,page,manifest)
+  await apps(t,page)
   console.log('Owner notes across two live apps, filed and copied together, passed')
   await strangers(t,page)
   // Last, so the projects and verdicts it adds leave the pictures above as
@@ -218,7 +217,6 @@ async function owner(t) {
   await group(t,page,capture)
   console.log('Owner decisions made one by one, signed by one press, passed')
   await page.close()
-  return manifest
 }
 
 // Signs what waits under 待签名, as the owner does: one press, then back.
@@ -290,7 +288,7 @@ async function group(t,page,capture) {
 // The owner's live session: signed in with the passkey, it drives the
 // reference provider's scene, captures a frame, and stays out of reach of
 // an agent's session and token.
-async function live(page,{url,cli,capture,images}) {
+async function live(page,{url,cli,capture}) {
   await page.goto(url)
   await page.getByRole('button',{name:'现场',exact:true}).click()
   await page.click('.live .start')
@@ -394,10 +392,10 @@ async function live(page,{url,cli,capture,images}) {
 
   // «发反馈» files both notes on the same capture of the frame, under the
   // app's project as the provider answers it, the scene's title its screen.
-  await page.click('.annotate .deliver')
+  await page.click('.annotate .save-notes')
   await page.waitForSelector('.annotate .sent')
-  assert.match(await page.innerText('.annotate .sent'),/已发送 · 2 条 → 查看/)
-  assert.match(await page.innerText('.annotate .sent'),/MoonlightConformance 未绑定，绑定后投递/)
+  assert.match(await page.innerText('.annotate .sent'),/已保存 · 2 条 → 查看/)
+  assert.match(await page.innerText('.annotate .sent'),/MoonlightConformance/)
   assert.equal(await page.locator('.screen .pin').count(),0)
   const versions=cli('feedback').versions
   assert.equal(versions.length,count+1)
@@ -427,7 +425,7 @@ async function live(page,{url,cli,capture,images}) {
   assert(!JSON.stringify(listed).includes(session.token))
   // Narrow, the frame takes a tap as a point, and the notes sit under it.
   await page.setViewportSize({width:390,height:844})
-  const narrow=shooter(page,{images,touch:true,width:390,appearance:'light'})
+  const narrow=shooter(page,{width:390,appearance:'light'})
   await narrow('live','sent')
   const small=await page.locator('.screen').boundingBox()
   await page.mouse.click(small.x+small.width/2,small.y+small.height*0.4)
@@ -444,7 +442,7 @@ async function live(page,{url,cli,capture,images}) {
   await page.waitForFunction(()=>document.querySelectorAll('.feedback-row').length===2).catch(async e=>{throw new Error(page.url()+' '+await page.locator('.feedback-row').count()+' '+(await page.innerText('body')).slice(0,600))})
   assert.equal(await page.locator('.feedback-row .marked .box').count(),1)
   assert.equal(await page.locator('.feedback-row .marked .pin').count(),2)
-  assert.match(await page.innerText('.inbox .only'),/现场发送的 2 条/)
+  assert.match(await page.innerText('.inbox .only'),/现场保存的 2 条/)
   await capture('feedback','sent')
   await page.locator('.feedback-row').filter({hasText:'Tighten this group'}).locator('.original').click()
   await page.waitForSelector('.paper .box')
@@ -529,7 +527,7 @@ async function fits(page,url) {
 // Two apps, BeanLog without an iPad or a Mac: the owner notes a scene of
 // each, with one sign-in, and both notes are copied as one context and filed
 // each under its own app's project, on the picture it was made on.
-async function apps(t,page,images) {
+async function apps(t,page) {
   await t.stop()
   const state=t.env.XDG_STATE_HOME
   const running=[await registeredApp('TeaShelf',REFERENCE_HOSTS,state,[['shelf','茶架'],['detail','茶的详情'],['empty','没有茶']]),
@@ -552,8 +550,8 @@ async function apps(t,page,images) {
       document.querySelector('.identity .app-name')?.textContent===name &&
       document.querySelector('.identity .title')?.textContent===title &&
       document.querySelector('.screen:not(.busy) img'),[name,title])
-    const wide=shooter(page,{images,touch:false,width:1280,appearance:'light'})
-    const narrow=shooter(page,{images,touch:true,width:390,appearance:'light'})
+    const wide=shooter(page,{width:1280,appearance:'light'})
+    const narrow=shooter(page,{width:390,appearance:'light'})
     const both=async state=>{
       await wide('live',state)
       await page.setViewportSize({width:390,height:844})
@@ -609,10 +607,10 @@ async function apps(t,page,images) {
     await page.waitForSelector('.segments.platform button.active:text-is("Mac")')
     assert.equal(await page.locator('.screen.active .pin').count(),1)
 
-    // One sending files each under its own app's project.
-    await page.click('.annotate .deliver')
+    // One save files each under its own app's project.
+    await page.click('.annotate .save-notes')
     await page.waitForSelector('.annotate .sent')
-    await page.waitForFunction(()=>/已发送 · 2 条/.test(document.querySelector('.annotate .sent').textContent))
+    await page.waitForFunction(()=>/已保存 · 2 条/.test(document.querySelector('.annotate .sent').textContent))
     const filed=t.cli('feedback').versions.filter(v=>['TeaShelf','BeanLog'].includes(v.project))
     assert.deepEqual(filed.map(v=>[v.project,v.screen,v.target,v.annotations.map(n=>n.text)]).sort(),
       [['BeanLog','冲煮记录','ios/iphone',['按钮太小']],['TeaShelf','茶的详情','macos/mac',['标题离顶太近']]])

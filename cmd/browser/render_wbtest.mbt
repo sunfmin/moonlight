@@ -2,8 +2,6 @@
 let current : @review.Version = {
   id: 2,
   project: "Sky",
-  checkout: "",
-  reason: "",
   screen: "Lake",
   digest: "new",
   revision: 2,
@@ -51,8 +49,6 @@ let gallery : Model = {
   projects: [
     {
       project: "Sky",
-      checkout: "",
-      reason: "",
       cover: 2,
       submission: 2,
       submitted: "2026-01-01T00:00:00Z",
@@ -77,9 +73,6 @@ let gallery : Model = {
   loading: false,
   filter: "全部",
   selected: 0,
-  details: 0,
-  waiting: [],
-  toast: 0,
   minute: 0,
   owner: None,
   copied: false,
@@ -303,7 +296,7 @@ test "feedback follows favourites and zero unanswered notes have no badge" {
 }
 
 ///|
-let closed_note : @review.Annotation = {
+let local_note : @review.Annotation = {
   id: 1,
   x: 0.3,
   y: 0.5,
@@ -312,53 +305,33 @@ let closed_note : @review.Annotation = {
   text: "Raise the title",
   response: "",
   saved: current.submitted,
-  status: "delivered",
-  checkout: "atlas",
-  attempt: 1,
-  issue: 7,
-  action: "created",
-  failure: "",
-  progress: "closed",
+  status: "local",
   events: [],
 }
 
 ///|
-test "issue details group notes by both checkout and issue number" {
-  let working : @review.Event = {
-    state: "working",
-    detail: "worker-7",
-    at: current.submitted,
+test "feedback filters each note by whether it has a reply" {
+  let handled = {
+    ..local_note,
+    id: 2,
+    text: "Raise the picture",
+    response: "Moved up",
+    status: "handled",
   }
-  let first = { ..closed_note, events: [working], }
-  let annotations = [
-    first,
-    { ..first, id: 2, text: "Same review", action: "appended", },
-    { ..closed_note, id: 3, text: "Other review", issue: 8, },
-    { ..closed_note, id: 4, text: "Other checkout", checkout: "trail", },
-  ]
-  let page = html({
+  let inbox = {
     ..gallery,
-    details: 1,
-    versions: [{ ..current, annotations, }],
-  })
-  assert_true(page.contains(closed_note.text) && page.contains("Same review"))
-  // An issue-wide update appears once even when both notes received it.
-  assert_eq(page.split("worker-7").count(), 2)
-  assert_false(page.contains("Other review") || page.contains("Other checkout"))
-}
-
-///|
-test "a closed review awaits a reply only until this annotation is handled" {
-  let note = { ..closed_note, response: "Moved up", status: "handled", }
-  for
-    (annotation, expected) in [
-      (closed_note, "已关闭，待回复"),
-      (note, "已回复"),
-    ] {
-    let version = { ..current, annotations: [annotation], }
-    let page = html({ ..gallery, page: Feedback, versions: [version], })
-    assert_true(page.contains(expected))
+    page: Feedback,
+    versions: [{ ..current, annotations: [local_note, handled], }],
   }
+  let pending = html({ ..inbox, filter: "待处理", })
+  assert_true(
+    pending.contains(local_note.text) && pending.contains("待回复"),
+  )
+  assert_false(pending.contains(handled.text) || pending.contains("Moved up"))
+  let done = html({ ..inbox, filter: "已完成", })
+  assert_true(done.contains(handled.text) && done.contains("已回复"))
+  assert_true(done.contains("Moved up"))
+  assert_false(done.contains(local_note.text))
 }
 
 ///|
@@ -371,45 +344,29 @@ test "a successful save clears its own draft but keeps later edits" {
     focus: Some(current.id),
   }
   let send = @cmd.Emit(_ => @cmd.none)
-  let (saved, _) = update(saving, Saved(1, Some(draft)), send)
+  let (saved, _) = update(saving, Saved(true, Some(draft)), send)
   assert_false(html(saved).contains("class=\"editor\""))
   let (edited, _) = update(saving, Text("new edit"), send)
-  let (late, _) = update(edited, Saved(1, Some(draft)), send)
+  let (late, _) = update(edited, Saved(true, Some(draft)), send)
   assert_true(html(late).contains("new edit"))
 }
 
 ///|
-test "draft previews the checkout or explains local storage before submission" {
-  for
-    (checkout, reason, want) in [
-      ("atlas", "", "Factorium · atlas"),
-      ("", "请确认来源", "保存到本地 · 请确认来源"),
-    ] {
-    let version = { ..current, checkout, reason, }
-    let page = html({
-      ..gallery,
-      versions: [version],
-      focus: Some(current.id),
-      draft: Some({ x: 0.5, y: 0.5, text: "Note", token: "draft", }),
-    })
-    assert_true(page.contains(want))
+test "the draft explains where to find the note and survives a failed save" {
+  let draft : Draft = { x: 0.5, y: 0.5, text: "Note", token: "draft", }
+  let model = {
+    ..gallery,
+    focus: Some(current.id),
+    draft: Some(draft),
+    saving: true,
   }
-}
-
-///|
-test "feedback explains why a saved annotation stayed local" {
-  let note = {
-    ..closed_note,
-    status: "local",
-    checkout: "",
-    issue: 0,
-    attempt: 0,
-    action: "",
-    progress: "",
-  }
-  let version = { ..current, annotations: [note], reason: "请确认来源", }
-  let page = html({ ..gallery, page: Feedback, versions: [version], })
-  assert_true(page.contains(version.reason))
+  assert_true(
+    html(model).contains("标注保存在 Moonlight，可在「反馈」查看"),
+  )
+  let (failed, _) = step(model, Saved(false, Some(draft)))
+  assert_false(failed.saving)
+  assert_true(failed.draft == Some(draft))
+  assert_true(html(failed).contains("保存失败，请重试"))
 }
 
 ///|
@@ -480,13 +437,13 @@ test "a project's flows show their steps and the owner's verdict on each" {
       {
         ..flow,
         standing: Superseded(
-          "请在目标平台的宿主上用 trot-cli replay 重放",
+          "请在目标平台的宿主上重放并更新 replay.json 后再请求认可",
         ),
       },
     ],
   })
   assert_true(unreplayed.contains("verdict superseded"), msg=unreplayed)
-  assert_true(unreplayed.contains("trot-cli replay"))
+  assert_true(unreplayed.contains("更新 replay.json"))
   let closed = "aria-label=\"认可\" title=\"认可\" class=\"tool approve\" disabled"
   assert_true(unreplayed.contains(closed), msg=unreplayed)
   assert_false(page.contains(closed), msg=page)
@@ -618,8 +575,6 @@ fn discussed() -> Model {
     commit: "",
     after: 0,
     annotation: 0,
-    checkout: "",
-    issue: 0,
     at: "2026-01-01T00:00:00Z",
   }
   let discussion : @review.Discussion = {

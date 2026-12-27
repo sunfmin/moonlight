@@ -12,8 +12,8 @@ extern "js" fn uuid() -> String =
   #| () => crypto.randomUUID()
 
 ///|
-extern "js" fn post(body : String) -> @js.Promise[Int32] =
-  #| body => fetch('/review',{method:'POST',body,headers:{'Content-Type':'application/json','X-Moonlight':'review'}}).then(async r=>r.ok?((await r.json()).annotation||0):-1)
+extern "js" fn post(body : String) -> @js.Promise[Bool] =
+  #| body => fetch('/review',{method:'POST',body,headers:{'Content-Type':'application/json','X-Moonlight':'review'}}).then(async r=>r.ok && typeof (await r.json()).changed === 'boolean')
 
 ///|
 extern "js" fn fraction(e : @dom.MouseEvent, horizontal : Bool) -> Double =
@@ -151,10 +151,7 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
         id="note-\{n.id}",
         class="note" + active(s.selected == n.id),
         attrs=@h.Attrs::build().tabindex(-1),
-        [
-          @h.b((i + 1).to_string()),
-          @h.div([@h.span(n.text), receipt(n, v.reason, send)]),
-        ],
+        [@h.b((i + 1).to_string()), @h.div([@h.span(n.text), reply(n)])],
       ),
     )
   }
@@ -163,6 +160,7 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
       class="editor",
       on_submit=send(Save(Pin(v.id, d.x, d.y, d.text, d.token))),
       [
+        @h.small("标注保存在 Moonlight，可在「反馈」查看"),
         @h.input(
           value=d.text,
           maxlength=500,
@@ -196,14 +194,6 @@ fn panel(s : Model, v : @review.Version, send : @cmd.Emit[Msg]) -> @h.Html {
         @h.button(class="refresh", on_click=send(Refresh), "刷新"),
       ]),
       ..notes,
-      @h.p(
-        class="receipt destination",
-        if v.checkout == "" {
-          "保存到本地 · \{v.reason}"
-        } else {
-          "Factorium · \{v.checkout}"
-        },
-      ),
       editor,
     ],
   )
@@ -252,12 +242,10 @@ fn entry(
   }
   if e.annotation > 0 {
     facts.push(
-      @h.small(
-        if e.issue > 0 {
-          "\{e.checkout} #\{e.issue}"
-        } else {
-          "标注 \{e.annotation} · 待投递"
-        },
+      @h.button(
+        class="contrast",
+        on_click=send(Locate(v.id, e.annotation)),
+        "查看标注 #\{e.annotation}",
       ),
     )
   }

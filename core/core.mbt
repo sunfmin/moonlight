@@ -9,6 +9,8 @@ pub(all) enum Request {
   /// `moonlight doctor`.
   Doctor
   Feedback
+  /// Unanswered notes grouped by screen for the director.
+  FeedbackPlan(project~ : String)
   Handle(id~ : String, response~ : String, dry_run~ : Bool)
   /// `moonlight ingest`: each shot a version of its screen in `scenario`
   /// and `variant`, empty for an offline render that names neither.
@@ -23,9 +25,6 @@ pub(all) enum Request {
   Changes(since~ : String?)
   /// `moonlight db <verb>`.
   Db(DbVerb)
-  /// `moonlight bind <project> <checkout>`, or `unbind <project>` with no
-  /// checkout.
-  Bind(project~ : String, checkout~ : String?)
   /// `moonlight annotation <id> [--png <path>] [--marked <path>]`: each
   /// path "" for none.
   Annotation(id~ : String, png~ : String, marked~ : String)
@@ -114,8 +113,8 @@ pub(all) enum Request {
     proposal~ : String,
   )
   /// `moonlight forward <id> <text>`: a discussion as a feedback
-  /// annotation.
-  Forward(id~ : String, text~ : String)
+  /// annotation. With a plan, print its task if it still needs a reply.
+  Forward(id~ : String, text~ : String, plan~ : Bool)
 }
 
 ///|
@@ -255,6 +254,8 @@ pub(all) enum Answer {
   /// `db export`'s answer: the whole store, its JSON as text.
   Exported(store~ : String)
   Receipt(body~ : String)
+  /// A Ringmaster plan, empty when there is no work.
+  Plan(text~ : String)
   /// `GET /image/<digest>`'s answer: the original PNG.
   Image(png~ : Bytes)
   /// A refusal, naming every fault at once.

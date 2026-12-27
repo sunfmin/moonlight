@@ -554,9 +554,9 @@ fn notes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
               "#page=feedback&notes=" + l.sent.map(i => i.to_string()).join(","),
             )
           }),
-          "已发送 · \{l.sent.length()} 条 → 查看",
+          "已保存 · \{l.sent.length()} 条 → 查看",
         ),
-        ..l.destinations.map(d => @h.small(d)),
+        ..l.saved_projects.map(name => @h.small(name)),
       ],
     )
   }
@@ -662,9 +662,9 @@ fn notes(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
         "全部放弃",
       ),
       @h.button(
-        class="deliver",
+        class="save-notes",
         disabled=!l.ready(),
-        on_click=send(Lived(Deliver)),
+        on_click=send(Lived(SaveNotes)),
         "发反馈",
       ),
       @h.button(
@@ -698,7 +698,7 @@ fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
     if l.platform == "" {
       @h.small(
         class="ineligible",
-        "未绑定平台：标注的画面只作历史，不能认可，意见照常投递",
+        "未绑定平台：标注的画面只作历史，不能认可，意见照常保存在 Moonlight",
       )
     } else {
       @h.fragment([])
@@ -718,7 +718,7 @@ fn tools(l : Live, send : @cmd.Emit[Msg]) -> @h.Html {
       ),
       @h.button(
         class="export",
-        title="导出录制给 trot-cli",
+        title="导出录制为 JSON",
         on_click=send(Lived(Export)),
         "导出录制",
       ),

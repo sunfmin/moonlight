@@ -102,6 +102,20 @@ test "moonlight help lists image, which draws on demand on Moonlight's machine, 
 }
 
 ///|
+test "feedback and forward show how a director can pipe a plan" {
+  let book = manual()
+  for command in ["feedback", "forward"] {
+    let page = book.command_help(command)
+    assert_true(page.contains("--plan | ringmaster plan --crew '"), msg=page)
+    assert_true(page.contains("--plan-file -"), msg=page)
+  }
+  let page = book.command_help("feedback")
+  assert_true(page.contains("moonlight feedback --project Atlas --plan"))
+  assert_true(page.contains("moonlight handle"))
+  assert_true(page.contains("prints nothing and exits 0"))
+}
+
+///|
 test "the manual says what agents looked for in the source: the studio's links, the waits, the app's source, the routes, the leftovers" {
   let book = manual()
   @help.check(book)

@@ -126,4 +126,12 @@ pub let migrations : Array[String] = [
     #|  statement TEXT NOT NULL, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
     #|ALTER TABLE verdicts ADD COLUMN signed TEXT NOT NULL DEFAULT '';
   ),
+  // Keep annotations, discussion links, reply history and Git roots for flows.
+  (
+    #|DROP TABLE deliveries;
+    #|DROP TABLE bindings;
+    #|DELETE FROM events WHERE state <> 'handled';
+    #|ALTER TABLE sources DROP COLUMN reason;
+    #|UPDATE sources SET mode='auto' WHERE mode<>'ambiguous';
+  ),
 ]

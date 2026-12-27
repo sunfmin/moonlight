@@ -147,8 +147,8 @@ test "local review requests and receipts read back" {
 ///|
 test "every command of argv and HTTP reads back" {
   let requests : Array[@core.Request] = [
-    Bind(project="Sky", checkout=Some("atlas")),
-    Bind(project="Sky", checkout=None),
+    FeedbackPlan(project="Sky"),
+    FeedbackPlan(project=""),
     Annotation(id="1", png="", marked="marked-1.png"),
     Verdicts,
     RequestReview(version=Some(3), project="", flow="", note="ready"),
@@ -218,15 +218,15 @@ test "every command of argv and HTTP reads back" {
       after="9",
       proposal="",
     ),
-    Forward(id="3", text="Lift the title"),
+    Forward(id="3", text="Lift the title", plan=false),
+    Forward(id="3", text="Lift the title", plan=true),
   ]
   for request in requests {
     assert_eq(round_trip(request), request)
   }
-  assert_eq(
-    ToJson::to_json(@core.Request::Bind(project="Sky", checkout=None)).stringify(),
-    "{\"command\":\"bind\",\"project\":\"Sky\",\"checkout\":null}",
-  )
+  let plan = @core.Answer::Plan(text="=== screen-1\nkind: review\n\nReview")
+  assert_eq(round_trip(plan), plan)
+  assert_eq(plan.exit_code().get(), 0)
   let image = @core.Answer::Image(png=b"\x89PNG\x00")
   assert_eq(round_trip(image), image)
   assert_eq(image.exit_code().get(), 0)

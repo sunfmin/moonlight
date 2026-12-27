@@ -1,6 +1,6 @@
 ///|
 /// A flow's definition, `qa/flows/<flow>/flow.json` of the project's
-/// repository, as `trot-cli help ledger` describes it: read where it lives,
+/// repository, read where it lives,
 /// never copied into the store (ADR 0003).
 priv struct Definition {
   title : String
@@ -27,7 +27,7 @@ async fn definition(root : String, flow : String) -> Definition raise Declined {
     o.get("kind") == Some("trot-cli.flow") &&
     o.get("version") == Some(1) &&
     o.get("steps") is Some(Array(steps)) else {
-    raise Declined("流程 \{flow} 不是 trot-cli 的格式")
+    raise Declined("流程 \{flow} 的 flow.json 格式不正确")
   }
   let text = (key : String, default : String) => {
     match o.get(key) {
@@ -48,13 +48,13 @@ async fn definition(root : String, flow : String) -> Definition raise Declined {
 /// Why no request or verdict can be about the flow as the ledger holds it
 /// now, and what to do, or "" when one can: it is bound to a target, and its
 /// last replay record names that target and a runtime that satisfies it: on
-/// device of its family, or in a compatibility mode it accepts (`trot-cli
-/// help ledger`). A record of another target, or of none, counts for
+/// device of its family, or in a compatibility mode it accepts.
+/// A record of another target, or of none, counts for
 /// nothing, whatever its verdict (ADR 0007, 0008).
 async fn replayed(root : String, flow : String, bound : Json) -> String noraise {
   let target = @review.target_key(bound)
   guard target != "" else {
-    return "流程 \{flow} 没有绑定目标平台，只作历史：请用 trot-cli explore --target 绑定，并在目标平台的宿主上重放后再请求认可"
+    return "流程 \{flow} 没有绑定目标平台，只作历史：请在 flow.json 中指定 target，并在目标平台的宿主上重放后再请求认可"
   }
   let record = @json.parse(
     @fs.read_text(root + "/qa/flows/\{flow}/replay.json"),
@@ -66,7 +66,7 @@ async fn replayed(root : String, flow : String, bound : Json) -> String noraise 
       @review.target_key(r.get("target").unwrap_or(Json::null())) == target &&
       @review.satisfies(r.get("runtime").unwrap_or(Json::null()), bound) => ""
     _ =>
-      "流程 \{flow} 最近一次重放不在\{@review.target_label(target)}的真机宿主上，只作历史：请在目标平台的宿主上用 trot-cli replay 重放后再请求认可"
+      "流程 \{flow} 最近一次重放不在\{@review.target_label(target)}的真机宿主上，只作历史：请在目标平台的宿主上重放并更新 replay.json 后再请求认可"
   }
 }
 

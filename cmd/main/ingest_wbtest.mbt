@@ -105,9 +105,8 @@ async test "screens share one submission but keep independent favourite state" {
 }
 
 ///|
-/// Each fixture directory has itself as its absolute local origin. The
-/// tracker already knows coast and returns the wrong base on the first add.
-async test "ingest verifies new checkouts and requires confirmation to switch origins" {
+/// Each fixture directory has itself as its absolute local origin.
+async test "ingest remembers the source and requires confirmation to switch origins" {
   @scratch.with_dir("sources", dir => {
     let dir = @fs.realpath(dir)
     let db = dir + "/review.db"
@@ -123,24 +122,8 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
         #|case "$3" in
         #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
         #|  remote) echo "$2" ;;
-        #|  for-each-ref) echo 'refs/heads/main ' ;;
         #|  *) exit 1 ;;
         #|esac
-      ),
-      permission=0o700,
-    )
-    @fs.write_text(
-      dir + "/factorium",
-      (
-        $|#!/bin/sh
-        $|coast='{"name":"coast","path":"\{dir}/coast","base":"main","proving":"proving"}'
-        $|atlas='{"name":"atlas","path":"\{dir}/atlas","base":"master","proving":"proving"}'
-        $|case "$*" in
-        $|  "checkout add atlas "*) : > "\{dir}/added"; echo '{}' ;;
-        $|  "checkout list")
-        $|    if [ -f "\{dir}/added" ]; then echo "[$coast,$atlas]"; else echo "[$coast]"; fi ;;
-        $|  *) exit 1 ;;
-        $|esac
       ),
       permission=0o700,
     )
@@ -165,16 +148,23 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
       )
       let answer = @json.parse(result.stdout_text())
       guard answer is Object(o) &&
-        o.get("checkout") is Some(String(checkout)) &&
-        o.get("reason") is Some(String(reason)) else {
+        o.get("checkout") is None &&
+        o.get("reason") is None else {
         fail(answer.stringify())
       }
-      (checkout, reason)
+      let store = @db.open(db, migrations=@core.migrations)
+      defer store.close()
+      store.read(tx => {
+        let row = tx.query(
+            "SELECT root,mode FROM sources WHERE project='Sky'",
+            [],
+          )[0]
+        (row.text(0), row.text(1))
+      })
     }
-    let (wrong, reason) = ingest("atlas", [])
-    assert_eq(wrong, "")
-    assert_true(reason.contains("注册信息不符"), msg=reason)
-    assert_eq(ingest("coast", ["--repo", dir + "/coast"]), ("coast", ""))
+    assert_eq(ingest("atlas", []), (dir + "/atlas", "auto"))
+    let coast = (dir + "/coast", "auto")
+    assert_eq(ingest("coast", ["--repo", dir + "/coast"]), coast)
     // A shot kept outside the named repository renders that repository's
     // revision, not the one of the directory it was written to.
     @fs.mkdir(dir + "/shots")
@@ -185,7 +175,7 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMIiPgPAAKjAaisxwbQAAAAAElFTkSuQmCC",
       ),
     )
-    assert_eq(ingest("shots", ["--repo", dir + "/coast"]), ("coast", ""))
+    assert_eq(ingest("shots", ["--repo", dir + "/coast"]), coast)
     guard @service.handle(Feedback, db~) is Receipt(body~) &&
       @json.parse(body) is Object(library) &&
       library.get("versions") is Some(rows) else {
@@ -197,9 +187,8 @@ async test "ingest verifies new checkouts and requires confirmation to switch or
       !versions.iter().any(v => v.source.contains("/shots")),
       msg=body,
     )
-    let (conflict, why) = ingest("atlas", [])
-    assert_eq(conflict, "")
-    assert_true(why.contains("--repo"), msg=why)
+    assert_eq(ingest("atlas", []), (dir + "/coast", "ambiguous"))
+    assert_eq(ingest("coast", ["--repo", dir + "/coast"]), coast)
   })
 }
 
@@ -240,8 +229,8 @@ async test "invalid batches refuse the offending shot without publishing earlier
 }
 
 ///|
-async test "an unbound project's --repo records its root for flows and registers no checkout" {
-  @scratch.with_dir("unbound", dir => {
+async test "ingest --repo keeps the root for flows only after a real import" {
+  @scratch.with_dir("flows", dir => {
     let dir = @fs.realpath(dir)
     let db = dir + "/review.db"
     @fs.mkdir(dir + "/fixture")
@@ -254,21 +243,8 @@ async test "an unbound project's --repo records its root for flows and registers
         #|case "$3" in
         #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
         #|  remote) echo "$2" ;;
-        #|  for-each-ref) echo 'refs/heads/main ' ;;
         #|  *) exit 1 ;;
         #|esac
-      ),
-      permission=0o700,
-    )
-    @fs.write_text(
-      dir + "/factorium",
-      (
-        $|#!/bin/sh
-        $|case "$*" in
-        $|  "checkout add"*) : > "\{dir}/added"; echo '{}' ;;
-        $|  "checkout list") echo '[]' ;;
-        $|  *) exit 1 ;;
-        $|esac
       ),
       permission=0o700,
     )
@@ -281,22 +257,26 @@ async test "an unbound project's --repo records its root for flows and registers
         stdout=Collect,
       ).stdout_text()
     }
-    ignore(cli(["unbind", "Fixture"]))
-    let receipt = cli([
+    let args = [
       "ingest",
       "Fixture",
       "--shot",
       "Lake=\{dir}/fixture/lake.png",
       "--repo",
       dir + "/fixture",
-    ])
-    assert_true(receipt.contains("\"checkout\":\"\""), msg=receipt)
-    assert_false(@fs.exists(dir + "/added"))
+    ]
+    ignore(cli([..args, "--dry-run"]))
     let store = @db.open(db, migrations=@core.migrations)
     defer store.close()
-    let rows = store.read(tx => {
-      tx.query("SELECT root,mode FROM sources WHERE project='Fixture'", [])
-    })
-    assert_eq(rows.map(r => (r.text(0), r.text(1))), [(dir + "/fixture", "off")])
+    let roots = () => {
+      store.read(tx => {
+        tx
+        .query("SELECT root FROM sources WHERE project='Fixture'", [])
+        .map(r => r.text(0))
+      })
+    }
+    assert_eq(roots(), [])
+    ignore(cli(args))
+    assert_eq(roots(), [dir + "/fixture"])
   })
 }

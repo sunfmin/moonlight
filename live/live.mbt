@@ -138,8 +138,7 @@ pub(all) enum Role {
 ///|
 /// One live session: a session of the provider, the scenario and variant it
 /// shows, and the actions done in it. Nothing of it is stored: a frame lives
-/// until a capture makes it a version, and the actions until trot-cli takes
-/// them.
+/// until a capture makes it a version. The actions live for the session.
 pub struct Session {
   id : String
   token : String
@@ -991,7 +990,7 @@ fn recorded(
 }
 
 ///|
-/// What the session did, for trot-cli to make a flow of: the profile's
+/// What the session did, as the profile's
 /// ActionRecords in order, with the scenario and variant they started from.
 /// Moonlight keeps no flow (ADR 0003): this lives as long as the session.
 pub fn Session::recording(self : Session) -> Json {

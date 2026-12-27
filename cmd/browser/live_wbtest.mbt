@@ -593,21 +593,25 @@ test "发反馈 files every frame's notes, and what cannot be sent stays with wh
   let m = noted(bean, "Too tight", "h2")
   let tokens = m.live.notes.map(n => n.token)
   let wordless = after(m, [Press(0.1, 0.1), Release(0.1, 0.1)])
-  let sending = after(wordless, [Deliver])
+  let sending = after(wordless, [SaveNotes])
   assert_eq(sending.live.sending, 2)
-  let filed : Json = { "annotations": [3], "project": "Tea", "checkout": "" }
+  let filed : Json = { "annotations": [3], "project": "Tea" }
   let done = after(sending, [
-    Delivered([tokens[0]], filed.stringify()),
-    Delivered([tokens[1]], "{\"error\":\"store busy\"}"),
+    NotesSaved([tokens[0]], filed.stringify()),
+    NotesSaved([tokens[1]], "{\"error\":\"store busy\"}"),
   ])
   assert_eq((done.live.sending, done.live.marked.length()), (0, 1))
   let page = html(done)
-  assert_true(page.contains("已发送 · 1 条 → 查看"), msg=page)
-  assert_true(page.contains("Tea 未绑定，绑定后投递"), msg=page)
+  assert_true(page.contains("已保存 · 1 条 → 查看"), msg=page)
+  assert_eq(done.live.saved_projects, ["Tea"])
+  assert_eq(done.live.sent, [3])
   assert_true(page.contains("没有发：store busy"), msg=page)
   assert_true(page.contains("没有发：还没写意见"), msg=page)
   // Sent again, they go, and nothing is left on the frame.
-  let again = after(done, [Deliver, Delivered([tokens[1]], filed.stringify())])
+  let again = after(done, [
+    SaveNotes,
+    NotesSaved([tokens[1]], filed.stringify()),
+  ])
   assert_eq(again.live.notes.length(), 1)
   assert_eq(after(again, [Drop(0)]).live.marked.length(), 0)
   // A frame the app had left cannot be held: its note says so and is not

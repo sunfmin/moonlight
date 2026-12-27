@@ -45,72 +45,25 @@ fn respond(
 }
 
 ///|
-async fn review(store : @db.Store, db : String, json : Json) -> @core.Answer {
+fn review(store : @db.Store, json : Json) -> @core.Answer raise {
   let edit : @review.Edit = @json.from_json(json) catch {
     _ => raise Declined("invalid review")
   }
-  let lock = store_lock(db)
-  defer lock.close()
-  // Only a valid, new pin or a deliberate send may initiate registration.
-  let projects = store.read(tx => {
-    let rows = match edit {
-      Pin(version, x, y, text, token) => {
-        guard @review.valid_mark(x, y, 0, 0) &&
-          @review.valid_note(text) &&
-          token != "" else {
-          return []
-        }
-        tx.query(
-          "SELECT project,EXISTS(SELECT 1 FROM annotations WHERE token=?) FROM history WHERE id=?",
-          [Text(token), Int(version)],
-        )
-      }
-      Send(id, attempt) =>
-        tx.query(
-          (
-            #|SELECT project,0 FROM annotations a JOIN history h ON a.version=h.id
-            #|LEFT JOIN deliveries d ON d.annotation=a.id WHERE a.id=? AND a.response=''
-            #|AND coalesce(d.attempt,0)=? AND (d.annotation IS NULL OR d.failure<>'')
-          ),
-          [Int(id), Int(attempt)],
-        )
-      _ => []
-    }
-    rows.map(r => (r.text(0), r.int(1)))
-  })
-  if projects is [(project, duplicate)] {
-    if duplicate == 0 {
-      reconcile(store, project)
-    }
-  } else if edit is Pin(_, _, _, _, _) {
-    return @core.Answer::usage("invalid version, point or annotation")
-  }
-  let (result, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
-  match result {
-    Queued(id) => {
-      let json : Json = { "changed": true, "annotation": id }
-      Receipt(body=json.stringify())
-    }
-    Applied => receipt(changed)
-    Invalid => @core.Answer::usage("invalid version, point or annotation")
+  let (valid, changed) = store.write(dry_run=false, tx => apply_edit(tx, edit))
+  if valid {
+    receipt(changed)
+  } else {
+    @core.Answer::usage("invalid version, point or annotation")
   }
 }
 
 ///|
-priv enum EditResult {
-  Invalid
-  Applied
-  Queued(Int32)
-}
-
-///|
-fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
+fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> Bool raise {
   match edit {
-    Send(id, attempt) => return enqueue(tx, id, attempt)
     Favourite(version, value) => {
       guard tx.query("SELECT favourite FROM versions WHERE id=?", [Int(version)])
         is [row] else {
-        return Invalid
+        return false
       }
       if (row.int(0) == 1) != value {
         tx.execute("UPDATE versions SET favourite=? WHERE id=?", [
@@ -125,16 +78,21 @@ fn apply_edit(tx : @db.Tx, edit : @review.Edit) -> EditResult raise {
         )
       }
     }
-    Pin(version, x, y, text, token) =>
-      return note(tx, version, x, y, 0, 0, text, token).0
+    Pin(version, x, y, text, token) => {
+      guard @review.valid_mark(x, y, 0, 0) &&
+        @review.valid_note(text) &&
+        token != "" &&
+        tx.query("SELECT 1 FROM history WHERE id=?", [Int(version)]) is [_] else {
+        return false
+      }
+      return note(tx, version, x, y, 0, 0, text, token) is Some(_)
+    }
   }
-  Applied
+  true
 }
 
 ///|
-/// Keeps one note on `version`, marking a point or a box, and queues it for
-/// its project's checkout, with its id. The same `token` again keeps
-/// nothing more: the same note answers Applied, another one Invalid.
+/// A repeated token returns the saved note's ID only for the same note.
 fn note(
   tx : @db.Tx,
   version : Int32,
@@ -144,7 +102,7 @@ fn note(
   height : Double,
   text : String,
   token : String,
-) -> (EditResult, Int32) raise {
+) -> Int32? raise {
   let fields : Array[@moondb.Value] = [
     Int(version),
     Double(x),
@@ -176,7 +134,7 @@ fn note(
         from=None,
         to=Some(Json::object(to)),
       )
-      (enqueue(tx, added.int(0), 0), added.int(0))
+      Some(added.int(0))
     }
     _ =>
       match
@@ -184,8 +142,8 @@ fn note(
           "SELECT id FROM annotations WHERE version=? AND x=? AND y=? AND width=? AND height=? AND body=? AND token=?",
           fields,
         ) {
-        [kept] => (Applied, kept.int(0))
-        _ => (Invalid, 0)
+        [kept] => Some(kept.int(0))
+        _ => None
       }
   }
 }

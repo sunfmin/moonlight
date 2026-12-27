@@ -286,7 +286,7 @@ fn LiveNote::json(n : LiveNote) -> Json {
 ///|
 /// Files each marked frame's notes under its own app's project, all at once;
 /// a note without words stays and says so.
-fn Live::deliver(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
+fn Live::save_notes(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
   guard l.ready() else { return (l, @cmd.none) }
   let cmds = []
   for f in l.marked {
@@ -294,7 +294,7 @@ fn Live::deliver(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
     guard f.held != "" && !notes.is_empty() else { continue }
     let body : Json = { "notes": Json::array(notes.map(n => n.json())) }
     let tokens = notes.map(n => n.token)
-    cmds.push(on_held(f, "annotate", body, t => Delivered(tokens, t), send))
+    cmds.push(on_held(f, "annotate", body, t => NotesSaved(tokens, t), send))
   }
   let notes = l.notes.map(n => {
     let why = if @review.valid_note(n.text) {
@@ -311,7 +311,7 @@ fn Live::deliver(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
       notes,
       sending,
       sent: [],
-      destinations: [],
+      saved_projects: [],
       context: "",
       copied: false,
     },
@@ -322,7 +322,7 @@ fn Live::deliver(l : Live, send : @cmd.Emit[Msg]) -> (Live, @cmd.Cmd) {
 ///|
 /// What filing the notes `tokens` of one marked frame answered: filed,
 /// they go; refused, they stay with why.
-fn Live::delivered(l : Live, tokens : Array[String], body : String) -> Live {
+fn Live::notes_saved(l : Live, tokens : Array[String], body : String) -> Live {
   let l = { ..l, sending: l.sending - 1, }
   guard @wire.parsed(body) is Object(o) &&
     o.get("annotations") is Some(Array(rows)) else {
@@ -340,26 +340,16 @@ fn Live::delivered(l : Live, tokens : Array[String], body : String) -> Live {
     guard id is Number(n, ..) else { None }
     Some(n.to_int())
   })
-  let field = (key : String) => {
-    match o.get(key) {
-      Some(String(v)) => v
-      _ => ""
-    }
-  }
-  let where_ = if field("checkout") == "" {
-    "\{field("project")} 未绑定，绑定后投递"
-  } else {
-    "\{field("project")} 投递到 Factorium · \{field("checkout")}"
+  let projects = match o.get("project") {
+    Some(String(name)) if !l.saved_projects.contains(name) =>
+      [..l.saved_projects, name]
+    _ => l.saved_projects
   }
   {
     ..l,
     notes: l.notes.filter(n => !tokens.contains(n.token)),
     sent: [..l.sent, ..ids],
-    destinations: if l.destinations.contains(where_) {
-      l.destinations
-    } else {
-      [..l.destinations, where_]
-    },
+    saved_projects: projects,
   }
 }
 

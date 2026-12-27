@@ -173,8 +173,6 @@ async fn ingest(
       return invalid("expected --repo to name a Git working tree with origin")
   }
   let revision = head(if repo != "" { repo } else { paths[0] })
-  let lock = store_lock(db)
-  defer lock.close()
   if !dry_run {
     let images = Images::beside(db)
     for item in batch {
@@ -215,19 +213,9 @@ async fn ingest(
     }
     versions
   })
-  if !dry_run {
-    reconcile(store, project)
-  }
-  let (checkout, reason) = if dry_run {
-    ("", "dry run")
-  } else {
-    store.read(tx => destination(tx, project))
-  }
   let receipt : Json = {
     "project": project,
     "versions": versions,
-    "checkout": checkout,
-    "reason": reason,
     "changed": changed,
   }
   Receipt(body=receipt.stringify())

@@ -6,11 +6,7 @@
 # .github/workflows/release.yml, which builds each on a GitHub runner of its
 # own with `release.sh binary` and publishes them as this repo's GitHub
 # release. The tool's name is the last part of moon.mod's `name`.
-# factorium.toml's [cut] runs `packaging/release.sh prepare
-# $FACTORIUM_VERSION` as its step and `wait` as its wait, off the host's
-# heavy queue, in one worktree at the base's tip, then factorium tags what
-# they left at HEAD (the tag the wait pushed, there already) and `brew
-# upgrade`s the formula.
+# Run `packaging/release.sh cut <vX.Y.Z>` only when the owner asks.
 #
 #   release.sh build <vX.Y.Z[-pre]> <outdir>
 #                             on the toolchain scripts/moon-path names
@@ -54,8 +50,7 @@
 #                             and its release, away. Publishes nothing from
 #                             this host
 #   release.sh cut <vX.Y.Z>   prepare, then wait, the limit counted from the
-#                             cut's start: a release by hand, or a
-#                             factorium.toml from before the two
+#                             cut's start
 #   release.sh publish <vX.Y.Z> <dir>
 #                             <dir>'s archives and their SHA256SUMS, written
 #                             there, as this repo's GitHub release <tag>:
@@ -338,8 +333,7 @@ tmp='' pushed='' dispatched='' ended='' run='' before='' lost=''
 # completed is cancelled first, looked for once more when it was not seen
 # yet (GitHub may have made it though `gh workflow run` failed), so it does
 # not go on to fail on a tag taken away; then a tag this cut pushed is taken
-# away, unless the cut is green (pushed cleared): that tag is the version's,
-# which factorium tags on the same commit, and its one push runs release.yml.
+# away, unless the cut is green (pushed cleared). Its push runs release.yml.
 # The release that push made is deleted before its tag: GitHub turns a
 # release whose tag is gone into a draft, which the tap's mirror, seeing no
 # draft, waits on when the next cut pushes the tag again.
@@ -361,13 +355,8 @@ finish() {
         echo "release: could not take away origin's $tag: git push origin :refs/tags/$tag" >&2
 }
 
-# stopped, on TERM, which factorium sends every process of the cut as its
-# limit is up or its daemon stops, KILL 2s later: too short to cancel a run
-# and take its tag away. So a run that goes on, or is green, is left with its
-# tag, and factorium waits for the version the tag names. With no such run,
-# none dispatched yet, one asked for that GitHub has not answered (2s cannot
-# look for it) or the last one red, nothing would publish the tag: the tag
-# goes first, then the release its push made, if it is there already.
+# On TERM, keep a tag whose run is active or green. Otherwise remove
+# the tag and any release that its push made.
 stopped() {
     trap '' TERM
     if [ "$dispatched" = yes ] && [ "$ended" != red ]; then
@@ -387,9 +376,7 @@ stopped() {
     exit 143
 }
 
-# push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step after
-# the cut accepts the tag on that same commit; a cut that fails takes it away
-# again (finish).
+# Push the tag on HEAD. On failure, finish removes a tag we pushed.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
@@ -479,7 +466,7 @@ never_started() {
 # resolved first, so each program the script runs after, `date` among them,
 # is found on the PATH it leaves.
 # Of where `prepare` leaves its mark for `wait`: the tag and the commit it
-# built, in the tree both run in (factorium gives each its own TMPDIR).
+# built, in the tree both run in.
 MARK=_build/cut/of
 
 # prepare: the host's part of the cut, a build at the tag's version, so a tag

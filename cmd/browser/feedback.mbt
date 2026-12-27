@@ -19,89 +19,38 @@ extern "js" fn locate(id : Int32) -> Unit =
   #| }
 
 ///|
-fn label(state : String) -> String {
-  match state {
-    "local" => "仅本地"
-    "pending" => "待投递"
-    "failed" => "投递失败"
-    "created" => "已创建工单"
-    "appended" => "已追加到工单"
-    "working" | "in_progress" => "处理中"
-    "landing" => "正在合并"
-    "handled" => "已回复"
-    "ready" => "等待处理"
-    "waiting_for_human" => "等待确认"
-    "parked" => "已暂停"
-    "closed" => "工单已关闭"
-    _ => "已投递"
-  }
-}
-
-///|
-fn link(n : @review.Annotation) -> String {
-  "\{n.checkout} #\{n.issue}"
-}
-
-///|
-fn receipt(
-  n : @review.Annotation,
-  reason : String,
-  send : @cmd.Emit[Msg],
-) -> @h.Html {
-  let items = [
-    @h.span(
-      class="state",
-      if n.progress == "closed" && n.response == "" {
-        "已关闭，待回复"
-      } else {
-        label(n.status)
-      },
-    ),
-    @h.time(title=n.saved, relative(n.saved)),
-  ]
-  if n.issue > 0 {
-    items.push(@h.button(class="ticket", on_click=send(Details(n.id)), link(n)))
-  } else if n.checkout != "" && n.status is ("local" | "failed") {
-    items.push(
-      @h.button(
-        class="retry",
-        on_click=send(Save(Send(n.id, n.attempt))),
-        if n.status == "failed" {
-          "重试"
+fn reply(n : @review.Annotation) -> @h.Html {
+  @h.div([
+    @h.div(class="receipt", [
+      @h.span(
+        class="state",
+        if n.response == "" {
+          "待回复"
         } else {
-          "发送"
+          "已回复"
         },
       ),
-    )
-  }
-  @h.div([
-    @h.div(class="receipt", items),
-    if n.response != "" {
-      @h.p(class="response", n.response)
-    } else if n.status == "local" && n.checkout == "" {
-      @h.p(class="receipt", reason)
-    } else if n.failure != "" {
-      @h.p(class="failure", n.failure)
-    } else {
+      @h.time(title=n.saved, relative(n.saved)),
+    ]),
+    if n.response == "" {
       @h.fragment([])
+    } else {
+      @h.p(class="response", n.response)
     },
   ])
 }
 
 ///|
-fn category(n : @review.Annotation) -> String {
-  match n.status {
-    "in_progress" => "处理中"
-    "handled" => "已完成"
-    "failed" => "投递失败"
-    _ => "待处理"
-  }
-}
+let filters : Array[String] = ["全部", "待处理", "已完成"]
 
 ///|
-let filters : Array[String] = [
-  "全部", "待处理", "处理中", "已完成", "投递失败",
-]
+fn category(n : @review.Annotation) -> String {
+  if n.response == "" {
+    filters[1]
+  } else {
+    filters[2]
+  }
+}
 
 ///|
 fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
@@ -129,7 +78,7 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
                 @h.span(n.text),
               ]),
             ]),
-            receipt(n, v.reason, send),
+            reply(n),
           ]),
         ),
       )
@@ -153,7 +102,7 @@ fn inbox(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
       @h.fragment([])
     } else {
       @h.div(class="only line", [
-        @h.span("现场发送的 \{s.only.length()} 条"),
+        @h.span("现场保存的 \{s.only.length()} 条"),
         @h.button(
           class="all",
           on_click=send(Navigate(Feedback)),
@@ -208,59 +157,8 @@ extern "js" fn copy(text : String) -> @js.Promise[Bool] =
   #| text => navigator.clipboard.writeText(text).then(() => true)
 
 ///|
-fn find_note(s : Model, id : Int32) -> @review.Annotation? {
-  for v in s.versions {
-    for n in v.annotations {
-      if n.id == id {
-        return Some(n)
-      }
-    }
-  }
-  None
-}
-
-///|
-/// Only an accepted POST from this tab contributes an ID. Reads can resolve
-/// it once, without replay on reload, and each receipt gets its own timer.
-fn notify(s : Model, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
-  let waiting = []
-  let mut toast = s.toast
-  for id in s.waiting {
-    if find_note(s, id) is Some(n) {
-      if n.failure != "" {
-        continue
-      }
-      if n.issue > 0 && toast == 0 && s.details == 0 && s.draft is None {
-        toast = id
-        continue
-      }
-    }
-    waiting.push(id)
-  }
-  (
-    { ..s, waiting, toast, },
-    if toast != s.toast {
-      @cmd.delay(send(Dismiss(toast)), 3000)
-    } else {
-      @cmd.none
-    },
-  )
-}
-
-///|
-fn toast(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
-  guard s.toast > 0 && find_note(s, s.toast) is Some(n) else {
-    return @h.fragment([])
-  }
-  @h.div(class="toast", attrs=@h.Attrs::build().role("status"), [
-    @h.span(label(n.action) + " " + link(n)),
-    @h.button(on_click=send(Details(n.id)), "查看详情"),
-  ])
-}
-
-///|
 /// «讨论»: every discussion, newest first, each opening its version with
-/// its timeline. A discussion is never delivered (ADR 0010).
+/// its timeline (ADR 0010).
 fn talks(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   let rows : Array[(String, @h.Html)] = []
   for v in s.versions {

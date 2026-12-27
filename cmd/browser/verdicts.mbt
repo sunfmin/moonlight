@@ -194,7 +194,7 @@ fn scope(v : @review.Version) -> String {
 }
 
 ///|
-/// The project's flows from its trot-cli ledger, each with its steps and its
+/// The project's flows from its ledger, each with its steps and its
 /// owner's verdict on the behaviour they show.
 fn flows(s : Model, project : String, send : @cmd.Emit[Msg]) -> @h.Html {
   let mine = s.flows.filter(f => f.project == project)

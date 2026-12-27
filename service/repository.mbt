@@ -1,13 +1,22 @@
 ///|
+priv suberror Local {
+  Local(String)
+}
+
+///|
 priv struct Repository {
   root : String
   key : String
-  name : String
 }
 
 ///|
 async fn git(dir : String, args : Array[String]) -> String {
-  let env = host_env()
+  // Inspect the given tree even when the caller has Git overrides.
+  let env = @env.get_env_vars().filter((key, _) => {
+    !key.has_prefix("GIT_") ||
+    key == "GIT_ALLOW_PROTOCOL" ||
+    key == "GIT_CONFIG_NOSYSTEM"
+  })
   let result = @process.run(
     "git",
     ["-C", dir, ..args],
@@ -22,7 +31,7 @@ async fn git(dir : String, args : Array[String]) -> String {
 
 ///|
 /// Keep the host and repository path case-sensitive except for DNS.
-/// Discard user info, query and fragment before deriving any public name.
+/// Discard user info, query and fragment before comparing origins.
 async fn origin(root : String, raw : String) -> String {
   let url = raw
     .split("#")
@@ -70,8 +79,7 @@ async fn origin(root : String, raw : String) -> String {
 }
 
 ///|
-/// Linked worktrees share the primary tree's .git directory. Register that
-/// stable worktree even if the tree containing the renders goes away.
+/// Use the primary tree for flows even if the tree with the renders goes away.
 async fn repository(dir : String) -> Repository {
   let trees = git(dir, [
     "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir",
@@ -80,70 +88,9 @@ async fn repository(dir : String) -> Repository {
     raise Local("找不到 Git 工作树，请用 --repo 重新导入")
   }
   let root = @fs.realpath(common.strip_suffix("/.git").unwrap_or(top))
-  from_root(root)
-}
-
-///|
-async fn from_root(root : String) -> Repository {
-  guard @fs.exists(root + "/.git") else { raise Local(no_source) }
+  guard @fs.exists(root + "/.git") else {
+    raise Local("找不到 Git 工作树，请用 --repo 重新导入")
+  }
   let key = origin(root, git(root, ["remote", "get-url", "origin"]))
-  Repository::new(root, key)
-}
-
-///|
-fn Repository::new(root : String, key : String) -> Repository {
-  let last = key.rev_after("/").unwrap_or(key[:])
-  let name = last.strip_suffix(".git").unwrap_or(last).to_owned()
-  { root, key, name, }
-}
-
-///|
-async fn Repository::base(repo : Repository) -> String {
-  let refs = git(repo.root, [
-      "for-each-ref", "--format=%(refname) %(symref)", "refs/heads", "refs/remotes/origin",
-    ])
-    .split("\n")
-    .to_array()
-  for base in ["main", "master"] {
-    if refs.contains("refs/remotes/origin/HEAD refs/remotes/origin/\{base}") {
-      return base
-    }
-  }
-  for prefix in ["refs/remotes/origin/", "refs/heads/"] {
-    let candidates = ["main", "master"].filter(b => {
-      refs.contains("\{prefix}\{b} ")
-    })
-    match candidates {
-      [base] => return base
-      [] => continue
-      _ => break
-    }
-  }
-  raise Local(
-    "无法确定 main 或 master，请设置 origin/HEAD 后重新导入",
-  )
-}
-
-///|
-async fn Repository::role(repo : Repository) -> String? {
-  guard @env.get_env_var("HOME") is Some(home) && home.has_prefix("/") else {
-    return None
-  }
-  let roles = home + "/.local/share/roles/"
-  let files = @fs.readdir(repo.root)
-  let role = if files.contains("moon.mod") {
-    "moonbit-web-cli"
-  } else if files
-    .iter()
-    .any(f => f.has_suffix(".xcodeproj") || f.has_suffix(".xcworkspace")) {
-    "ios-private-ml-app"
-  } else {
-    "web-cli"
-  }
-  for name in [role, "web-cli"] {
-    if @fs.exists(roles + name + "/rolesmith.toml") {
-      return Some(roles + name)
-    }
-  }
-  None
+  { root, key, }
 }

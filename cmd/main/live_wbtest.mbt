@@ -287,9 +287,6 @@ async fn stub_provider(stub : Stub) -> @moonback.App {
 /// Moonlight serving live sessions on the stub provider, for `body` to call.
 async fn with_live(body : async (String, String, Stub) -> Unit) -> Unit {
   with_store(db => {
-    // The app's notes stay local: a delivery would ask this host's tracker,
-    // and Git of every checkout it has.
-    ignore(bound(db, "Demo", None))
     let received = stub_of()
     let stub = stub_provider(received)
     defer stub.close()
@@ -686,6 +683,7 @@ async test "notes on one frozen frame make one version of the scene under the ap
     }
     assert_eq(ids.length(), 2)
     assert_eq(r.get("project"), Some("Demo"))
+    assert_eq((r.get("checkout"), r.get("reason")), (None, None))
     // Sent again, as a retry, it keeps nothing more.
     let (again, _) = live_call(url, token, "/live/\{a}/annotate", body={
       "frame": 1,

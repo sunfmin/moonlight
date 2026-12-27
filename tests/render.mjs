@@ -1,18 +1,17 @@
 // The pictures of the library's screens, fixed in time, at 1280 light and
-// 390 dark, on the store state `rendered`, kept for Lightbox.
+// 390 dark, on the store state `rendered`.
 import assert from 'node:assert/strict'
 import {mark} from './checks.mjs'
-import {main,rendered,refail,shooter,publish,settle} from './fixture.mjs'
+import {main,rendered,shooter,settle} from './fixture.mjs'
 
 await main(import.meta,async t=>{
   await rendered(t)
   await t.start()
-  publish(await render(t))
+  await render(t)
 })
 
 async function render(t) {
   const {browser,url}=t
-  const images={}
   for (const [width,appearance] of [[1280,'light'],[390,'dark']]) {
     const touch=width===390
     const page=await browser.newPage({viewport:{width,height:844},timezoneId:'UTC',locale:'zh-CN',
@@ -20,7 +19,7 @@ async function render(t) {
     page.setDefaultTimeout(5000)
     await page.clock.setFixedTime(new Date('2026-01-15T17:00:00Z'))
     await page.goto(url)
-    const capture=shooter(page,{images,touch,width,appearance})
+    const capture=shooter(page,{width,appearance})
     await page.waitForSelector('.entry')
     await capture('journal','today')
     await page.getByRole('button',{name:'项目',exact:true}).click()
@@ -41,7 +40,7 @@ async function render(t) {
     await page.waitForSelector('.pair',{state:'detached'})
     await settle(page)
     await mark(page)
-    assert.equal(await page.innerText('.destination'),'Factorium · atlas')
+    assert.match(await page.innerText('.editor small'),/标注保存在 Moonlight/)
     await capture('studio','draft')
     await page.click('.cancel')
     await page.click('.back')
@@ -60,18 +59,15 @@ async function render(t) {
     await page.waitForSelector('.feedback-row')
     await capture('feedback','all')
     const feedback=page.url()
-    await page.locator('.filters').getByText('投递失败').click()
-    await page.waitForSelector('.failure')
-    await capture('feedback','failed')
-    await page.locator('.filters').getByText('处理中').click()
-    await page.waitForSelector('.ticket')
-    await capture('feedback','working')
-    await page.click('.ticket')
-    await page.waitForSelector('dialog[open]')
-    await capture('details','review')
-    await page.click('.close')
+    await page.locator('.filters').getByText('待处理').click()
+    await page.waitForSelector('.filters .active:text-is("待处理")')
+    assert.equal(await page.locator('.feedback-row').count(),2)
+    assert.deepEqual(await page.locator('.feedback-row .state').allTextContents(),['待回复','待回复'])
+    await capture('feedback','unanswered')
     await page.locator('.filters').getByText('已完成').click()
     await page.waitForSelector('.response')
+    assert.equal(await page.locator('.feedback-row').count(),1)
+    assert.equal(await page.innerText('.feedback-row .response'),'Adjusted')
     await capture('feedback','answered')
     await page.click('.original')
     await page.waitForSelector('.note.active')
@@ -95,16 +91,13 @@ async function render(t) {
     await page.click('.feedback')
     await page.locator('.filters').getByText('全部').click()
     await page.locator('.feedback-row').filter({hasText:'Grove'}).locator('.original').click()
-    await page.click('.retry')
-    await page.waitForSelector('.toast')
-    if(touch)assert(await page.evaluate(()=>
-      document.querySelector('.add').getBoundingClientRect().bottom <=
-      document.querySelector('.toast').getBoundingClientRect().top
-    ),'The receipt leaves the next annotation control visible')
-    await capture('studio','confirmation')
+    await page.waitForSelector('.note.active:focus')
+    assert.match(await page.innerText('.note.active'),/Tighten spacing/)
+    await page.waitForSelector('.add:enabled')
+    if(touch)assert(await page.evaluate(()=>document.querySelector('.add').getBoundingClientRect().bottom<=innerHeight),
+      'The next annotation control is visible')
+    await capture('studio','unanswered')
     await page.close()
-    refail(t)
   }
-  console.log('Stable synthetic renders',Object.keys(images).length)
-  return images
+  console.log('Stable synthetic renders at desktop and phone sizes')
 }

@@ -44,9 +44,6 @@ priv struct Model {
   loading : Bool
   filter : String
   selected : Int32
-  details : Int32
-  waiting : Array[Int32]
-  toast : Int32
   minute : Int32
   owner : @review.Owner?
   /// The owner's public key was just copied.
@@ -77,15 +74,13 @@ priv enum Msg {
   Cancel
   Text(String)
   Save(@review.Edit)
-  Saved(Int32, Draft?)
+  Saved(Bool, Draft?)
   Filter(String)
   Locate(Int32, Int32)
   /// Opens a version with one of its discussions shown.
   Discussed(Int32, Int32)
   /// Opens a version after a change beside the one before it.
   Contrast(Int32, Int32)
-  Details(Int32)
-  Dismiss(Int32)
   Tick
   Refresh
   Loaded(String)
@@ -261,17 +256,6 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         s,
         fetch_library(send, query=wanted(s), after=@cmd.delay(send(Tick), 1200)),
       )
-    Details(id) =>
-      return (
-        { ..s, details: id, },
-        @cmd.custom_cmd(_ => dialog(id), kind=AfterRender),
-      )
-    Dismiss(id) =>
-      if id == s.toast {
-        return notify({ ..s, toast: 0, }, send)
-      } else {
-        s
-      }
     Refresh => return (s, fetch_library(send, query=wanted(s)))
     Judged(body) => {
       let json = @json.parse(body) catch { _ => return (s, @cmd.none) }
@@ -380,7 +364,6 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
     Mark(x, y) =>
       {
         ..s,
-        toast: 0,
         draft: Some({
           x,
           y,
@@ -399,13 +382,13 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
         { ..s, saving: true, },
         @cmd.perform(ok => send(Saved(ok, pin)), () => {
           post(ToJson::to_json(edit).stringify()).wait() catch {
-            _ => -1
+            _ => false
           }
         }),
       )
     }
     Saved(ok, pin) => {
-      guard ok >= 0 else {
+      guard ok else {
         return (
           { ..s, saving: false, error: "保存失败，请重试", },
           @cmd.none,
@@ -419,11 +402,6 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
             None
           } else {
             s.draft
-          },
-          waiting: if ok > 0 && !s.waiting.contains(ok) {
-            [..s.waiting, ok]
-          } else {
-            s.waiting
           },
         },
         fetch_library(send, query=wanted(s)),
@@ -460,7 +438,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       if next.opened != query {
         return navigate(next, next, Follow, send)
       }
-      return notify(next, send)
+      return (next, @cmd.none)
     }
     Loaded(body) => {
       let (projects, rows) : (Array[@review.Listing], Array[@review.Version]) = try {
@@ -486,7 +464,7 @@ fn update(s : Model, m : Msg, send : @cmd.Emit[Msg]) -> (Model, @cmd.Cmd) {
       if s.loading {
         return navigate(s, read_location(loaded), Follow, send)
       }
-      return notify(loaded, send)
+      return (loaded, @cmd.none)
     }
     Navigate(page) => {
       let origin = match (s.page, page) {
@@ -580,8 +558,6 @@ fn render(s : Model, send : @cmd.Emit[Msg]) -> @h.Html {
   }
   @h.div(class="app theme\{s.theme}", [
     body,
-    details(s, send),
-    toast(s, send),
     if s.error == "" {
       @h.fragment([])
     } else {
@@ -614,9 +590,6 @@ fn start() -> @rabbita.Val[@rabbita.Html] {
           loading: true,
           filter: filters[0],
           selected: 0,
-          details: 0,
-          waiting: [],
-          toast: 0,
           minute: 0,
           error: "",
           owner: None,

@@ -35,6 +35,7 @@ async fn answer(
     Ingest(project~, shots~, dry_run~, scenario~, variant~) =>
       ingest(store, db, project, shots, dry_run, repo, scenario~, variant~)
     Feedback => Receipt(body=library(store).stringify())
+    FeedbackPlan(project~) => feedback_plan(store, db, project)
     Library(project~, version~) =>
       Receipt(
         body=library(store, scope=scope(store, project, version)).stringify(),
@@ -54,7 +55,7 @@ async fn answer(
       let dump = store.dump()
       if dump is Object(o) && o.get("tables") is Some(Object(tables)) {
         // Host-only paths: a source's root and origin, an agent's session.
-        for table in ["sources", "deliveries", "entries"] {
+        for table in ["sources", "entries"] {
           if tables.get(table) is Some(Array(rows)) {
             for row in rows {
               if row is Object(fields) {
@@ -68,14 +69,13 @@ async fn answer(
       }
       Exported(store=dump.stringify())
     }
-    Bind(project~, checkout~) => bind(store, db, project, checkout)
     Annotation(id~, png~, marked~) => annotation(store, db, id, png, marked)
     Verdicts => verdicts(store)
     RequestReview(version~, project~, flow~, note~) =>
       request_review(store, version, project, flow, note)
     Withdraw(request~, reason~) => withdraw(store, request, reason)
     Retire(versions~, reason~) => retire(store, versions, reason)
-    Review(edit~) => review(store, db, body(edit))
+    Review(edit~) => review(store, body(edit))
     Flows => Receipt(body=flows(store).stringify())
     Owner => Receipt(body=owner_state(store).stringify())
     Enroll(registration~) => enroll(store, body(registration))
@@ -108,7 +108,7 @@ async fn answer(
     Discussion(id~) => discussion(store, id)
     Discuss(id~, kind~, text~, agent~, session~, commit~, after~, proposal~) =>
       discuss(store, id, kind, text, agent, session, commit, after, proposal)
-    Forward(id~, text~) => forward(store, db, id, text)
+    Forward(id~, text~, plan~) => forward(store, db, id, text, plan~)
   }
 }
 
@@ -123,7 +123,7 @@ fn body(text : String) -> Json {
 
 ///|
 /// Opens the store at `db`, migrated, for `body`, and closes it after: the
-/// one place the store is opened, for `handle` and for the background tasks.
+/// one place the store is opened for a request.
 async fn[T] opened(db : String, body : async (@db.Store) -> T) -> T {
   let store = @db.open(db, migrations=@core.migrations)
   defer store.close()

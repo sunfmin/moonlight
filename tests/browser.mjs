@@ -6,7 +6,7 @@ import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {startRegistered} from 'moonlight-protocol/conformance/registry.mjs'
 import {centers,mark,anchored} from './checks.mjs'
-import {main,library,ingest,captured,settle,shooter,publish} from './fixture.mjs'
+import {main,library,ingest,captured,settle,shooter} from './fixture.mjs'
 
 async function scroll(page,y) {
   await settle(page)
@@ -148,11 +148,9 @@ async function unconnected(t) {
   const said=await page.innerText('.live')
   for(const words of [/没有接 App/,/--provider http:\/\/127\.0\.0\.1:PORT/,/tide-xcode live <dir>/])assert.match(said,words)
   assert.equal(await page.locator('.live .start').count(),0)
-  const images={}
-  await shooter(page,{images,touch:false,width:1280,appearance:'light'})('live','unconnected')
+  await shooter(page,{width:1280,appearance:'light'})('live','unconnected')
   await page.setViewportSize({width:390,height:844})
-  await shooter(page,{images,touch:true,width:390,appearance:'light'})('live','unconnected')
-  publish(images)
+  await shooter(page,{width:390,appearance:'light'})('live','unconnected')
   const fixture=await startRegistered(`"${process.execPath}" "${resolve('node_modules/moonlight-protocol/conformance/run.mjs')}" --serve 0`,t.env.XDG_STATE_HOME)
   try {
     await page.waitForSelector('.live .start:not([disabled])')

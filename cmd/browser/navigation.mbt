@@ -74,7 +74,7 @@ fn read_location(s : Model) -> Model {
   } else {
     []
   }
-  { ..s, page, origin, focus, selected, filter, only, details: 0, }
+  { ..s, page, origin, focus, selected, filter, only, }
 }
 
 ///|
@@ -84,11 +84,7 @@ fn navigate(
   m : Msg,
   send : @cmd.Emit[Msg],
 ) -> (Model, @cmd.Cmd) {
-  if m is Follow {
-    if s.details != 0 {
-      dialog(0)
-    }
-  } else {
+  if !(m is Follow) {
     let projects = next.page is Wall(_) && next.origin == Projects
     let filter = if next.page == Feedback && next.filter != filters[0] {
       next.filter

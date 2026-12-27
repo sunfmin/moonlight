@@ -7,42 +7,23 @@ sources = ["CLAUDE.md", "docs/adr/*.md"]
 # tests by then (`tide-cli help gate`).
 tests = "scripts/test-names.sh"
 
-[[standin]]
-name = "factorium"
-run = ["tests/contract.mjs", "tests/standins/factorium"]
-real = ["tests/contract.mjs", "factorium"]
-version = ["factorium", "--version"]
-faults = ["no_issue", "closed"]
-
-[[standin.case]]
-name = "unknown issue"
-args = ["empty"]
-fault = "no_issue"
-
-[[standin.case]]
-name = "file, append, read back, close and refuse another comment"
-args = ["review"]
-fault = "closed"
-ready = ["sh", "-c", 'test -z "$FACTORIUM_WORKER"']
-needs = "Run outside a Factorium worker so the CLI permits a disposable checkout and issues."
-
 [[promise]]
-name = "review-rollover"
-says = "Only a definitive refusal for landing, closure or a human wait permits trying another issue."
-source = "docs/adr/0002-annotation-delivery.md:7"
-check = ["contract factorium"]
+name = "unanswered-annotations"
+says = "Count each unanswered note independently across projects."
+source = "docs/adr/0002-annotation-delivery.md:11"
+check = ["test a feedback plan groups unanswered annotations across versions by screen in just one project", "test feedback filters each note by whether it has a reply"]
 
 [[promise]]
 name = "annotation-outcome"
 says = "Only a response to that annotation changes its handling, even after closure or a new version."
 source = "docs/adr/0002-annotation-delivery.md:11"
-check = ["test closing the review leaves each original annotation unanswered until its own response"]
+check = ["test a new version leaves each original annotation unanswered until its own response", "test migrating keeps every pending, failed, closed and answered note with its replies and discussion"]
 
 [[promise]]
-name = "legacy-source"
-says = "For older projects accept only a unique exact repository name confirmed by Git."
+name = "ingest-source"
+says = "Save the validated PNGs’ Git identity or the tree supplied with `--repo`."
 source = "docs/adr/0002-annotation-delivery.md:5"
-check = ["test older stores accept only a unique repository of the exact name"]
+check = ["test ingest remembers the source and requires confirmation to switch origins", "test ingest --repo keeps the root for flows only after a real import"]
 
 # The promises of the live session.
 [[promise]]
@@ -238,7 +219,7 @@ name = "discussion-never-delivered"
 says = "«复制上下文» also opens a discussion pinned to the selection on that version, never delivered."
 source = "docs/adr/0010-live-context.md:17"
 check = ["test a box selection copies a context an agent finds its way from, and its image command draws the box", "test an agent records proposals, decisions, changes and a summary, in order, and a change carries its commit"]
-why = "Opening a discussion is one write transaction under the store's lock, and no sender reads discussions: only an annotation is queued, so no order of deliveries can reach one."
+why = "A discussion only creates a local timeline. The feedback plan reads annotations, so opening a discussion cannot add a task."
 why_forever = true
 
 [[promise]]
@@ -249,10 +230,10 @@ check = ["test the studio draws a discussion's box on its version, opens its tim
 
 [[promise]]
 name = "forward-discussion"
-says = "`moonlight forward` turns a discussion into a note delivered as any other (0002), and its entry points at it."
+says = "`moonlight forward` turns a discussion into a note"
 source = "docs/adr/0010-live-context.md:19"
-check = ["test a discussion forwarded becomes one note queued for the project's checkout, and its entry points at it"]
-why = "The note and its pointer entry are kept in one write transaction under the store's lock, its token unique, so a second forward finds the note and keeps nothing more; its delivery is the annotation's, whose order ADR 0002's checks keep."
+check = ["test a discussion forwarded becomes one local note and its entry points at it"]
+why = "The note and its pointer entry are kept in one write transaction. Its unique token makes a repeated forward return the same note."
 why_forever = true
 
 # The promises of image files (ADR 0011).

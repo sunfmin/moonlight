@@ -225,9 +225,8 @@ async test "an agent records proposals, decisions, changes and a summary, in ord
 }
 
 ///|
-async test "a discussion forwarded becomes one note queued for the project's checkout, and its entry points at it" {
+async test "a discussion forwarded becomes one local note and its entry points at it" {
   with_dir((_, db) => {
-    ignore(handle(Bind(project="Sky", checkout=Some("sky")), db~))
     ignore(
       copied(db, frozen_home(png(b'\x00')), [
         { "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.1, "text": "Title" },
@@ -235,7 +234,7 @@ async test "a discussion forwarded becomes one note queued for the project's che
       ]),
     )
     let forwarded = () => {
-      guard handle(Forward(id="1", text="Lift the title"), db~)
+      guard handle(Forward(id="1", text="Lift the title", plan=false), db~)
         is Receipt(body~) else {
         fail("not forwarded")
       }
@@ -246,16 +245,13 @@ async test "a discussion forwarded becomes one note queued for the project's che
     assert_eq(field(forwarded(), "annotation"), 1)
     let store = @db.open(db, migrations=@core.migrations)
     defer store.close()
-    let (notes, queued, entries) = store.read(tx => {
+    let (notes, entries) = store.read(tx => {
       (
         tx
         .query("SELECT x,y,width,height,body FROM annotations", [])
         .map(r => {
           "\{r.double(0)},\{r.double(1)} \{r.double(2)}×\{r.double(3)} \{r.text(4)}"
         }),
-        tx
-        .query("SELECT annotation,checkout FROM deliveries", [])
-        .map(r => "\{r.int(0)} \{r.text(1)}"),
         tx
         .query("SELECT kind,annotation,agent FROM entries", [])
         .map(r => "\{r.text(0)} \{r.int(1)} \{r.text(2)}"),
@@ -269,7 +265,12 @@ async test "a discussion forwarded becomes one note queued for the project's che
       notes[0].contains("moonlight discussion 1"),
       msg=notes[0],
     )
-    assert_eq(queued, ["1 sky"])
+    let forward = @core.Request::Forward(id="1", text="Again", plan=true)
+    guard handle(forward, db~) is Plan(text~) else { fail("no plan") }
+    assert_true(text.has_prefix("=== moonlight-1\nkind: review\n\n"))
+    assert_true(text.contains("moonlight handle 1 OUTCOME"))
+    ignore(handle(Handle(id="1", response="done", dry_run=false), db~))
+    assert_eq(handle(forward, db~), Plan(text=""))
     assert_eq(entries, ["feedback 1 moonlight"])
   })
 }
@@ -339,7 +340,8 @@ async test "a discussion whose marks lie on one line forwards a point, never a b
         { "x": 0.6, "y": 0.5 },
       ]),
     )
-    guard handle(Forward(id="1", text="Align these"), db~) is Receipt(_) else {
+    guard handle(Forward(id="1", text="Align these", plan=false), db~)
+      is Receipt(_) else {
       fail("not forwarded")
     }
     let store = @db.open(db, migrations=@core.migrations)
