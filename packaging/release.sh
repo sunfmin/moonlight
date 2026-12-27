@@ -11,6 +11,7 @@ NAME=${NAME##*/}
 CLASS=$(printf '%s\n' "$NAME" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupper(substr($i, 1, 1)), substr($i, 2) }')
 REPO=https://github.com/sunfmin/$NAME
 ARCHS=arm64
+MACOS_MIN=14.0
 # The binary's version, written by cmd/main's pre-build. moon runs it again
 # only when the stamp is missing (its input is moon.mod), so build removes a
 # stamp that is not the one this build wants, and a release's build removes
@@ -146,16 +147,35 @@ binary() {
     }
 }
 
-# build <release or empty> <outdir>: the macOS arm64 binary and the formula
-# in <outdir>; answers (in $version) the version the binary says. An empty
-# release builds the development form.
-build() {
+# Warren's --bundle passes a fresh --target-dir under warren-bundle.* to
+# moon for the native build. Only the browser build uses the gate's _build.
+mac_binary() {
+    export MACOSX_DEPLOYMENT_TARGET=$MACOS_MIN
     binary "$1" "$2"
     archs=$(lipo -archs "$bin")
     [ "$archs" = "$ARCHS" ] || {
         echo "release: $bin holds '$archs', not '$ARCHS'" >&2
         exit 1
     }
+    info=$(vtool -show-build "$bin")
+    minos=$(printf '%s\n' "$info" | awk '$1 == "minos" { print $2 }')
+    [ "$minos" = "$MACOS_MIN" ] || {
+        echo "release: $bin has minos '$minos', expected $MACOS_MIN" >&2
+        exit 1
+    }
+    # A stale runtime can import the macOS 26 symbol even at the right minos.
+    imports=$(nm -u "$bin")
+    if printf '%s\n' "$imports" | grep -qx '_posix_spawn_file_actions_addchdir'; then
+        echo "release: $bin imports _posix_spawn_file_actions_addchdir, which requires macOS 26" >&2
+        exit 1
+    fi
+}
+
+# build <release or empty> <outdir>: the macOS arm64 binary and the formula
+# in <outdir>; answers (in $version) the version the binary says. An empty
+# release builds the development form.
+build() {
+    mac_binary "$1" "$2"
     cat >"$2/$NAME.rb" <<FORMULA
 class $CLASS < Formula
 ${agent}  desc "$desc"
@@ -165,7 +185,7 @@ ${agent}  desc "$desc"
   version "$version"
 
   depends_on arch: :arm64
-  depends_on :macos
+  depends_on macos: :sonoma
 
   def install
     bin.install "$NAME"
@@ -207,7 +227,7 @@ publish() {
             gh release upload "$publish_tag" --clobber -- "$@"
         else
             gh release create "$publish_tag" --verify-tag --title "$NAME ${publish_tag#v}" \
-                --notes "$NAME ${publish_tag#v} for Linux (x86_64, arm64) and Windows (x86_64). macOS arm64: \`brew install sunfmin/tap/$NAME\`, signed and notarized." \
+                --notes "$NAME ${publish_tag#v} for Linux (x86_64, arm64) and Windows (x86_64). On macOS $MACOS_MIN or later (arm64), run \`brew install sunfmin/tap/$NAME\` for the signed, notarized build." \
                 -- "$@"
         fi
     )
@@ -225,7 +245,10 @@ build | binary)
     # Pull requests build a -check version. Only a release tag can publish.
     printf '%s\n' "$2" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || usage
     . scripts/moon-path
-    "$1" "${2#v}" "$3"
+    case "$1:$(uname -s)" in
+    binary:Darwin) mac_binary "${2#v}" "$3" ;;
+    *) "$1" "${2#v}" "$3" ;;
+    esac
     echo "release: built $bin, $NAME $version, on $TIDE_CLI_MOON, moonc $TIDE_CLI_MOONC"
     ;;
 publish)

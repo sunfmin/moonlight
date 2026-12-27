@@ -85,6 +85,76 @@ Dir.mktmpdir do |root|
   end
 end
 
+# Exercise Warren's bundle path without compiling or sweeping real scratch directories.
+Dir.mktmpdir do |root|
+  %w[packaging/release.sh scripts/version.sh moon.mod].each do |file|
+    FileUtils.mkdir_p(File.dirname("#{root}/#{file}"))
+    FileUtils.cp(file, "#{root}/#{file}")
+  end
+  Dir.chdir(root) do
+    File.write('scripts/moon-path', "TIDE_CLI_MOON=moon\nTIDE_CLI_MOONC=moonc\n")
+    FileUtils.mkdir_p('_build/native/release/build')
+    host = '_build/native/release/build/thread_pool.o'
+    File.write(host, 'host object')
+    File.write('tool', <<~'SH')
+      #!/bin/sh
+      set -eu
+      case ${0##*/} in
+      moon) [ "$1" = install ]; mkdir -p "$4"; ln -s "$HOME/tool" "$4/warren" ;;
+      warren)
+        [ "$*" = "build --bundle --server-entry cmd/main" ]
+        echo "${MACOSX_DEPLOYMENT_TARGET:-unset}" > target
+        mkdir -p dist
+        printf '#!/bin/sh\necho moonlight %s\n' "$RELEASE_VERSION" > dist/main.exe
+        chmod +x dist/main.exe ;;
+      uname) echo "$SYSTEM" ;;
+      find) ;;
+      lipo) [ "$SYSTEM" = Darwin ]; echo arm64 ;;
+      vtool)
+        [ "$*" = "-show-build $OUT/moonlight" ]
+        echo "    minos ${MINOS-14.0}"
+        echo "      sdk 26.0" ;;
+      nm)
+        [ "$*" = "-u $OUT/moonlight" ]
+        echo _posix_spawn_file_actions_addchdir_np
+        case ${FAULT:-} in stale) echo _posix_spawn_file_actions_addchdir ;; nm) exit 1 ;; esac ;;
+      esac
+    SH
+    File.chmod(0755, 'tool')
+    %w[moon uname find lipo vtool nm].each { |name| File.symlink('tool', name) }
+    run = lambda do |os, mode, out, extra = {}|
+      env = { 'HOME' => root, 'TMPDIR' => root, 'PATH' => "#{root}:/usr/bin:/bin",
+              'SYSTEM' => os, 'OUT' => out, 'MACOSX_DEPLOYMENT_TARGET' => os == 'Darwin' ? '26.0' : nil }
+      args = mode == 'dry' ? [mode, out] : [mode, 'v0.0.1', out]
+      Open3.capture2e(env.merge(extra), 'sh', 'packaging/release.sh', *args, unsetenv_others: true)
+    end
+    %w[build dry binary].each do |mode|
+      out = mode == 'dry' ? '_build/packaged' : mode
+      output, status = run.call('Darwin', mode, out)
+      raise output unless status.success?
+      target = File.read('target').strip
+      raise "#{mode} passed deployment target #{target} to Warren" unless target == '14.0'
+      raise 'lost host build' unless File.read(host) == 'host object'
+      output, status = run.call('Darwin', mode, 'rejected', 'FAULT' => 'stale')
+      raise output if status.success? || !output.include?('_posix_spawn_file_actions_addchdir')
+      next if mode == 'binary'
+      formula = File.read("#{out}/moonlight.rb")
+      raise formula unless formula.include?("depends_on arch: :arm64\n  depends_on macos: :sonoma")
+    end
+    ['26.0', '13.0', ''].each do |minos|
+      output, status = run.call('Darwin', 'build', 'rejected', 'MINOS' => minos)
+      raise output if status.success? || !output.include?("minos '#{minos}', expected 14.0")
+    end
+    output, status = run.call('Darwin', 'build', 'rejected', 'FAULT' => 'nm')
+    raise output if status.success? || File.exist?('rejected/moonlight.rb')
+    { 'Linux' => 'moonlight', 'MINGW64_NT' => 'moonlight.exe' }.each do |os, name|
+      output, status = run.call(os, 'binary', os)
+      raise output unless status.success? && File.read('target').strip == 'unset' && File.executable?("#{os}/#{name}")
+    end
+    puts 'release bundle checks passed for macOS 14, Linux and Windows'
+  end
+end
+
 jobs = YAML.load_file('.github/workflows/release.yml').fetch('jobs')
 build = jobs.fetch('build')
 publish = jobs.fetch('publish')

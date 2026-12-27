@@ -4,6 +4,8 @@ Review local screenshots with your team or agent. Submit named PNG files, open t
 
 ## Start a review
 
+The Mac build requires Apple silicon and macOS 14 (Sonoma) or later.
+
 Run `moonlight help all` for the full workflow and JSON conventions. For a first look with an existing screenshot, run these commands in its directory.
 
 ```sh
