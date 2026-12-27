@@ -69,6 +69,15 @@ Dir.mktmpdir do |root|
   File.write(skill, "---\ndescription: >\n  Use when a note\n  waits.\nname: x\n---\ndescription: body\n")
   output, status = run.call(desc, 'agent')
   raise "folded: #{output}" unless status.success? && output.end_with?("# agent-when: Use when a note waits.\n")
+  limit = 'Use when ' + '屏' * 141
+  File.write(skill, "---\ndescription: #{limit}\n---\n")
+  output, status = run.call(desc, 'agent')
+  raise "refused 150 characters: #{output}" unless status.success? && output.b.include?(limit.b)
+  File.write(skill, "---\ndescription: >\n  Use when\n  #{'屏' * 142}\n---\n")
+  %w[agent dry].each do |mode|
+    output, status = run.call(desc, mode)
+    raise "#{mode} accepted 151 characters: #{output}" if status.success? || !output.include?('exceeds 150 characters')
+  end
   File.write(skill, "---\ndescription: Reviews screenshots.\n---\n")
   %w[agent dry].each do |mode|
     output, status = run.call(desc, mode)

@@ -152,7 +152,7 @@ check_desc() {
 # agent's, empty when it has no skill: `# audience: agent`, and `#
 # agent-when:` the skill's description on one line, its one home being
 # skills/<name>/SKILL.md's front matter. Refuses a skill whose description
-# does not begin with `Use when`.
+# does not begin with `Use when` or exceeds 150 characters.
 for_agents() {
     agent=
     skill=skills/$NAME/SKILL.md
@@ -173,6 +173,12 @@ for_agents() {
         exit 1
         ;;
     esac
+    # Count UTF-8 characters even under a byte-oriented locale.
+    characters=$(printf '%s' "$when" | LC_ALL=C tr -d '\200-\277' | wc -c)
+    if [ "$characters" -gt 150 ]; then
+        echo "release: $skill's description exceeds 150 characters" >&2
+        exit 1
+    fi
     agent="  # audience: agent
   # agent-when: $when
 "
