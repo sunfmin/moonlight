@@ -103,6 +103,10 @@ test "a request leaves out only what has a default, and names a command there is
       { "command": "library", "project": "Sky" },
       Library(project="Sky", version=0),
     ),
+    (
+      { "command": "forward", "id": "3", "text": "Lift the title" },
+      Forward(id="3", text="Lift the title", plan=false),
+    ),
     ({ "command": "changes" }, Changes(since=None)),
   ]
   for case in left_out {

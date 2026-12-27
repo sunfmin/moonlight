@@ -313,7 +313,7 @@ let local_note : @review.Annotation = {
 test "feedback filters each note by whether it has a reply" {
   let handled = {
     ..local_note,
-    id: 2,
+    id: 17,
     text: "Raise the picture",
     response: "Moved up",
     status: "handled",
@@ -323,14 +323,23 @@ test "feedback filters each note by whether it has a reply" {
     page: Feedback,
     versions: [{ ..current, annotations: [local_note, handled], }],
   }
+  // A panel's numbers match the pins on this image, even when the
+  // annotation IDs are not consecutive.
+  let studio = html({ ..inbox, page: gallery.page, focus: Some(current.id), })
+  for (number, note) in [(1, local_note), (2, handled)] {
+    assert_true(
+      studio.contains("<b>\{number}</b><div><span>\{note.text}</span>"),
+    )
+  }
   let pending = html({ ..inbox, filter: "待处理", })
   assert_true(
     pending.contains(local_note.text) && pending.contains("待回复"),
   )
   assert_false(pending.contains(handled.text) || pending.contains("Moved up"))
+  assert_false(pending.contains("class=\"response\""))
   let done = html({ ..inbox, filter: "已完成", })
   assert_true(done.contains(handled.text) && done.contains("已回复"))
-  assert_true(done.contains("Moved up"))
+  assert_true(done.contains("<p class=\"response\">Moved up</p>"))
   assert_false(done.contains(local_note.text))
 }
 
@@ -352,18 +361,30 @@ test "a successful save clears its own draft but keeps later edits" {
 }
 
 ///|
-test "the draft explains where to find the note and survives a failed save" {
+async test "the draft explains where to find the note and survives a failed save" {
+  let cleanup = browser("")
+  defer cleanup()
   let draft : Draft = { x: 0.5, y: 0.5, text: "Note", token: "draft", }
-  let model = {
-    ..gallery,
-    focus: Some(current.id),
-    draft: Some(draft),
-    saving: true,
-  }
+  let model = { ..gallery, focus: Some(current.id), draft: Some(draft), }
   assert_true(
     html(model).contains("标注保存在 Moonlight，可在「反馈」查看"),
   )
-  let (failed, _) = step(model, Saved(false, Some(draft)))
+  let replies = []
+  let (saving, effects) = update(
+    model,
+    Save(Pin(current.id, draft.x, draft.y, draft.text, draft.token)),
+    @cmd.Emit(m => {
+      replies.push(m)
+      @cmd.none
+    }),
+  )
+  assert_true(saving.saving)
+  run_effects(effects)
+  assert_eq(requested_after_microtasks().wait(), "/review")
+  guard replies is [Saved(false, _) as reply] else {
+    fail("the rejected POST must report one failed save")
+  }
+  let (failed, _) = step(saving, reply)
   assert_false(failed.saving)
   assert_true(failed.draft == Some(draft))
   assert_true(html(failed).contains("保存失败，请重试"))

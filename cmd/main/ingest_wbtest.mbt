@@ -236,10 +236,15 @@ async test "ingest --repo keeps the root for flows only after a real import" {
     @fs.mkdir(dir + "/fixture")
     @fs.mkdir(dir + "/fixture/.git")
     @fs.write_binary(dir + "/fixture/lake.png", lake_png())
+    // Git must see the caller's home and protocol limits, but inspect
+    // the requested tree even when the caller sets GIT_DIR.
     @fs.write_text(
       dir + "/git",
       (
         #|#!/bin/sh
+        #|[ -n "$HOME" ] && [ "$HOME" = "$PATH" ] || exit 1
+        #|[ "$GIT_ALLOW_PROTOCOL" = file ] && [ "$GIT_CONFIG_NOSYSTEM" = 1 ] || exit 1
+        #|[ -z "${GIT_DIR+x}" ] || exit 1
         #|case "$3" in
         #|  rev-parse) printf '%s\n' "$2" "$2/.git" ;;
         #|  remote) echo "$2" ;;
@@ -253,7 +258,13 @@ async test "ingest --repo keeps the root for flows only after a real import" {
       @process.run(
         exe,
         [..args, "--db", db],
-        extra_env={ "PATH": dir },
+        extra_env={
+          "PATH": dir,
+          "HOME": dir,
+          "GIT_ALLOW_PROTOCOL": "file",
+          "GIT_CONFIG_NOSYSTEM": "1",
+          "GIT_DIR": dir + "/other",
+        },
         stdout=Collect,
       ).stdout_text()
     }

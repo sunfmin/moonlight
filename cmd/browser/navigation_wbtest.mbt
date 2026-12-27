@@ -30,6 +30,7 @@ extern "js" fn browser(hash : String) -> () -> Unit =
   #|     },
   #|     fetch: async url => {
   #|       window.requested = url
+  #|       if (url === '/review') throw new Error('offline')
   #|       return {ok: true, text: async () => '{"projects":[],"versions":[]}'}
   #|     }
   #|   }

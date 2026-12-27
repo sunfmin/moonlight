@@ -1,0 +1,106 @@
+{
+  "tree": "c8fb1f2842eb602e3bd07593dcb0e96749d4a2b8+4b9d1b4fb096fa7d",
+  "picker": "claude-code:a295d9d616e6ba452:claude-opus-5-6",
+  "author": "codex:ringmaster-11:gpt-6.3-astra",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "cmd/main/main.mbt:621:14: replace args.values.contains(\"project\") && project.trim() == \"\" with false in main [m-822acb353d550162]",
+        "why": "The one test of `--plan --project \"\"` runs with two projects unanswered, so without this guard it still exits 2 by the \"several projects\" refusal.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/main/main.mbt:617:51: replace false with true in main [m-57443b08fed30d7a]",
+        "why": "Forward's tests call the service with plan given explicitly; a CLI `forward` without --plan would print a plan instead of the JSON receipt.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "core/json.mbt:206:32: replace false with true in from_json [m-9a13ccd401258954]",
+        "why": "The round trips always write `plan`; only a forward request that omits it (an older caller) reads this default.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/plan.mbt:33:31: replace && with || in feedback_plan [m-a4892ffca3e4c5b3]",
+        "why": "With || a store path holding only a newline passes the one-line guard and can break the plan's syntax; tests only quote a path with a space and apostrophe.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/review.mbt:66:16: replace false with true in apply_edit [m-8460a7b6b2554b59]",
+        "why": "A favourite on an unknown version must be refused as invalid, not answered as an unchanged success; tests lean on pins.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/review.mbt:82:44: replace && with || in apply_edit [m-553f175043b567b1]",
+        "why": "The pin guard is new here, moved out of review(): with || a valid point alone lets a blank note, empty token or unknown version through.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/capture.mbt:141:37: replace true with false in keep_frozen [m-7b6658b8329d3024]",
+        "why": "The confirm flag to remember() now sits in the capture's own transaction; false matters only when a live provider's origin differs from the project's kept source.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/library.mbt:96:10: replace row.int(15) == 1 with true in library [m-468ee40799483077]",
+        "why": "With true every older version overwrites its subject's current state, so standings are judged against the oldest; needs a subject with several versions to show.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/library.mbt:166:35: replace && with || in library [m-5b51a78e5b754c2a]",
+        "why": "The rank column was renumbered; with || a superseded version, or a live capture ranked first, reads as current.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "service/repository.mbt:16:29: replace || with && in git [m-c6522adad6f4ef88]",
+        "why": "The new environment filter with && drops every variable, PATH and HOME included; git may still run in the tests and hide it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/repository.mbt:17:33: replace || with && in git [m-9359a10feb3bc034]",
+        "why": "With && neither allowed GIT_ override is kept; no test seen sets GIT_ALLOW_PROTOCOL or GIT_CONFIG_NOSYSTEM.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "service/repository.mbt:17:9: replace == with != in git [m-5d12aed3e467bbb1]",
+        "why": "With != GIT_DIR and the like leak through, so git inspects the caller's repository; no test seen sets one.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/main.mbt:385:18: replace false with true in update [m-bd31bf27329874bd]",
+        "why": "A POST that throws would count as saved and clear the draft; the unit test feeds Saved(false) directly and never runs this catch.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/feedback.mbt:35:8: replace n.response == \"\" with false in reply [m-afc8c3df07b0c789]",
+        "why": "An unanswered note would render an empty response paragraph; the filter test checks only the texts, not that the paragraph is absent.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "cmd/browser/navigation.mbt:87:6: replace !(m is Follow) with true in navigate [m-ec7829bb7791abfb]",
+        "why": "The rewritten condition: with true a Follow, which only reads the address, also writes browser history; that effect is outside the render tests.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "cmd/browser/annotations.mbt:154:18: replace + with - in panel [m-ccb3553260e71de3]",
+        "why": "The panel's note number would no longer match its pin (i - 1); the tests seen check note text, not the number beside it.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 283
+}

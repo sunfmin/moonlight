@@ -114,6 +114,27 @@ async test "a new version leaves each original annotation unanswered until its o
 }
 
 ///|
+async test "a line break in the store path cannot introduce a task into a feedback plan" {
+  with_store(path => {
+    let exe = binary()
+    let file = path + ".png"
+    @fs.write_binary(file, lake_png())
+    for separator in ["\n", "\r"] {
+      let db = path + separator + "=== extra"
+      let ingest = ["ingest", "Sky", "--shot", "Home=" + file, "--db", db]
+      assert_eq(run(ingest, exe~).0, 0)
+      let pin : @review.Edit = Pin(1, 0.2, 0.8, "Move", "one")
+      assert_eq(ToJson::to_json(edited(db, ToJson::to_json(pin))), {
+        "changed": true,
+      })
+      let (code, out, _) = run(["feedback", "--plan", "--db", db], exe~)
+      assert_eq(code, 2, msg=out)
+      assert_true(out.contains("must fit on one line"), msg=out)
+    }
+  })
+}
+
+///|
 async test "a feedback plan groups unanswered annotations across versions by screen in just one project" {
   with_store(path => {
     let db = path + " owner's review"
@@ -122,6 +143,7 @@ async test "a feedback plan groups unanswered annotations across versions by scr
     @fs.write_binary(file, lake_png())
     let plan = ["feedback", "--plan", "--db", db]
     assert_eq(run(plan, exe~), (0, "", ""))
+    assert_eq(run([..plan, "--project", "  "], exe~).0, 2)
     let shots = ["--shot", "Home=" + file, "--db", db]
     let sky = ["ingest", "Sky", ..shots]
     assert_eq(run([..sky, "--shot", "湖\nkind: fake=" + file], exe~).0, 0)
@@ -143,7 +165,9 @@ async test "a feedback plan groups unanswered annotations across versions by scr
     let (code, why, _) = run(plan, exe~)
     assert_eq(code, 2)
     assert_true(why.contains("--project"))
-    assert_eq(run([..plan, "--project", ""], exe~).0, 2)
+    let (code, blank, _) = run([..plan, "--project", ""], exe~)
+    assert_eq(code, 2)
+    assert_true(blank.contains("expected a project name"), msg=blank)
     assert_eq(run([..plan, "--project", "none"], exe~), (0, "", ""))
     let selected = [..plan, "--project", "Sky"]
     let (code, out, err) = run(selected, exe~)

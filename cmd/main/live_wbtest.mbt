@@ -840,6 +840,17 @@ async test "a box selection copies a context an agent finds its way from, and it
       let dir = @fs.realpath(dir)
       let root = dir + "/demo"
       let commit = show_demo(stub, root)
+      // The provider's verified origin must replace the previous one.
+      // The copied context reads the project's stored root and commit.
+      let store = @db.open(db, migrations=@core.migrations)
+      store.write(dry_run=false, tx => {
+        tx.execute(
+          "INSERT INTO sources(project,root,origin) VALUES('Demo',?,'example.invalid/old')",
+          [Text(dir + "/old")],
+        )
+      })
+      |> ignore
+      store.close()
       let (_, opened) = live_call(url, "", "/live", body={
         "target": { "platform": "macos", "deviceFamily": "mac" },
       })
@@ -931,6 +942,14 @@ async test "a box selection copies a context an agent finds its way from, and it
         kept_notes(db),
         (["1 Demo Demo start"], ["1 0.1,0.2 0.3×0.1 Lift the title"]),
       )
+      let forward = ["forward", d.to_string(), "Lift the title", "--db", db]
+      let (code, out, err) = run(forward, exe~)
+      assert_eq((code, err), (0, ""))
+      assert_eq(@json.parse(out), { "discussion": d, "annotation": 2 })
+      let (code, task, err) = run([..forward, "--plan"], exe~)
+      assert_eq((code, err), (0, ""))
+      assert_true(task.has_prefix("=== moonlight-2\n"), msg=task)
+      assert_true(task.contains("moonlight handle 2 OUTCOME"))
     })
   })
 }
