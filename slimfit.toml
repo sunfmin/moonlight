@@ -7,4 +7,4 @@ root = "."
 setup = ". scripts/moon-path"
 
 [check]
-mutants_target = "origin/master"
+target = "origin/master"

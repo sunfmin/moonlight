@@ -39,6 +39,42 @@ async test "db export leaves out the host's paths: a source's root and origin an
 }
 
 ///|
+async test "an older project never borrows a repository by name or retries a stranded issue" {
+  with_dir((_, db) => {
+    let old = @db.open(db, migrations=@core.migrations[:3].to_owned())
+    old.write(dry_run=false, tx => {
+      for
+        sql in [
+          "INSERT INTO submissions(id,project) VALUES(1,'Sky')", "INSERT INTO versions(id,submission,screen,revision,digest) VALUES(1,1,'Lake',1,'lake')",
+          "INSERT INTO bindings VALUES('Sky','Sky')", "INSERT INTO annotations(id,version,x,y,body,token) VALUES(1,1,0,0,'Move up','first')",
+          "INSERT INTO deliveries(annotation,checkout,attempt,target,failure) VALUES(1,'Sky',2,17,'timeout')",
+        ] {
+        tx.execute(sql, [])
+      }
+    })
+    |> ignore
+    old.close()
+    let request = @core.Request::FeedbackPlan(project="Sky")
+    guard handle(request, db~) is Plan(text~) else {
+      fail("no plan for the old note")
+    }
+    assert_true(text.contains("moonlight handle 1 OUTCOME"))
+    assert_eq(handle(request, db~), Plan(text~))
+    let store = @db.open(db, migrations=@core.migrations)
+    defer store.close()
+    let (root, routes) = store.read(tx => {
+      let routes = tx.query(
+        "SELECT name FROM sqlite_master WHERE name IN ('bindings','deliveries')",
+        [],
+      )
+      (root_of(tx, "Sky"), routes.length())
+    })
+    assert_eq((root, routes), ("", 0))
+    assert_eq(library_of(db)[0].annotations[0].text, "Move up")
+  })
+}
+
+///|
 async test "migrating keeps every pending, failed, closed and answered note with its replies and discussion" {
   with_dir((_, db) => {
     let old = @db.open(db, migrations=@core.migrations[:11].to_owned())

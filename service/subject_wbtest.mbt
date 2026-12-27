@@ -187,14 +187,21 @@ async test "a flow request reads the ledger once: one git rev-parse" {
     let root = ledger(dir, db)
     let bin = dir + "/bin"
     @fs.mkdir(bin)
+    let path = @env.get_env_var("PATH").unwrap()
+    // A Git call from another test can outlive this fixture. Only our
+    // own ledger may write here. Let every other call use the real Git.
     @fs.write_text(
       bin + "/git",
-      "#!/bin/sh\necho \"$*\" >> \{dir}/git.log\necho 0123456789abcdef\n",
+      (
+        $|#!/bin/sh
+        $|if [ "$2" != \{quoted(root)} ]; then
+        $|  PATH=\{quoted(path)} exec git "$@"
+        $|fi
+        $|echo "$*" >> \{quoted(dir + "/git.log")}
+        $|echo 0123456789abcdef
+      ),
       permission=0o700,
     )
-    let path = @env.get_env_var("PATH").unwrap()
-    // Ahead of the PATH, not in place of it: other tests of this process run
-    // programs meanwhile (a scratch directory is removed by `rm`).
     @env.set_env_var("PATH", "\{bin}:\{path}")
     defer @env.set_env_var("PATH", path)
     assert_eq(
@@ -208,7 +215,6 @@ async test "a flow request reads the ledger once: one git rev-parse" {
     )
     let calls = @fs.read_text(dir + "/git.log")
       .split("\n")
-      // Other tests run beside it on the same PATH: only this ledger's.
       .filter(line => line.contains("-C \{root} rev-parse"))
       .count()
     assert_eq(calls, 1)

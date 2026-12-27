@@ -7,6 +7,20 @@ sources = ["CLAUDE.md", "docs/adr/*.md"]
 # tests by then (`tide-cli help gate`).
 tests = "scripts/test-names.sh"
 
+# The limits in ADR 0002 still apply on upgrade. Never infer a repository
+# from an old name or try another issue, even for an interrupted attempt.
+[[promise]]
+name = "legacy-source"
+says = "For older projects accept only a unique exact repository name confirmed by Git."
+source = "docs/adr/0002-annotation-delivery.md:5"
+check = ["test an older project never borrows a repository by name or retries a stranded issue", "test ingest remembers the source and requires confirmation to switch origins"]
+
+[[promise]]
+name = "review-rollover"
+says = "Only a definitive refusal for landing, closure or a human wait permits trying another issue."
+source = "docs/adr/0002-annotation-delivery.md:7"
+check = ["test an older project never borrows a repository by name or retries a stranded issue", "test migrating keeps every pending, failed, closed and answered note with its replies and discussion"]
+
 [[promise]]
 name = "unanswered-annotations"
 says = "Count each unanswered note independently across projects."
