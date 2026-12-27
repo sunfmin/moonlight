@@ -1,0 +1,7 @@
+{
+  "tree": "27450ab5c9c34138dd8df136bf68fb71960b8e01+d1fba762150c532c",
+  "picker": "claude-code:19169a2d:claude-opus-5-6",
+  "author": "codex:ringmaster-75:gpt-6.3-astra",
+  "none": "No candidate to pick. The change takes tide-cli's skeleton 60 and edits the release script, whose refusals are each driven by a stand-in test",
+  "added_lines": 0
+}
