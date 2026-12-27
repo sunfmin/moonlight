@@ -1,17 +1,6 @@
-# Moonlight's Linux and Windows release (tide-cli's ADR 0019).
-#
-# When the owner requests a release, packaging/release.sh cut pushes a
-# version tag vX.Y.Z to origin. This workflow builds the tool at the tag on
-# each platform's own GitHub runner, with MoonBit's default channel's toolchain
-# (scripts/moon-path), and
-# runs it once before it ships: it must say `<name> X.Y.Z`. The archives
-# `<name>-X.Y.Z-<os>-<arch>.tar.gz` (Windows `.zip`) and SHA256SUMS go to the
-# release vX.Y.Z here, made or updated, and published (`release.sh publish`):
-# a draft a failed cut left is published too. sunfmin/homebrew-tap mirrors them to
-# atomgit once SHA256SUMS is there.
-#
-# macOS arm64 is not here: its signed, notarized build is sunfmin/homebrew-tap's
-# release (ADR 0006). Intel macOS has no moon (ADR 0018).
+# sendoff pushes a version tag and looks for a run named "release vX.Y.Z".
+# This workflow publishes the Linux and Windows archives and SHA256SUMS here.
+# The tap signs and publishes the macOS arm64 build from the same tag.
 #
 # A pull request that changes this file or packaging/release.sh builds every
 # target and publishes nothing. workflow_dispatch publishes a tag already on
@@ -139,8 +128,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Publish the release
-        # Made or updated, then published: a draft a failed cut left is
-        # published too, and no tag is made (release.sh publish).
+        # Publish existing drafts too. The tag must already exist.
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

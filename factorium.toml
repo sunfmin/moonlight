@@ -21,12 +21,3 @@ regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/mode
 tasks = ". scripts/moon-path && tide-cli --version && slimfit --version && truefit --version && docfit --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && tide-cli next --all --json && lightbox next --all"
 every = 86400
 limit = 600
-
-# A release: packaging/release.sh builds moonlight for macOS arm64 and runs the
-# tap's release workflow, which signs, notarizes and publishes the formula
-# (`tide-cli help gate`). factorium cuts one when the checkout is idle.
-[cut]
-steps = ["packaging/release.sh prepare $FACTORIUM_VERSION"]
-wait = "packaging/release.sh wait $FACTORIUM_VERSION"
-formula = "sunfmin/tap/moonlight"
-limit = 2700
