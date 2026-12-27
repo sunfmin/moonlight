@@ -29,4 +29,6 @@ Moonlight never starts workers. Keep deferred work in a GitHub issue.
 
 `scripts/moon-path` selects the compiler. Run `packaging/release.sh dry _build/packaged` on Apple Silicon for a standalone development executable. The release script installs pinned Warren locally and embeds the browser assets. Run `./gate.sh` with Node 22.13 or later, and npm for the packaged browser checks, which install the Chromium Playwright pins. Test pictures use synthetic data and stay in `_build/renders`.
 
-The director coordinates work with `ringmaster` in one directory on one branch, runs the gate once, and pushes the default branch when it passes. Only release when the owner asks, using `packaging/release.sh cut <vX.Y.Z>` and the `sunfmin/homebrew-tap` workflow it starts.
+The director coordinates work with `ringmaster` in one directory on one branch, runs the gate once, and pushes the default branch when it passes. The gate uses `sendoff check` (sendoff 0.1.0 or newer) to check the macOS arm64 build and formula.
+
+Only when the owner asks for a release, run `sendoff plan moonlight`. Review the commits, version, order and any refusals, then run `sendoff run <plan id>`. Check the `release vX.Y.Z` run in Moonlight's GitHub Actions for the Linux and Windows archives (ADR 0021).

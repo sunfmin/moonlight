@@ -1,6 +1,7 @@
 # This repo's documents, each under its kind (`docfit check --help`).
 [documents]
 "README.md" = "readme"
+"CLAUDE.md" = "agent"
 "skills/moonlight/*.md" = "skill"
 "GLOSSARY.md" = "glossary"
 "docs/adr/*.md" = "adr"
